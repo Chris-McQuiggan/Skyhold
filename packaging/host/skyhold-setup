@@ -1,0 +1,429 @@
+#!/bin/bash
+# skyhold-setup (ADR-026): makes this machine a Skyhold appliance, and says what
+# it did and what is left for the administrator. The package runs it at every install and upgrade,
+# through skyhold-setup.service, because an upgrade from the hub runs inside the helper's sandbox,
+# where /home and netfilter are out of reach. It is safe to run again at any time.
+#
+#   sudo skyhold-setup             set up, and print the report
+#   sudo skyhold-setup --report    print the last report
+#
+# What the administrator chose always wins: a setting that exists is kept, and a file this did not
+# write, or that has changed since, is left alone and reported. Any part can be turned off in
+# /etc/skyhold/setup.conf.
+#
+# SKYHOLD_SETUP_ROOT is for tests: a directory in place of /, where nothing is chowned.
+set -uo pipefail
+
+ROOT="${SKYHOLD_SETUP_ROOT:-}"
+ETC="$ROOT/etc/skyhold"
+DATA="$ROOT/var/lib/skyhold"
+STATE="$ROOT/var/lib/skyhold-system/setup"
+EXAMPLES="$ROOT/usr/share/skyhold/examples"
+APP="$ROOT/opt/skyhold/app"
+REPORT="$STATE/report.txt"
+LAN='10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fd00::/8 fe80::/10 127.0.0.1 ::1'
+
+if [ "${1:-}" = --report ]; then
+	[ -r "$REPORT" ] || { echo "No report yet: run sudo skyhold-setup" >&2; exit 1; }
+	cat "$REPORT"
+	exit 0
+fi
+[ -n "$ROOT" ] || [ "$(id -u)" = 0 ] || { echo "Run it as root: sudo skyhold-setup" >&2; exit 1; }
+
+done_list=() kept_list=() todo_list=() maybe_list=()
+did() { done_list+=("$1"); }
+kept() { kept_list+=("$1"); }
+todo() { todo_list+=("$1"); }
+# Worth doing, but the hub is fine without it.
+maybe() { maybe_list+=("$1"); }
+own() { [ -n "$ROOT" ] || chown "$@"; }
+live() { [ -d "$ROOT/run/systemd/system" ]; }
+sum() { [ -e "$1" ] && sha256sum <"$1"; }
+ctl() { systemctl "$@" >/dev/null 2>&1; }
+
+# auto, yes or no: what the administrator wants of one part.
+choice() {
+	local v
+	v="$(sed -n "s/^$1=//p" "$ETC/setup.conf" 2>/dev/null | tail -n 1)"
+	case "$v" in yes | no) echo "$v" ;; *) echo auto ;; esac
+}
+
+# ---- The kiosk user and its directories ------------------------------------------------------
+
+if [ -z "$ROOT" ]; then
+	if ! getent passwd skyhold >/dev/null; then
+		useradd --system --create-home --home-dir /var/lib/skyhold --shell /usr/sbin/nologin \
+			--comment "Skyhold kiosk" skyhold && did "Created the kiosk user"
+	fi
+	for g in video render input audio; do
+		getent group "$g" >/dev/null && usermod -aG "$g" skyhold
+	done
+fi
+mkdir -p "$ETC" "$STATE" "$DATA/data" "$DATA/updates"
+chmod 0700 "$ROOT/var/lib/skyhold-system"
+exec 9>"$STATE/lock"
+flock -w 120 9 || { echo "skyhold-setup is already running" >&2; exit 1; }
+
+# put NAME DEST MODE <content: write a file this manages. Written when it is missing, or still as
+# this last wrote it; a file someone else wrote or changed is kept. Returns 1 when kept.
+put() {
+	local new current recorded
+	new="$(mktemp)"
+	cat >"$new"
+	if [ -e "$2" ]; then
+		current="$(sha256sum <"$2")"
+		recorded="$(cat "$STATE/$1.sha256" 2>/dev/null)"
+		if [ "$current" != "$(sha256sum <"$new")" ] && [ "$current" != "$recorded" ]; then
+			rm -f "$new"
+			return 1
+		fi
+	fi
+	mkdir -p "$(dirname "$2")"
+	install -m "$3" "$new" "$2"
+	sha256sum <"$new" >"$STATE/$1.sha256"
+	rm -f "$new"
+}
+
+for d in "$DATA" "$DATA/data" "$DATA/updates"; do
+	own skyhold:skyhold "$d"
+	chmod 0750 "$d"
+done
+
+# ---- Settings files, created once and never overwritten --------------------------------------
+
+put setup.conf "$ETC/setup.conf" 0644 <"$EXAMPLES/setup.conf" || true
+if [ ! -f "$ETC/kiosk.env" ]; then
+	install -m 0644 "$EXAMPLES/kiosk.env" "$ETC/kiosk.env" && did "Created /etc/skyhold/kiosk.env"
+fi
+if [ ! -f "$ETC/secrets.env" ]; then
+	install -m 0600 "$EXAMPLES/secrets.env" "$ETC/secrets.env" && did "Created /etc/skyhold/secrets.env"
+fi
+own root:root "$ETC/secrets.env"
+chmod 0600 "$ETC/secrets.env"
+if [ ! -f "$DATA/data/config.jsonc" ]; then
+	install -m 0600 "$EXAMPLES/config.jsonc" "$DATA/data/config.jsonc" &&
+		own skyhold:skyhold "$DATA/data/config.jsonc" &&
+		did "Created config.jsonc, with every plugin turned off"
+fi
+
+# Credential store key (ADR-014): created once, never replaced.
+KEY="$ROOT/etc/credstore.encrypted/skyhold.credkey"
+if [ ! -s "$KEY" ]; then
+	mkdir -p "$(dirname "$KEY")"
+	chmod 0700 "$(dirname "$KEY")"
+	if head -c 32 /dev/urandom | systemd-creds encrypt --name=skyhold.credkey - "$KEY.new" 2>/dev/null &&
+		[ -s "$KEY.new" ]; then
+		chmod 0600 "$KEY.new"
+		mv "$KEY.new" "$KEY"
+		did "Created the key that encrypts stored passwords and tokens"
+	else
+		rm -f "$KEY.new"
+		todo "Stored passwords cannot be encrypted: systemd-creds could not make a key. Run this again after a reboot: sudo skyhold-setup"
+	fi
+fi
+
+# Admin remote certificate (ADR-031): created once, never replaced.
+TLS="$ETC/admin-tls"
+if [ ! -s "$TLS/cert.pem" ] || [ ! -s "$TLS/key.pem" ]; then
+	mkdir -p "$TLS"
+	san="DNS:$(hostname),DNS:$(hostname).local,DNS:localhost,IP:127.0.0.1"
+	for ip in $(hostname -I 2>/dev/null); do
+		case "$ip" in *:*) ;; *) san="$san,IP:$ip" ;; esac
+	done
+	if openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 \
+		-subj "/CN=$(hostname).local" -addext "subjectAltName=$san" \
+		-keyout "$TLS/key.pem" -out "$TLS/cert.pem" 2>/dev/null; then
+		did "Created the admin remote's certificate"
+	else
+		todo "The admin remote's certificate could not be created. Run this again: sudo skyhold-setup"
+	fi
+fi
+if [ -f "$TLS/key.pem" ]; then
+	own -R root:skyhold "$TLS"
+	chmod 0750 "$TLS"
+	chmod 0640 "$TLS/key.pem"
+	chmod 0644 "$TLS/cert.pem"
+fi
+
+# ---- The screen --------------------------------------------------------------------------------
+
+ENV="$ETC/kiosk.env"
+has() { grep -q "^$1=" "$ENV"; }
+add() { has "$1" || { printf '%s=%s\n' "$1" "$2" >>"$ENV" && did "Set $1 to $2"; }; }
+# On a laptop with two GPUs, the one that drives the outputs.
+for c in "$ROOT"/sys/class/drm/card[0-9]; do
+	[ "$(cat "$c/device/boot_vga" 2>/dev/null)" = 1 ] && add WLR_DRM_DEVICES "/dev/dri/$(basename "$c")"
+done
+if ! has SKYHOLD_OUTPUT; then
+	for c in "$ROOT"/sys/class/drm/card[0-9]-*; do
+		[ "$(cat "$c/status" 2>/dev/null)" = connected ] || continue
+		name="${c##*/}"
+		name="${name#card[0-9]-}"
+		# Unknown: the kernel's placeholder before a graphics driver loads.
+		case "$name" in eDP-* | LVDS-* | DSI-* | Unknown-* | Virtual-* | Writeback-*) continue ;; esac
+		add SKYHOLD_OUTPUT "$name"
+		break
+	done
+	has SKYHOLD_OUTPUT ||
+		todo "No external screen is connected, so the hub will use every screen there is. Connect the panel, then run: sudo skyhold-setup"
+fi
+add SKYHOLD_TRANSFORM normal
+add SKYHOLD_EXIT_KEY ctrl+shift+Escape
+
+# ---- Security updates ----------------------------------------------------------------------------
+
+if [ "$(choice SKYHOLD_SETUP_UPDATES)" != no ] && [ -d "$ROOT/etc/apt/apt.conf.d" ]; then
+	if grep -rqs 'Unattended-Upgrade "1"' "$ROOT/etc/apt/apt.conf.d"; then
+		:
+	elif put updates "$ROOT/etc/apt/apt.conf.d/21skyhold-auto-upgrades" 0644 <<'EOF'; then
+// Skyhold: install security updates daily, without rebooting. Turn it off in
+// /etc/skyhold/setup.conf.
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+EOF
+		did "Turned on daily security updates, without automatic reboots"
+	fi
+fi
+
+# ---- Firewall and SSH ----------------------------------------------------------------------------
+
+is_lan() {
+	case "$1" in
+	10.* | 192.168.* | 127.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[01].*) return 0 ;;
+	fd*:* | fe[89ab]*:* | ::1) return 0 ;;
+	esac
+	return 1
+}
+# Someone is connected from outside the LAN, so a LAN-only rule would cut them off.
+remote_session() {
+	local peer
+	while read -r peer; do
+		peer="${peer%:*}"
+		peer="${peer#[}"
+		peer="${peer%]}"
+		peer="${peer#::ffff:}"
+		peer="${peer%%%*}"
+		[ -n "$peer" ] && ! is_lan "$peer" && return 0
+	done < <(ss -Htn state established '( sport = :22 )' 2>/dev/null | awk '{print $4}')
+	return 1
+}
+# Administrators who can sign in with a key.
+key_users() {
+	local u home
+	for u in $(getent group sudo | cut -d: -f4 | tr ',' ' '); do
+		home="$(getent passwd "$u" | cut -d: -f6)"
+		[ -s "$ROOT$home/.ssh/authorized_keys" ] && echo "$u"
+	done
+}
+password_logins() {
+	live && journalctl -t sshd -t sshd-session --since -30d --no-pager -q 2>/dev/null |
+		grep -q 'Accepted password'
+}
+
+SSH_CONF="$ROOT/etc/ssh/sshd_config.d/10-skyhold.conf"
+ssh_choice="$(choice SKYHOLD_SETUP_SSH)"
+if [ "$ssh_choice" = no ]; then
+	rm -f "$STATE/ssh-lan-only"
+	[ "$(sum "$SSH_CONF")" = "$(cat "$STATE/sshd.sha256" 2>/dev/null)" ] &&
+		[ -e "$SSH_CONF" ] && rm -f "$SSH_CONF" && ctl reload ssh
+elif [ -d "$ROOT/etc/ssh" ]; then
+	users="$(key_users)"
+	if [ -e "$SSH_CONF" ] && [ ! -e "$STATE/sshd.sha256" ]; then
+		# From the source setup script (setup-x86-host.sh), or the administrator's own.
+		touch "$STATE/ssh-lan-only"
+		kept "SSH settings ($SSH_CONF)"
+	elif [ -z "$users" ]; then
+		maybe "SSH is unchanged, because no administrator has an SSH key here. To limit it to keys from your LAN: add a key to ~/.ssh/authorized_keys, then run: sudo skyhold-setup"
+	elif [ "$ssh_choice" = auto ] && remote_session; then
+		maybe "SSH is unchanged, because someone is connected from outside the LAN and would be cut off. To limit it anyway: set SKYHOLD_SETUP_SSH=yes in /etc/skyhold/setup.conf, then run: sudo skyhold-setup"
+	elif [ "$ssh_choice" = auto ] && [ ! -e "$SSH_CONF" ] && password_logins; then
+		maybe "SSH is unchanged, because someone signed in with a password in the last 30 days and would be locked out. When everyone uses a key: set SKYHOLD_SETUP_SSH=yes in /etc/skyhold/setup.conf, then run: sudo skyhold-setup"
+	else
+		allow=
+		for u in $users; do
+			for net in $LAN; do allow="$allow $u@$net"; done
+		done
+		before="$(sum "$SSH_CONF")"
+		if put sshd "$SSH_CONF" 0644 <<EOF; then
+# Skyhold: sign in to SSH with a key only, and only from the LAN. Written by skyhold-setup;
+# turn it off with SKYHOLD_SETUP_SSH=no in /etc/skyhold/setup.conf.
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+AllowUsers$allow
+X11Forwarding no
+MaxAuthTries 3
+LoginGraceTime 30
+EOF
+			if [ -n "$ROOT" ] || ! command -v sshd >/dev/null || sshd -t 2>/dev/null; then
+				touch "$STATE/ssh-lan-only"
+				if [ "$before" != "$(sha256sum <"$SSH_CONF")" ]; then
+					live && ctl reload ssh
+					did "Limited SSH to keys, from the LAN, for: $(echo "$users" | tr '\n' ' ')"
+				fi
+			else
+				rm -f "$SSH_CONF" "$STATE/sshd.sha256"
+				maybe "SSH is unchanged: its own configuration has an error. See it with: sudo sshd -t"
+			fi
+		else
+			kept "SSH settings, changed since ($SSH_CONF)"
+		fi
+	fi
+fi
+
+if [ "$(choice SKYHOLD_SETUP_FIREWALL)" = no ]; then
+	ctl disable --now skyhold-firewall.service skyhold-firewall.path
+elif ! command -v nft >/dev/null; then
+	todo "The firewall rules are not loaded, because nftables is missing. Run: sudo apt-get install nftables && sudo skyhold-setup"
+else
+	ctl enable skyhold-firewall.service skyhold-firewall.path
+	if live; then
+		if ctl restart skyhold-firewall.service && ctl restart skyhold-firewall.path; then
+			did "Firewall: the admin remote and casting answer the LAN only"
+		else
+			todo "The firewall rules could not be loaded. See why with: journalctl -u skyhold-firewall"
+		fi
+	fi
+fi
+
+# ---- A desktop, where there is one: never blank, lock or suspend ----------------------------------
+
+if [ "$(choice SKYHOLD_SETUP_DESKTOP)" != no ] && command -v dconf >/dev/null; then
+	profile="$ROOT/etc/dconf/profile/user"
+	mkdir -p "$(dirname "$profile")"
+	if [ ! -f "$profile" ]; then
+		printf 'user-db:user\nsystem-db:skyhold\n' >"$profile"
+	elif ! grep -qx 'system-db:skyhold' "$profile"; then
+		echo 'system-db:skyhold' >>"$profile"
+	fi
+	put dconf "$ROOT/etc/dconf/db/skyhold.d/00-skyhold-power" 0644 <<'EOF' && dconf update 2>/dev/null
+# Skyhold: the desktop never blanks, locks or suspends.
+[org/gnome/desktop/session]
+idle-delay=uint32 0
+
+[org/gnome/desktop/screensaver]
+lock-enabled=false
+
+[org/gnome/settings-daemon/plugins/power]
+sleep-inactive-ac-type='nothing'
+sleep-inactive-battery-type='nothing'
+EOF
+fi
+
+# ---- The hub as the boot session -------------------------------------------------------------------
+
+app_runs() {
+	[ -n "$ROOT" ] && return "${SKYHOLD_SETUP_TEST_APP:-0}"
+	runuser -u skyhold -- env ELECTRON_RUN_AS_NODE=1 \
+		"$(readlink -f "$APP/apps/shell/node_modules/electron/dist/electron")" --version >/dev/null 2>&1
+}
+# sway starts a backend even to validate: a headless one, with its own runtime directory.
+sway_ok() {
+	[ -n "$ROOT" ] && return "${SKYHOLD_SETUP_TEST_SWAY:-0}"
+	local dir ok=0
+	dir="$(mktemp -d)"
+	(
+		set -a
+		# shellcheck disable=SC1090
+		. "$ENV"
+		set +a
+		/usr/libexec/skyhold/kiosk-session --print-config
+	) >"$dir/config" 2>/dev/null || ok=1
+	chown -R skyhold: "$dir"
+	chmod 0700 "$dir"
+	[ "$ok" = 0 ] && { runuser -u skyhold -- env -u DISPLAY -u WAYLAND_DISPLAY XDG_RUNTIME_DIR="$dir" \
+		WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 \
+		sway --validate --config "$dir/config" >/dev/null 2>&1 || ok=1; }
+	rm -rf "$dir"
+	return "$ok"
+}
+# Someone is at this machine's own screen or console, whose session starting the hub would end.
+local_session() {
+	local s props
+	for s in $(loginctl list-sessions --no-legend 2>/dev/null | awk '{print $1}'); do
+		props="$(loginctl show-session "$s" -p Seat -p Class -p Name 2>/dev/null)"
+		case "$props" in
+		*Name=skyhold*) ;;
+		*Seat=seat0*Class=user* | *Class=user*Seat=seat0*) return 0 ;;
+		esac
+	done
+	return 1
+}
+
+ctl enable skyhold-system.socket
+live && ctl start skyhold-system.socket
+ready=1
+if ! app_runs; then
+	ready=0
+	todo "The hub's app does not run on this machine, so the desktop stays the boot session. See why with: sudo -u skyhold env ELECTRON_RUN_AS_NODE=1 \$(readlink -f /opt/skyhold/app/apps/shell/node_modules/electron/dist/electron) --version"
+elif ! sway_ok; then
+	ready=0
+	todo "The display settings in /etc/skyhold/kiosk.env are not valid, so the hub was not made the boot session. Correct them, then run: sudo skyhold-setup"
+fi
+# Once only: afterwards the boot session is the administrator's to change.
+if [ "$ready" = 1 ] && [ "$(choice SKYHOLD_SETUP_KIOSK)" != no ] && [ ! -e "$STATE/kiosk-enabled" ]; then
+	dm="$(basename "$(readlink "$ROOT/etc/systemd/system/display-manager.service" 2>/dev/null)" 2>/dev/null)"
+	if [ -n "$dm" ]; then
+		echo "$dm" >"$STATE/display-manager"
+		ctl disable "$dm"
+		rm -f "$ROOT/etc/systemd/system/display-manager.service"
+		did "Turned off the desktop's sign-in screen ($dm), which removing the package turns on again"
+	fi
+	if ctl enable skyhold-kiosk.service && ctl set-default graphical.target; then
+		touch "$STATE/kiosk-enabled"
+		did "Made the hub what this machine starts with"
+		if live; then
+			if local_session; then
+				todo "Restart this machine to start the hub (someone is signed in at its screen): sudo reboot"
+			else
+				[ -n "$dm" ] && ctl stop "$dm"
+				ctl --no-block start skyhold-kiosk.service && did "Started the hub"
+			fi
+		fi
+	else
+		todo "The hub could not be made the boot session. Run: sudo systemctl enable skyhold-kiosk && sudo systemctl set-default graphical.target"
+	fi
+fi
+
+# ---- What a source install left -------------------------------------------------------------------
+
+if [ -d "$STATE/interim" ] && [ -d "$ROOT/opt/skyhold/releases" ]; then
+	kept "The earlier, script-based install in /opt/skyhold/releases. Once the hub works, free the space with: sudo rm -r /opt/skyhold/releases"
+fi
+if ! grep -q '^SKYHOLD_ADMIN_PASSWORD=.' "$ETC/secrets.env" && [ ! -f "$DATA/data/skyhold.db" ]; then
+	todo "The admin remote is off until it has a first password, which you change when you sign in. Set one with: sudo dpkg-reconfigure skyhold"
+fi
+
+# ---- Report ------------------------------------------------------------------------------------------
+
+{
+	echo "Skyhold setup, $(date '+%-d %B %Y %H:%M')"
+	if [ ${#done_list[@]} -gt 0 ]; then
+		printf '\nDone:\n'
+		printf '  - %s\n' "${done_list[@]}"
+	fi
+	if [ ${#kept_list[@]} -gt 0 ]; then
+		printf '\nKept as they are:\n'
+		printf '  - %s\n' "${kept_list[@]}"
+	fi
+	if [ ${#todo_list[@]} -gt 0 ]; then
+		printf '\nYOU NEED TO:\n'
+		n=0
+		for line in "${todo_list[@]}"; do
+			n=$((n + 1))
+			printf '  %d. %s\n' "$n" "$line"
+		done
+	else
+		printf '\nNothing is left for you to do here.\n'
+	fi
+	if [ ${#maybe_list[@]} -gt 0 ]; then
+		printf '\nOptional:\n'
+		printf '  - %s\n' "${maybe_list[@]}"
+	fi
+	printf '\nThe admin remote: https://%s.local:8443 (its port, if you changed it). If the picture is on\nits side, turn it under Kiosk there, or with: sudo dpkg-reconfigure skyhold\n' "$(hostname)"
+	printf 'See this again with: sudo skyhold-setup --report\n'
+} >"$REPORT"
+chmod 0644 "$REPORT"
+cat "$REPORT"

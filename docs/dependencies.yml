@@ -1,0 +1,170 @@
+# yaml-language-server: $schema=./dependencies.schema.json
+#
+# Dependency and third-party component register.
+#
+# Every runtime dependency, bundled binary, data set and asset that ships in Skyhold is
+# recorded here before it is added. `pnpm deps:report` checks installed packages against this file
+# and generates LICENSES.json. `pnpm deps:summary` prints the review table. Skyhold is
+# AGPL-3.0-or-later: `open_source: ok` means compatible with that licence, and `commercial` records
+# what selling a device or build would add. Policy: design section 11.
+#
+# Assessments are engineering notes to support that decision, not legal advice.
+schema_version: 1
+last_reviewed: "2026-11-22"
+
+components:
+  - name: electron
+    kind: npm
+    status: approved
+    scope: [shell]
+    licence: MIT
+    purpose: Application host (ADR-003).
+    decision: docs/adr/ADR-003-electron-host-platform.md
+    commercial: conditions
+    open_source: ok
+    notes: >-
+      Installed as a devDependency of apps/shell, following Electron's packaging convention: the
+      packager ships the runtime, so it does not appear in LICENSES.json. Version 45.2.3 (Chromium
+      156, Node.js 24.22) since M1. Bundles Chromium and its third-party components; ship
+      LICENSES.chromium.html with the app.
+      Includes FFmpeg (LGPL-2.1-or-later) as a shared library built with H.264 and AAC decoders.
+      Copyright terms are met by the bundled notices, but codec patent licensing is a separate
+      grey area to review before commercial sale. Electron publishes an alternative FFmpeg build
+      without proprietary codecs.
+    replacement: >-
+      None practical; Electron is the platform. Codec exposure can be removed by packaging the
+      alternative FFmpeg build, at the cost of H.264/AAC playback in web widgets.
+
+  - name: vue
+    kind: npm
+    status: approved
+    scope: [ui, ui-kit]
+    licence: MIT
+    purpose: Renderer framework (ADR-006).
+    decision: docs/adr/ADR-006-vue-vite-renderer.md
+    commercial: ok
+    open_source: ok
+
+  - name: vue-i18n
+    kind: npm
+    status: approved
+    scope: [ui, ui-kit]
+    licence: MIT
+    purpose: UI localisation (design 8).
+    decision: docs/skyhold.md#8-ui-and-design
+    commercial: ok
+    open_source: ok
+
+  - name: mqtt
+    kind: npm
+    status: approved
+    scope: [core]
+    licence: MIT
+    purpose: MQTT 5 client for the MQTT bridge (design 6, ADR-005).
+    decision: docs/adr/ADR-005-mqtt-broker-topology.md
+    commercial: ok
+    open_source: ok
+
+  - name: home-assistant-js-websocket
+    kind: npm
+    status: approved
+    scope: [plugin:home-assistant]
+    licence: Apache-2.0
+    purpose: Home Assistant WebSocket client (ADR-001).
+    decision: docs/adr/ADR-001-home-assistant-websocket.md
+    commercial: ok
+    open_source: ok
+    notes: Apache-2.0 requires keeping its NOTICE file, if any, with redistributions.
+
+  - name: better-sqlite3
+    kind: npm
+    status: approved
+    scope: [core, shell]
+    licence: MIT
+    purpose: >-
+      Core persistence (ADR-009). The shell lists it too, because it opens the store and passes
+      it to the core, and its bundle loads the native module at run time.
+    decision: docs/adr/ADR-009-local-persistence.md
+    commercial: ok
+    open_source: ok
+    notes: Embeds SQLite, which is in the public domain.
+    replacement: >-
+      Planned move to the built-in node:sqlite behind the DocumentStore interface once Electron
+      bundles Node.js 26 or later. Low effort.
+
+  - name: "@ghostery/adblocker"
+    kind: npm
+    status: approved
+    scope: [shell]
+    licence: MPL-2.0
+    purpose: Ad and tracker blocking for web widgets (ADR-010).
+    decision: docs/adr/ADR-010-web-widget-content-policy.md
+    commercial: conditions
+    open_source: ok
+    notes: >-
+      MPL-2.0 is file-level copyleft. Using it unmodified in a proprietary product is allowed;
+      the source of any modified MPL files must be made available under MPL-2.0. Compatible with
+      the AGPL (a secondary licence under MPL-2.0 section 3.3). Not installed until v2.
+    replacement: >-
+      Medium effort: the filter engine sits behind Skyhold's own webRequest pipeline, so
+      another engine or no blocking can replace it without touching widgets.
+
+  - name: "@rgrove/parse-xml"
+    kind: npm
+    status: approved
+    scope: [plugin:uk-transit]
+    licence: ISC
+    purpose: Reading National Rail's Knowledgebase XML feeds.
+    decision: docs/plugins/uk-transit.md
+    commercial: ok
+    open_source: ok
+    notes: No dependencies of its own.
+    replacement: Low effort. Any XML parser; only knowledgebase.ts uses it.
+
+  - name: serialport
+    kind: npm
+    status: approved
+    scope: [plugin:dell-c5522qt]
+    licence: MIT
+    purpose: RS-232 transport for the Dell C5522QT display control plugin.
+    decision: docs/plugins/dell-c5522qt.md
+    commercial: ok
+    open_source: ok
+    notes: Not installed until the plugin is built (vx).
+
+  - name: EasyList and EasyPrivacy filter lists
+    kind: data
+    status: approved
+    scope: [shell]
+    licence: GPL-3.0-only OR CC-BY-SA-3.0
+    purpose: Filter rules shipped with the app for web widget blocking (ADR-010).
+    decision: docs/adr/ADR-010-web-widget-content-policy.md
+    commercial: review
+    open_source: ok
+    notes: >-
+      The lists are data loaded by the engine, not code linked into Skyhold. Redistributing
+      them still carries their licence terms (attribution and share-alike for the lists
+      themselves). Record every list actually bundled, since regional lists differ (for example
+      EasyList Liste FR is CC BY-NC-SA, which is non-commercial). Check each list file's header.
+    replacement: >-
+      Low effort: ship no lists and let the user opt in to downloading them, so the product does
+      not redistribute them.
+
+  - name: Default timer sound
+    kind: asset
+    status: planned
+    scope: [ui]
+    licence: TBD
+    purpose: Bundled default alarm sound (design 4.5).
+    decision: docs/skyhold.md#45-timers
+    commercial: review
+    open_source: review
+    notes: >-
+      Author in-house, or use a sound with a licence that permits commercial redistribution. The
+      renderer synthesises every shipped tone in-house with Web Audio (the default and five more:
+      apps/ui/src/overlay/tones.ts), so no sound file is bundled. Replace this entry if a recorded
+      sound is added.
+
+# Transitive packages with a non-permissive or unknown licence that have been reviewed. The
+# licence check fails on any such package that is not listed here or in `components`.
+reviewed_transitive: []

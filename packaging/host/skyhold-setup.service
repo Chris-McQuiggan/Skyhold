@@ -1,0 +1,8 @@
+# Host setup at install and upgrade (ADR-026), outside the sandbox of whatever runs apt.
+[Unit]
+Description=Skyhold host setup
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/skyhold-setup
+TimeoutStartSec=300

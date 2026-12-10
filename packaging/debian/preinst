@@ -1,0 +1,32 @@
+#!/bin/sh
+# skyhold preinst. A host that used install-from-source.sh has /opt/skyhold/app as a link, which
+# dpkg would write through into the old release, and unit files in /etc/systemd/system that would
+# override the package's. Put both aside; postrm puts them back if the installation does not go ahead.
+set -e
+ASIDE=/var/lib/skyhold-system/setup/interim
+
+case "$1" in
+install | upgrade)
+	# Before the package first takes over: later, /etc/systemd/system is the administrator's.
+	if [ -L /opt/skyhold/app ]; then
+		install -d -m 0700 /var/lib/skyhold-system
+		install -d "$ASIDE/units"
+		if [ -d /run/systemd/system ]; then
+			systemctl stop skyhold-kiosk.service 2>/dev/null || true
+			# Started from the hub's own Update button, this runs inside the helper: stopping it would
+			# end the installation half way.
+			if ! grep -qs skyhold-system.service /proc/self/cgroup; then
+				systemctl stop skyhold-system.socket skyhold-system.service 2>/dev/null || true
+			fi
+		fi
+		readlink /opt/skyhold/app >"$ASIDE/app-link"
+		for u in skyhold-kiosk.service skyhold-system.socket skyhold-system.service; do
+			if [ -f "/etc/systemd/system/$u" ]; then
+				mv "/etc/systemd/system/$u" "$ASIDE/units/$u"
+			fi
+		done
+		rm /opt/skyhold/app
+	fi
+	;;
+esac
+exit 0

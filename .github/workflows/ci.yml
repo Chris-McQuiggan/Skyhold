@@ -1,0 +1,64 @@
+# Portable between GitHub Actions and Forgejo Actions (ADR-013): only actions/checkout and
+# actions/setup-node, pnpm installed in a shell step at the packageManager version. The runner
+# label comes from the repository variable RUNNER_AMD64 when set.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ${{ vars.RUNNER_AMD64 || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Install pnpm
+        run: npm install --global "pnpm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Lint (Markdown, formatting, dependency register)
+        run: pnpm lint
+      - name: Typecheck
+        run: pnpm typecheck
+      # A real broker for the MQTT integration test (ADR-005). From the distribution rather than a
+      # container, so it runs on Forgejo runners without Docker too.
+      - name: Mosquitto
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends mosquitto
+      - name: Unit and component tests
+        run: pnpm test
+        env:
+          SKYHOLD_REQUIRE_MOSQUITTO: "1"
+      - name: Build
+        run: pnpm build
+      - name: Electron runtime libraries
+        run: >-
+          sudo apt-get update && sudo apt-get install --yes --no-install-recommends xvfb libgtk-3-0t64
+          libnss3 libgbm1 libasound2t64 libpulse0 libxss1 libxkbcommon0 libgl1 libegl1 fonts-dejavu-core
+      - name: Electron smoke suite
+        run: xvfb-run --auto-servernum pnpm test:e2e
+
+  # The package on a booted Debian 13 (ADR-026): its setup needs real systemd.
+  package:
+    runs-on: ${{ vars.RUNNER_AMD64 || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Install pnpm
+        run: npm install --global "pnpm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build
+        run: pnpm build
+      - name: Package
+        run: node scripts/package-deb.mjs --out dist-deb --allow-missing-key
+      - name: Debian tools
+        run: >-
+          sudo apt-get update && sudo apt-get install --yes --no-install-recommends mmdebstrap
+          systemd-container debian-archive-keyring
+      - name: Install, upgrade and remove it
+        run: sudo scripts/test-package.sh dist-deb/*.deb

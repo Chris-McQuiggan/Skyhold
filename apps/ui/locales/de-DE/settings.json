@@ -1,0 +1,174 @@
+{
+	"audioOutput": {
+		"title": "Tonausgabe",
+		"volume": "Gesamtlautstärke",
+		"media": "Medien",
+		"alarms": "Alarme",
+		"notifications": "Benachrichtigungen",
+		"categoriesHint": "Die Gesamtlautstärke gilt für alles. Medien sind Musik, Videos, Übertragungen und Web-Apps; Alarme sind Timer; Benachrichtigungen sind die Türklingel. Ein stummer Timer oder eine stumme Türklingel wird weiterhin angezeigt.",
+		"percent": "{value} %",
+		"current": "Wiedergabe über {name}",
+		"missing": "Die vom Administrator gewählte Ausgabe ist nicht verbunden. Bis dahin wird die automatische verwendet.",
+		"failed": "Die Tonausgaben konnten nicht gelesen werden.",
+		"volumeFailed": "Die Ausgabelautstärke konnte nicht gelesen oder wiederhergestellt werden.",
+		"volumeRefused": "Die Lautstärke konnte nicht geändert werden. Bitte erneut versuchen."
+	},
+	"safeMode": {
+		"title": "Abgesicherter Modus",
+		"body": "Skyhold wurde beim Starten mehrmals beendet, deshalb sind die Plugins aus. In der Verwaltung lassen sich Protokoll und Einstellungen prüfen.",
+		"leave": "Normal starten"
+	},
+	"title": "Einstellungen",
+	"language": "Sprache",
+	"theme": "Design",
+	"themes": {
+		"auto": "Automatisch",
+		"light": "Hell",
+		"dark": "Dunkel"
+	},
+	"highContrast": "Hoher Kontrast",
+	"reducedMotion": "Weniger Bewegung",
+	"locales": {
+		"en-GB": "English (UK)",
+		"de-DE": "Deutsch"
+	},
+	"status": "Braucht Aufmerksamkeit",
+	"problems": "{count} Sache braucht Aufmerksamkeit | {count} Sachen brauchen Aufmerksamkeit",
+	"health": {
+		"degraded": "Eingeschränkt",
+		"down": "Funktioniert nicht"
+	},
+	"reachZones": {
+		"title": "Reichweitenbereiche",
+		"modes": {
+			"mounting": "Aus der Montagehöhe",
+			"custom": "Eigene"
+		},
+		"boundaryStretch": "Oberkante des Erwachsenenbereichs",
+		"boundaryAdult": "Oberkante des gemeinsamen Bereichs",
+		"height": "{px} px von oben, etwa {cm} cm über dem Boden",
+		"up": "Hoch",
+		"down": "Runter",
+		"apply": "Übernehmen",
+		"belowRecommended": "{zone}: kleiner als empfohlen ({px} px)",
+		"turnOnScrolling": "Dort Scrollen einschalten und übernehmen"
+	},
+	"pin": {
+		"title": "Einstellungs-PIN",
+		"on": "An: Einstellungen und Layout brauchen die PIN",
+		"off": "Aus",
+		"set": "PIN festlegen",
+		"change": "PIN ändern",
+		"remove": "PIN entfernen",
+		"lock": "Jetzt sperren",
+		"unlock": "Einstellungen entsperren",
+		"current": "Aktuelle PIN eingeben",
+		"new": "PIN mit 4 bis 8 Ziffern wählen",
+		"confirm": "Neue PIN wiederholen",
+		"mismatch": "Die PINs waren verschieden. Bitte erneut.",
+		"saved": "PIN gespeichert",
+		"removed": "PIN entfernt"
+	},
+	"wipe": "Bildschirm reinigen",
+	"sound": {
+		"title": "Timer-Ton",
+		"try": "{name} abspielen",
+		"cannotPlay": "Datei kann nicht abgespielt werden",
+		"hint": "MP3-Dateien im Ordner sounds im App-Datenverzeichnis erscheinen hier.",
+		"tones": {
+			"default": "Standardton",
+			"chime": "Glockenspiel",
+			"marimba": "Marimba",
+			"kitchen": "Küchenwecker",
+			"cuckoo": "Kuckuck",
+			"fanfare": "Fanfare"
+		}
+	},
+	"tabs": {
+		"general": "Allgemein",
+		"display": "Anzeige",
+		"dock": "Dock",
+		"security": "Sicherheit",
+		"system": "System",
+		"status": "Status",
+		"statusCount": "Status ({count})",
+		"media": "Medien"
+	},
+	"allWorking": "Alles funktioniert",
+	"dock": {
+		"inDock": "Im Dock",
+		"notInDock": "Antippen, um sie zum Dock hinzuzufügen",
+		"none": "Keine Apps im Dock. Start, Timer und Apps sind immer da.",
+		"remove": "{name} aus dem Dock nehmen",
+		"addNamed": "{name} zum Dock hinzufügen",
+		"full": "Das Dock ist voll. Zuerst eine App entfernen, dann eine andere hinzufügen.",
+		"notSetUp": "Nicht eingerichtet",
+		"showUnavailable": "Nicht eingerichtete oder nicht funktionierende Apps zeigen",
+		"rearrange": "Apps anordnen",
+		"removeShort": "Entfernen",
+		"setUpOnAdmin": "Apps hinzufügen, umbenennen oder ihre Datenquellen wählen: über den Admin-Fernzugriff.",
+		"count": "{count} von {max}",
+		"hint": "Eine App ziehen, um sie zu verschieben, oder antippen, um sie zu verschieben oder zu entfernen.",
+		"earlier": "{name} nach vorn",
+		"later": "{name} nach hinten"
+	},
+	"system": {
+		"credentials": {
+			"title": "Zugangsdaten",
+			"unknown": "Noch nicht bekannt",
+			"encrypted": {
+				"systemd": "Verschlüsselt gespeichert (systemd-Credential)",
+				"keyring": "Verschlüsselt gespeichert (Schlüsselbund)"
+			},
+			"plaintext": "Unverschlüsselt gespeichert: kein Schlüsselspeicher vorhanden",
+			"unacknowledged": "Keine hier gespeichert: kein Schlüsselspeicher vorhanden",
+			"unavailable": "Nicht lesbar: der Schlüsselspeicher fehlt"
+		},
+		"advanced": "Erweitert",
+		"remote": {
+			"title": "Admin-Fernzugriff",
+			"states": {
+				"on": "An",
+				"off": "Aus",
+				"failing": "Funktioniert nicht"
+			},
+			"reasons": {
+				"no-password": "Aus: kein Anfangspasswort in secrets.env",
+				"disabled": "Aus: in config.jsonc ausgeschaltet",
+				"port-unavailable": "Funktioniert nicht: der Port ist belegt",
+				"certificate": "Funktioniert nicht: das Zertifikat ist nicht lesbar",
+				"crashed": "Funktioniert nicht: wird neu gestartet"
+			},
+			"open": "Im Browser in Ihrem Netzwerk öffnen:",
+			"fingerprint": "Zertifikat-Fingerabdruck (SHA-256):",
+			"readOnly": "Der Admin-Fernzugriff wird über config.jsonc, secrets.env oder den Fernzugriff selbst verwaltet, nie hier."
+		},
+		"updates": {
+			"title": "Updates",
+			"installed": "Skyhold {version}",
+			"available": "Version {version} ist verfügbar",
+			"notDownloaded": "Sie wird heruntergeladen und geprüft",
+			"noHelper": "Zum Installieren fehlt auf diesem Gerät der Systemhelfer",
+			"install": "Update installieren",
+			"upToDate": "Skyhold ist aktuell",
+			"lastFailed": "Installieren von {version} hat nicht geklappt",
+			"check": "Nach Updates suchen",
+			"rollback": "Zurück zu {version}",
+			"failed": "Das hat nicht geklappt; siehe Status"
+		},
+		"credits": "Datenquellen"
+	},
+	"media": {
+		"why": "Bei Büchern und Folgen ersetzen Sprungtasten den vorigen und nächsten Titel.",
+		"back": "Zurückspringen",
+		"forward": "Vorspringen",
+		"seconds": "{n} s"
+	},
+	"noticePlace": {
+		"title": "Wo Benachrichtigungen erscheinen",
+		"aboveDock": "Direkt über dem Dock",
+		"height": "Höhe",
+		"fromTop": "{value} % von oben",
+		"reach": "Weiter oben sind Benachrichtigungen eventuell nicht für alle erreichbar."
+	}
+}

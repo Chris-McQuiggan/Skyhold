@@ -1,0 +1,465 @@
+/*
+ * Skyhold design tokens (design 8). Also injected into T2 widgets and published in the SDK.
+ * Sizes are in CSS px on the logical 1080x1920 canvas. Starting values; tune on the panel.
+ */
+
+:root {
+	/* Sizing */
+	--sky-hit-min: 64px; /* minimum hit target, about 4 cm on the 55-inch panel */
+	/*
+	 * Stacking, lowest to highest: layout and widgets (below 30), targets 30, confirmations 35,
+	 * timer sheet 38, dock 40, dialogs 50, software dimming 100, wipe mode 1000. Notifications
+	 * are above everything, interrupts above toasts and notices. While wipe mode is on the core
+	 * holds toasts and notices back, and alarms and interrupts end it, so nothing tappable
+	 * shows over a wipe.
+	 */
+	--sky-z-notifications: 2000;
+	--sky-z-interrupt: 2001;
+	--sky-hit-gap: 16px; /* minimum gap between adjacent targets */
+	--sky-side-nav: 220px; /* an app's navigation column in a short frame */
+	--sky-space-1: 8px;
+	--sky-space-2: 16px;
+	--sky-space-3: 24px;
+	--sky-space-4: 32px;
+	--sky-space-5: 48px;
+	--sky-radius-s: 12px;
+	--sky-radius-m: 20px;
+	--sky-radius-l: 28px;
+	/*
+	 * Controls. Buttons are filled rectangles with a hard bottom edge, so they read as something
+	 * to press; tabs are a strip with an underlined current tab. Pills are only for read-only
+	 * badges and the toggle track, never for something to press.
+	 */
+	--sky-radius-control: 12px;
+	--sky-control-edge: 4px;
+
+	/* Type scale */
+	--sky-font: "Inter", "Noto Sans", system-ui, sans-serif;
+	--sky-font-display:
+		"Inter Display", "Inter", "Noto Sans", system-ui, sans-serif;
+	--sky-text-small: 20px;
+	--sky-text-body: 24px; /* arm's-length body text minimum */
+	--sky-text-large: 32px;
+	--sky-text-heading: 48px; /* widget headings */
+	--sky-text-title: 72px;
+	--sky-text-display: 160px; /* clock and finished timers, readable from 3 m */
+	--sky-weight-regular: 400;
+	--sky-weight-medium: 500;
+	--sky-weight-bold: 700;
+
+	/* Motion: nothing flashes faster than three times a second; pulses at most once a second. */
+	--sky-motion-fast: 120ms;
+	--sky-motion-medium: 240ms;
+	--sky-pulse-period: 1s;
+	--sky-ease: cubic-bezier(0.2, 0, 0, 1);
+
+	/* Elevation: flat by design; avoid heavy blur and large shadows on Pi-class GPUs. */
+	--sky-elevation-1: 0 1px 2px rgb(0 0 0 / 0.08);
+	--sky-elevation-2: 0 2px 6px rgb(0 0 0 / 0.12);
+
+	/* Light palette */
+	--sky-bg: #f3efe6;
+	--sky-surface: #ffffff;
+	--sky-surface-muted: #ebe5d9;
+	--sky-text: #1b1d21;
+	--sky-text-muted: #5b5f66;
+	--sky-border: #d6cfc1;
+	--sky-dock-bg: #1d2025;
+	--sky-dock-text: #f3efe6;
+	--sky-dock-item: #2c3038;
+	--sky-accent: #1d5fb4; /* adult zone, primary actions */
+	--sky-accent-text: #ffffff;
+	--sky-shared: #b8540c; /* shared zone, timers */
+	--sky-shared-text: #ffffff;
+	--sky-danger: #b3261e;
+	--sky-danger-text: #ffffff;
+	--sky-warning-bg: #fbe3cf;
+	--sky-warning-text: #7a3608;
+	--sky-ok: #2e7d32;
+	--sky-focus: #1d5fb4;
+	--sky-scrim: rgb(20 22 26 / 0.55);
+	--sky-button-bg: #e4ddcf;
+	--sky-button-border: #a89f8f;
+	--sky-button-edge: #8c8373;
+
+	color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+	--sky-bg: #15171b;
+	--sky-surface: #1f2228;
+	--sky-surface-muted: #2a2e35;
+	--sky-text: #eeeae2;
+	--sky-text-muted: #a9adb4;
+	--sky-border: #3a3f47;
+	--sky-dock-bg: #0d0e11;
+	--sky-dock-text: #eeeae2;
+	--sky-dock-item: #23262c;
+	--sky-accent: #7fb0f0;
+	--sky-accent-text: #0d1a2b;
+	--sky-shared: #f0a060;
+	--sky-shared-text: #2b1400;
+	--sky-warning-bg: #4a2a10;
+	--sky-warning-text: #ffd2ad;
+	--sky-focus: #7fb0f0;
+	--sky-scrim: rgb(0 0 0 / 0.65);
+	--sky-button-bg: #343943;
+	--sky-button-border: #5a616d;
+	--sky-button-edge: #0b0c0f;
+	color-scheme: dark;
+}
+
+/*
+ * Special themes (design 8 theming), seasonal ones first: set by the admin for a range of days, never with high
+ * contrast. They change surfaces, the dock and buttons only: accent, shared, danger and ok keep
+ * their meaning (reach zones, timers, warnings), and text keeps at least the base contrast.
+ */
+:root[data-look="christmas"] {
+	--sky-bg: #f6ebe4;
+	--sky-surface: #fffaf5;
+	--sky-surface-muted: #efddd3;
+	--sky-text-muted: #5b5650;
+	--sky-border: #dbc3b6;
+	--sky-dock-bg: #1e3a2b; /* pine */
+	--sky-dock-text: #f6efe3;
+	--sky-dock-item: #2b4d3a;
+	--sky-button-bg: #ecd6ca;
+	--sky-button-border: #b0907f;
+	--sky-button-edge: #8c6f60;
+}
+
+:root[data-look="christmas"][data-theme="dark"] {
+	--sky-bg: #0f1914;
+	--sky-surface: #17251e;
+	--sky-surface-muted: #203128;
+	--sky-text-muted: #a9adb4;
+	--sky-border: #34493d;
+	--sky-dock-bg: #2e0f12; /* cranberry */
+	--sky-dock-text: #eeeae2;
+	--sky-dock-item: #47191d;
+	--sky-button-bg: #2a3f33;
+	--sky-button-border: #557060;
+	--sky-button-edge: #08100c;
+}
+
+:root[data-look="winter"] {
+	--sky-bg: #eef1f4;
+	--sky-surface: #fbfcfd;
+	--sky-surface-muted: #e1e6ec;
+	--sky-text-muted: #565d66;
+	--sky-border: #c9d1da;
+	--sky-dock-bg: #26303d; /* frost */
+	--sky-dock-text: #eef1f4;
+	--sky-dock-item: #36424f;
+	--sky-button-bg: #dce3ea;
+	--sky-button-border: #93a0ae;
+	--sky-button-edge: #75818f;
+}
+
+:root[data-look="winter"][data-theme="dark"] {
+	--sky-bg: #11161c;
+	--sky-surface: #1a2129;
+	--sky-surface-muted: #232c36;
+	--sky-text-muted: #a9b1bb;
+	--sky-border: #36424f;
+	--sky-dock-bg: #0a0e13; /* midnight */
+	--sky-dock-text: #e6ecf2;
+	--sky-dock-item: #1d2630;
+	--sky-button-bg: #2e3a47;
+	--sky-button-border: #566677;
+	--sky-button-edge: #06090c;
+}
+
+:root[data-look="easter"] {
+	--sky-bg: #f5f1e4;
+	--sky-surface: #fffdf6;
+	--sky-surface-muted: #ebe3f0;
+	--sky-text-muted: #5c5866;
+	--sky-border: #d9cfe0;
+	--sky-dock-bg: #3b2d52; /* violet */
+	--sky-dock-text: #f6f1fa;
+	--sky-dock-item: #4d3d66;
+	--sky-button-bg: #e8def0;
+	--sky-button-border: #a596b5;
+	--sky-button-edge: #85779a;
+}
+
+:root[data-look="easter"][data-theme="dark"] {
+	--sky-bg: #17131d;
+	--sky-surface: #211b29;
+	--sky-surface-muted: #2c2436;
+	--sky-text-muted: #b0a9b8;
+	--sky-border: #43384f;
+	--sky-dock-bg: #251a35; /* violet */
+	--sky-dock-text: #efe9f5;
+	--sky-dock-item: #34274a;
+	--sky-button-bg: #3a3047;
+	--sky-button-border: #64577a;
+	--sky-button-edge: #0c0910;
+}
+
+:root[data-look="spring"] {
+	--sky-bg: #f1f4e8;
+	--sky-surface: #fcfdf8;
+	--sky-surface-muted: #e3ecd6;
+	--sky-text-muted: #565e52;
+	--sky-border: #cbd8bb;
+	--sky-dock-bg: #2c4426; /* moss */
+	--sky-dock-text: #f1f4e8;
+	--sky-dock-item: #35512f;
+	--sky-button-bg: #dde8cf;
+	--sky-button-border: #94a886;
+	--sky-button-edge: #77896a;
+}
+
+:root[data-look="spring"][data-theme="dark"] {
+	--sky-bg: #121811;
+	--sky-surface: #1b241a;
+	--sky-surface-muted: #243023;
+	--sky-text-muted: #a9b3a6;
+	--sky-border: #374a35;
+	--sky-dock-bg: #0c130b; /* moss */
+	--sky-dock-text: #eaf0e4;
+	--sky-dock-item: #1c2a1a;
+	--sky-button-bg: #2a3a27;
+	--sky-button-border: #5a7255;
+	--sky-button-edge: #070b06;
+}
+
+:root[data-look="summer"] {
+	--sky-bg: #f7edd8;
+	--sky-surface: #fffbf2;
+	--sky-surface-muted: #efe0c2;
+	--sky-text-muted: #5c5444;
+	--sky-border: #dcc89f;
+	--sky-dock-bg: #08525e; /* sea */
+	--sky-dock-text: #fffaf0;
+	--sky-dock-item: #0b5f6c;
+	--sky-button-bg: #d3ebe5;
+	--sky-button-border: #7fb3aa;
+	--sky-button-edge: #5b9188;
+}
+
+:root[data-look="summer"][data-theme="dark"] {
+	--sky-bg: #0b1a20;
+	--sky-surface: #12262e;
+	--sky-surface-muted: #1a323b;
+	--sky-text-muted: #a8b8bc;
+	--sky-border: #2c4a55;
+	--sky-dock-bg: #2e2418; /* driftwood */
+	--sky-dock-text: #f2e8d8;
+	--sky-dock-item: #403323;
+	--sky-button-bg: #1c3841;
+	--sky-button-border: #4d7783;
+	--sky-button-edge: #04090b;
+}
+
+:root[data-look="autumn"] {
+	--sky-bg: #f5efe4;
+	--sky-surface: #fdfaf4;
+	--sky-surface-muted: #eee5d5;
+	--sky-text-muted: #5a5246;
+	--sky-border: #d6c7ad;
+	--sky-dock-bg: #3e2a1c; /* chestnut */
+	--sky-dock-text: #f5ede0;
+	--sky-dock-item: #54392a;
+	--sky-button-bg: #ebe1cf;
+	--sky-button-border: #a8957a;
+	--sky-button-edge: #887659;
+}
+
+:root[data-look="autumn"][data-theme="dark"] {
+	--sky-bg: #1a1510;
+	--sky-surface: #241e17;
+	--sky-surface-muted: #30281f;
+	--sky-text-muted: #b3aa9f;
+	--sky-border: #4a3e31;
+	--sky-dock-bg: #120d09; /* chestnut */
+	--sky-dock-text: #efe7dc;
+	--sky-dock-item: #2a2017;
+	--sky-button-bg: #3d3328;
+	--sky-button-border: #6b5c4b;
+	--sky-button-edge: #0a0705;
+}
+
+/* Special themes for any time of year. */
+
+:root[data-look="space"] {
+	--sky-bg: #eef0f8;
+	--sky-surface: #fbfbff;
+	--sky-surface-muted: #e2e5f2;
+	--sky-text-muted: #545a70;
+	--sky-border: #c8cde3;
+	--sky-dock-bg: #1b1f45;
+	--sky-dock-text: #eef0f8;
+	--sky-dock-item: #2a2f5e;
+	--sky-button-bg: #dde1f0;
+	--sky-button-border: #8f97bd;
+	--sky-button-edge: #6f779e;
+}
+
+:root[data-look="space"][data-theme="dark"] {
+	--sky-bg: #0b0d1c;
+	--sky-surface: #13162b;
+	--sky-surface-muted: #1b1f38;
+	--sky-text-muted: #a9adc4;
+	--sky-border: #2e3354;
+	--sky-dock-bg: #050611;
+	--sky-dock-text: #eef0f8;
+	--sky-dock-item: #161a33;
+	--sky-button-bg: #2a3052;
+	--sky-button-border: #4c5584;
+	--sky-button-edge: #03040a;
+}
+
+:root[data-look="fantasy"] {
+	--sky-bg: #f3eef7;
+	--sky-surface: #fdfbff;
+	--sky-surface-muted: #e8dff0;
+	--sky-text-muted: #5a5266;
+	--sky-border: #d3c4e2;
+	--sky-dock-bg: #3a1f4f;
+	--sky-dock-text: #f6f0fa;
+	--sky-dock-item: #4f2d68;
+	--sky-button-bg: #e6dcef;
+	--sky-button-border: #a790be;
+	--sky-button-edge: #86709e;
+}
+
+:root[data-look="fantasy"][data-theme="dark"] {
+	--sky-bg: #150f1d;
+	--sky-surface: #1e1729;
+	--sky-surface-muted: #281f36;
+	--sky-text-muted: #b2a9bf;
+	--sky-border: #3f3354;
+	--sky-dock-bg: #0c0812;
+	--sky-dock-text: #f6f0fa;
+	--sky-dock-item: #241a33;
+	--sky-button-bg: #352a49;
+	--sky-button-border: #5e4d7d;
+	--sky-button-edge: #07050a;
+}
+
+:root[data-look="medieval"] {
+	--sky-bg: #f3ecdc;
+	--sky-surface: #fcf8ee;
+	--sky-surface-muted: #e9dfc8;
+	--sky-text-muted: #5c5444;
+	--sky-border: #d2c39f;
+	--sky-dock-bg: #3b342c;
+	--sky-dock-text: #f5eedc;
+	--sky-dock-item: #4f463c;
+	--sky-button-bg: #ece3cd;
+	--sky-button-border: #a8966f;
+	--sky-button-edge: #85754f;
+}
+
+:root[data-look="medieval"][data-theme="dark"] {
+	--sky-bg: #17140f;
+	--sky-surface: #211d17;
+	--sky-surface-muted: #2b261e;
+	--sky-text-muted: #b3aa98;
+	--sky-border: #453c2f;
+	--sky-dock-bg: #0d0b08;
+	--sky-dock-text: #f5eedc;
+	--sky-dock-item: #2a241c;
+	--sky-button-bg: #3c3429;
+	--sky-button-border: #6a5d48;
+	--sky-button-edge: #080604;
+}
+
+:root[data-look="steampunk"] {
+	--sky-bg: #f2ebe0;
+	--sky-surface: #fcf8f1;
+	--sky-surface-muted: #e8ddcc;
+	--sky-text-muted: #5c5246;
+	--sky-border: #d0bfa4;
+	--sky-dock-bg: #23302c;
+	--sky-dock-text: #f3e7d3;
+	--sky-dock-item: #33443e;
+	--sky-button-bg: #ece2c9;
+	--sky-button-border: #b09a62;
+	--sky-button-edge: #8d7a45;
+}
+
+:root[data-look="steampunk"][data-theme="dark"] {
+	--sky-bg: #12110e;
+	--sky-surface: #1b1a15;
+	--sky-surface-muted: #25231c;
+	--sky-text-muted: #b0ab9c;
+	--sky-border: #3d3a2d;
+	--sky-dock-bg: #0c1311;
+	--sky-dock-text: #f3e7d3;
+	--sky-dock-item: #1c2724;
+	--sky-button-bg: #35322a;
+	--sky-button-border: #66603f;
+	--sky-button-edge: #070604;
+}
+
+:root[data-look="cyberpunk"] {
+	--sky-bg: #f1eff6;
+	--sky-surface: #fcfbff;
+	--sky-surface-muted: #e4e1ee;
+	--sky-text-muted: #55526a;
+	--sky-border: #cbc6dc;
+	--sky-dock-bg: #14121f;
+	--sky-dock-text: #f1eff6;
+	--sky-dock-item: #241f38;
+	--sky-button-bg: #e0dcec;
+	--sky-button-border: #948cb4;
+	--sky-button-edge: #6f6890;
+}
+
+:root[data-look="cyberpunk"][data-theme="dark"] {
+	--sky-bg: #0a0a12;
+	--sky-surface: #12121e;
+	--sky-surface-muted: #1a1a2a;
+	--sky-text-muted: #a8a8c4;
+	--sky-border: #2c2c46;
+	--sky-dock-bg: #050509;
+	--sky-dock-text: #f1eff6;
+	--sky-dock-item: #16162a;
+	--sky-button-bg: #2a2a46;
+	--sky-button-border: #4a4a7c;
+	--sky-button-edge: #020205;
+}
+
+:root[data-contrast="high"] {
+	--sky-bg: #ffffff;
+	--sky-surface: #ffffff;
+	--sky-surface-muted: #ffffff;
+	--sky-text: #000000;
+	--sky-text-muted: #000000;
+	--sky-border: #000000;
+	--sky-accent: #0040a0;
+	--sky-shared: #8a3a00;
+	--sky-button-bg: #ffffff;
+	--sky-button-border: #000000;
+	--sky-button-edge: #000000;
+}
+
+:root[data-theme="dark"][data-contrast="high"] {
+	--sky-bg: #000000;
+	--sky-surface: #000000;
+	--sky-surface-muted: #000000;
+	--sky-text: #ffffff;
+	--sky-text-muted: #ffffff;
+	--sky-border: #ffffff;
+	--sky-accent: #9cc8ff;
+	--sky-shared: #ffb070;
+	--sky-button-bg: #000000;
+	--sky-button-border: #ffffff;
+	--sky-button-edge: #ffffff;
+}
+
+:root[data-motion="reduced"] {
+	--sky-motion-fast: 0ms;
+	--sky-motion-medium: 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:root {
+		--sky-motion-fast: 0ms;
+		--sky-motion-medium: 0ms;
+	}
+}

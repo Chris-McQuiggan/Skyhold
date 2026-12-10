@@ -1,0 +1,34 @@
+# skyhold-system (ADR-032): the root helper, started by skyhold-system.socket and exiting
+# when idle. It runs the packaged Electron as Node.js and answers a fixed list of operations:
+# system.reboot, logs.journal, update.status, update.install and update.rollback, and the kiosk
+# settings in /etc/skyhold/kiosk.env with an automatic revert (kiosk.read, kiosk.try,
+# kiosk.report, kiosk.confirm, kiosk.revert; ADR-032). It stays running while a
+# kiosk settings test is open, for its revert timer.
+[Unit]
+Description=Skyhold system helper
+Requires=skyhold-system.socket
+After=skyhold-system.socket
+
+[Service]
+Type=simple
+ExecStart=/opt/skyhold/skyhold-system
+Environment=ELECTRON_RUN_AS_NODE=1
+StandardOutput=journal
+StandardError=journal
+# Hardening. apt-get needs write access to most of the file system, so ProtectSystem is not
+# used; these are the settings that do not get in its way. Check them on the appliance.
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=no
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077

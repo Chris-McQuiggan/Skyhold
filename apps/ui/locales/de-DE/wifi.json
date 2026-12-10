@@ -1,0 +1,11 @@
+{
+	"title": "WLAN",
+	"scan": "Zum Verbinden die Handykamera auf den Code richten",
+	"network": "Netzwerk",
+	"codeLabel": "QR-Code für das WLAN {ssid}",
+	"show": "Passwort anzeigen",
+	"hide": "Passwort verbergen",
+	"open": "Kein Passwort nötig",
+	"unavailable": "Der WLAN-Code kann gerade nicht angezeigt werden.",
+	"password": "Passwort"
+}

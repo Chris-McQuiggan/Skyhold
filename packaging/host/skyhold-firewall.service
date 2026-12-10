@@ -1,0 +1,19 @@
+# Skyhold's own firewall table. A restart or reload of nftables.service can flush every rule on the
+# machine, so this follows it.
+[Unit]
+Description=Skyhold firewall rules
+After=nftables.service
+PartOf=nftables.service
+ReloadPropagatedFrom=nftables.service
+Before=skyhold-kiosk.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/skyhold/skyhold-firewall
+ExecReload=/usr/libexec/skyhold/skyhold-firewall
+ExecStop=/usr/libexec/skyhold/skyhold-firewall --stop
+
+[Install]
+WantedBy=multi-user.target
+WantedBy=nftables.service

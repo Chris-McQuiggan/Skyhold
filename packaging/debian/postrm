@@ -1,0 +1,24 @@
+#!/bin/sh
+# skyhold postrm: reload systemd, and put a source install back if the package never took over.
+# Purging forgets the install questions, and never deletes the household's data or keys.
+set -e
+case "$1" in
+abort-install)
+	ASIDE=/var/lib/skyhold-system/setup/interim
+	if [ -f "$ASIDE/app-link" ] && [ ! -e /opt/skyhold/app ]; then
+		ln -s "$(cat "$ASIDE/app-link")" /opt/skyhold/app
+		for u in "$ASIDE"/units/*; do
+			if [ -f "$u" ]; then mv "$u" /etc/systemd/system/; fi
+		done
+		rm -rf "$ASIDE"
+	fi
+	;;
+purge)
+	if [ -e /usr/share/debconf/confmodule ]; then
+		. /usr/share/debconf/confmodule
+		db_purge
+	fi
+	;;
+esac
+systemctl daemon-reload >/dev/null 2>&1 || true
+exit 0

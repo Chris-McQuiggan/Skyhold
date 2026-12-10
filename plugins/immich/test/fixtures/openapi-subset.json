@@ -1,0 +1,514 @@
+{
+	"source": "https://github.com/immich-app/immich/blob/main/open-api/immich-openapi-specs.json",
+	"version": "3.4.0-rc.0",
+	"retrieved": "2026-11-23",
+	"paths": {
+		"/server/version": {
+			"method": "get",
+			"query": []
+		},
+		"/server/features": {
+			"method": "get",
+			"query": []
+		},
+		"/albums": {
+			"method": "get",
+			"query": ["assetId", "id", "isOwned", "isShared", "name"]
+		},
+		"/albums/{id}": {
+			"method": "get",
+			"query": ["key", "slug"]
+		},
+		"/people": {
+			"method": "get",
+			"query": [
+				"closestAssetId",
+				"closestPersonId",
+				"isFavorite",
+				"isHidden",
+				"name",
+				"page",
+				"sharedById",
+				"sharedWithId",
+				"size",
+				"withHidden"
+			]
+		},
+		"/people/{id}/thumbnail": {
+			"method": "get",
+			"query": []
+		},
+		"/faces": {
+			"method": "get",
+			"query": ["id"]
+		},
+		"/tags": {
+			"method": "get",
+			"query": []
+		},
+		"/view/folder/unique-paths": {
+			"method": "get",
+			"query": []
+		},
+		"/view/folder": {
+			"method": "get",
+			"query": ["path"]
+		},
+		"/timeline/buckets": {
+			"method": "get",
+			"query": [
+				"albumId",
+				"bbox",
+				"isFavorite",
+				"isTrashed",
+				"key",
+				"order",
+				"orderBy",
+				"personId",
+				"slug",
+				"tagId",
+				"userId",
+				"visibility",
+				"withCoordinates",
+				"withPartners",
+				"withStacked"
+			]
+		},
+		"/search/metadata": {
+			"method": "post",
+			"query": ["key", "slug"]
+		},
+		"/search/random": {
+			"method": "post",
+			"query": []
+		},
+		"/assets/{id}": {
+			"method": "get",
+			"query": ["key", "slug"]
+		},
+		"/assets/{id}/thumbnail": {
+			"method": "get",
+			"query": ["edited", "key", "size", "slug"]
+		},
+		"/assets/{id}/video/playback": {
+			"method": "get",
+			"query": ["key", "slug"]
+		},
+		"/map/markers": {
+			"method": "get",
+			"query": [
+				"fileCreatedAfter",
+				"fileCreatedBefore",
+				"isArchived",
+				"isFavorite",
+				"withPartners",
+				"withSharedAlbums"
+			]
+		},
+		"/memories": {
+			"method": "get",
+			"query": [
+				"for",
+				"id",
+				"isSaved",
+				"isTrashed",
+				"isUpcoming",
+				"order",
+				"page",
+				"size",
+				"type"
+			]
+		}
+	},
+	"schemas": {
+		"ServerVersionResponseDto": {
+			"required": ["featureLevel", "major", "minor", "patch", "prerelease"],
+			"properties": ["featureLevel", "major", "minor", "patch", "prerelease"]
+		},
+		"ServerFeaturesDto": {
+			"required": [
+				"backups",
+				"configFile",
+				"duplicateDetection",
+				"email",
+				"facialRecognition",
+				"importFaces",
+				"map",
+				"oauth",
+				"oauthAutoLaunch",
+				"ocr",
+				"passwordLogin",
+				"realtimeTranscoding",
+				"reverseGeocoding",
+				"search",
+				"sidecar",
+				"smartSearch",
+				"trash"
+			],
+			"properties": [
+				"backups",
+				"configFile",
+				"duplicateDetection",
+				"email",
+				"facialRecognition",
+				"importFaces",
+				"map",
+				"oauth",
+				"oauthAutoLaunch",
+				"ocr",
+				"passwordLogin",
+				"realtimeTranscoding",
+				"reverseGeocoding",
+				"search",
+				"sidecar",
+				"smartSearch",
+				"trash"
+			]
+		},
+		"AssetResponseDto": {
+			"required": [
+				"checksum",
+				"createdAt",
+				"duration",
+				"fileCreatedAt",
+				"fileModifiedAt",
+				"hasMetadata",
+				"height",
+				"id",
+				"isArchived",
+				"isEdited",
+				"isFavorite",
+				"isOffline",
+				"isTrashed",
+				"localDateTime",
+				"originalFileName",
+				"originalPath",
+				"ownerId",
+				"thumbhash",
+				"type",
+				"updatedAt",
+				"visibility",
+				"width"
+			],
+			"properties": [
+				"checksum",
+				"createdAt",
+				"duplicateId",
+				"duration",
+				"exifInfo",
+				"fileCreatedAt",
+				"fileModifiedAt",
+				"hasMetadata",
+				"height",
+				"id",
+				"isArchived",
+				"isEdited",
+				"isFavorite",
+				"isOffline",
+				"isTrashed",
+				"libraryId",
+				"livePhotoVideoId",
+				"localDateTime",
+				"originalFileName",
+				"originalMimeType",
+				"originalPath",
+				"owner",
+				"ownerId",
+				"people",
+				"resized",
+				"stack",
+				"tags",
+				"thumbhash",
+				"type",
+				"updatedAt",
+				"visibility",
+				"width"
+			]
+		},
+		"ExifResponseDto": {
+			"required": [],
+			"properties": [
+				"city",
+				"country",
+				"dateTimeOriginal",
+				"description",
+				"exifImageHeight",
+				"exifImageWidth",
+				"exposureTime",
+				"fNumber",
+				"fileSizeInByte",
+				"focalLength",
+				"iso",
+				"latitude",
+				"lensModel",
+				"longitude",
+				"make",
+				"model",
+				"modifyDate",
+				"orientation",
+				"projectionType",
+				"rating",
+				"state",
+				"timeZone"
+			]
+		},
+		"TagResponseDto": {
+			"required": ["createdAt", "id", "name", "updatedAt", "value"],
+			"properties": [
+				"color",
+				"createdAt",
+				"id",
+				"name",
+				"parentId",
+				"updatedAt",
+				"value"
+			]
+		},
+		"AlbumResponseDto": {
+			"required": [
+				"albumName",
+				"albumThumbnailAssetId",
+				"albumUsers",
+				"assetCount",
+				"createdAt",
+				"description",
+				"hasSharedLink",
+				"id",
+				"isActivityEnabled",
+				"shared",
+				"updatedAt"
+			],
+			"properties": [
+				"albumName",
+				"albumThumbnailAssetId",
+				"albumUsers",
+				"assetCount",
+				"contributorCounts",
+				"createdAt",
+				"description",
+				"endDate",
+				"hasSharedLink",
+				"id",
+				"isActivityEnabled",
+				"lastModifiedAssetTimestamp",
+				"order",
+				"shared",
+				"startDate",
+				"updatedAt"
+			]
+		},
+		"PeopleResponseDto": {
+			"required": ["hidden", "people", "total"],
+			"properties": ["hasNextPage", "hidden", "people", "total"]
+		},
+		"PersonResponseDto": {
+			"required": [
+				"birthDate",
+				"id",
+				"isHidden",
+				"name",
+				"otherPeople",
+				"sharedBy",
+				"sharedWith",
+				"thumbnailPath"
+			],
+			"properties": [
+				"birthDate",
+				"color",
+				"id",
+				"isFavorite",
+				"isHidden",
+				"name",
+				"otherPeople",
+				"sharedBy",
+				"sharedWith",
+				"thumbnailPath",
+				"updatedAt"
+			]
+		},
+		"MetadataSearchDto": {
+			"required": [],
+			"properties": [
+				"albumIds",
+				"checksum",
+				"city",
+				"country",
+				"createdAfter",
+				"createdBefore",
+				"cursor",
+				"description",
+				"encodedVideoPath",
+				"filter",
+				"id",
+				"isEncoded",
+				"isFavorite",
+				"isMotion",
+				"isNotInAlbum",
+				"isOffline",
+				"lensModel",
+				"libraryId",
+				"make",
+				"model",
+				"ocr",
+				"order",
+				"orderBy",
+				"originalFileName",
+				"originalPath",
+				"page",
+				"personIds",
+				"previewPath",
+				"rating",
+				"size",
+				"state",
+				"tagIds",
+				"takenAfter",
+				"takenBefore",
+				"thumbnailPath",
+				"trashedAfter",
+				"trashedBefore",
+				"type",
+				"updatedAfter",
+				"updatedBefore",
+				"visibility",
+				"withDeleted",
+				"withExif",
+				"withPeople",
+				"withStacked"
+			]
+		},
+		"SearchResponseDto": {
+			"required": ["albums", "assets"],
+			"properties": ["albums", "assets"]
+		},
+		"SearchAssetResponseDto": {
+			"required": [
+				"count",
+				"facets",
+				"items",
+				"nextCursor",
+				"nextPage",
+				"total"
+			],
+			"properties": [
+				"count",
+				"facets",
+				"items",
+				"nextCursor",
+				"nextPage",
+				"total"
+			]
+		},
+		"RandomSearchDto": {
+			"required": [],
+			"properties": [
+				"albumIds",
+				"city",
+				"country",
+				"createdAfter",
+				"createdBefore",
+				"filter",
+				"isEncoded",
+				"isFavorite",
+				"isMotion",
+				"isNotInAlbum",
+				"isOffline",
+				"lensModel",
+				"libraryId",
+				"make",
+				"model",
+				"ocr",
+				"personIds",
+				"rating",
+				"size",
+				"state",
+				"tagIds",
+				"takenAfter",
+				"takenBefore",
+				"trashedAfter",
+				"trashedBefore",
+				"type",
+				"updatedAfter",
+				"updatedBefore",
+				"visibility",
+				"withDeleted",
+				"withExif",
+				"withPeople",
+				"withStacked"
+			]
+		},
+		"MapMarkerResponseDto": {
+			"required": ["city", "country", "id", "lat", "lon", "state"],
+			"properties": ["city", "country", "id", "lat", "lon", "state"]
+		},
+		"MemoryResponseDto": {
+			"required": [
+				"assets",
+				"createdAt",
+				"data",
+				"id",
+				"isSaved",
+				"memoryAt",
+				"ownerId",
+				"type",
+				"updatedAt"
+			],
+			"properties": [
+				"assets",
+				"createdAt",
+				"data",
+				"deletedAt",
+				"hideAt",
+				"id",
+				"isSaved",
+				"memoryAt",
+				"ownerId",
+				"seenAt",
+				"showAt",
+				"type",
+				"updatedAt"
+			]
+		},
+		"AssetFaceResponseDto": {
+			"required": [
+				"boundingBoxX1",
+				"boundingBoxX2",
+				"boundingBoxY1",
+				"boundingBoxY2",
+				"id",
+				"imageHeight",
+				"imageWidth",
+				"person"
+			],
+			"properties": [
+				"boundingBoxX1",
+				"boundingBoxX2",
+				"boundingBoxY1",
+				"boundingBoxY2",
+				"id",
+				"imageHeight",
+				"imageWidth",
+				"person",
+				"sourceType"
+			]
+		},
+		"TimeBucketsResponseDto": {
+			"required": ["count", "timeBucket"],
+			"properties": ["count", "timeBucket"]
+		},
+		"AssetVisibility": {
+			"required": [],
+			"properties": [],
+			"enum": ["archive", "timeline", "hidden", "locked"]
+		},
+		"AssetTypeEnum": {
+			"required": [],
+			"properties": [],
+			"enum": ["IMAGE", "VIDEO", "AUDIO", "OTHER"]
+		},
+		"AssetMediaSize": {
+			"required": [],
+			"properties": [],
+			"enum": ["original", "fullsize", "preview", "thumbnail"]
+		}
+	}
+}

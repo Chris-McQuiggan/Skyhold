@@ -1,0 +1,95 @@
+# Releases (ADR-026): on a v<version> tag, build and check both architectures, package them with
+# dpkg-deb, sign SHA256SUMS with the Ed25519 key from the "release" environment, and publish the
+# release. Portable between GitHub Actions and Forgejo Actions (ADR-013): no artifact or release
+# actions; packages travel through a draft release (scripts/forge-release.mjs), which hubs never
+# see. Runner labels come from the repository variables RUNNER_AMD64 and RUNNER_ARM64 when set.
+# A fork releases with its own key: see apps/shell/deploy/README.md, "Releasing from a fork".
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  # A token that may write releases: the job's own on GitHub; on Forgejo, set FORGE_TOKEN if the
+  # automatic one cannot.
+  FORGE_TOKEN: ${{ secrets.FORGE_TOKEN || github.token }}
+
+jobs:
+  draft:
+    runs-on: ${{ vars.RUNNER_AMD64 || 'ubuntu-24.04' }}
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      # Fail before building anything when this repository cannot sign.
+      - name: Signing key
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -z "$RELEASE_SIGNING_KEY" ]; then
+            echo "::error::No RELEASE_SIGNING_KEY in the release environment. A fork creates its own key pair: see apps/shell/deploy/README.md, Releasing from a fork."
+            exit 1
+          fi
+      # Git tags cannot hold "~": version 1.2.0~rc1 is tagged v1.2.0-rc1.
+      - name: Tag matches the version
+        run: test "v$(node -p "require('./package.json').version.replace('~', '-')")" = "$GITHUB_REF_NAME"
+      - name: Draft release
+        run: node scripts/forge-release.mjs draft "$GITHUB_REF_NAME"
+
+  package:
+    needs: draft
+    strategy:
+      matrix:
+        runner:
+          - ${{ vars.RUNNER_AMD64 || 'ubuntu-24.04' }}
+          - ${{ vars.RUNNER_ARM64 || 'ubuntu-24.04-arm' }}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Install pnpm
+        run: npm install --global "pnpm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Lint, typecheck and test
+        run: pnpm lint && pnpm typecheck && pnpm test
+      - name: Build
+        run: pnpm build
+      - name: Package
+        run: node scripts/package-deb.mjs --out dist-deb
+      - name: Debian tools
+        run: >-
+          sudo apt-get update && sudo apt-get install --yes --no-install-recommends mmdebstrap
+          systemd-container debian-archive-keyring
+      - name: Install, upgrade and remove it on a booted Debian 13
+        run: sudo scripts/test-package.sh dist-deb/*.deb
+      - name: Add the package to the draft
+        run: node scripts/forge-release.mjs upload "$GITHUB_REF_NAME" dist-deb/*.deb
+
+  release:
+    needs: package
+    runs-on: ${{ vars.RUNNER_AMD64 || 'ubuntu-24.04' }}
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Fetch the packages
+        run: node scripts/forge-release.mjs download "$GITHUB_REF_NAME" dist-deb
+      - name: Sign
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: node scripts/sign-release.mjs dist-deb
+      - name: Publish
+        run: |
+          node scripts/forge-release.mjs upload "$GITHUB_REF_NAME" dist-deb/SHA256SUMS dist-deb/SHA256SUMS.sig
+          node scripts/forge-release.mjs publish "$GITHUB_REF_NAME"

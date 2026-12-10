@@ -1,0 +1,10 @@
+packages:
+  - packages/*
+  - apps/*
+  - plugins/*
+
+# Native and Electron packages that may run install scripts (prebuilt binary download).
+allowBuilds:
+  better-sqlite3: true
+  electron: true
+  esbuild: true

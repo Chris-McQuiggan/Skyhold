@@ -1,0 +1,10 @@
+# The admin remote's and the cast target's ports are in config.jsonc: follow a change of it.
+[Unit]
+Description=Skyhold configuration changes
+
+[Path]
+PathChanged=/var/lib/skyhold/data/config.jsonc
+Unit=skyhold-firewall-reload.service
+
+[Install]
+WantedBy=multi-user.target

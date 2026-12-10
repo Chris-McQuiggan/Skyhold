@@ -1,0 +1,118 @@
+{
+	"name": "@skyhold/plugin-dlna",
+	"version": "0.1.0",
+	"private": true,
+	"description": "DLNA cast target: the hub as a UPnP AV MediaRenderer (docs/plugins/dlna.md). Runs in its own utility process.",
+	"license": "AGPL-3.0-or-later",
+	"type": "module",
+	"main": "dist/plugin.mjs",
+	"skyhold": {
+		"apiVersion": {
+			"major": 1,
+			"minor": 1
+		},
+		"provides": [],
+		"kinds": [
+			"cast-target"
+		],
+		"commandRequests": [],
+		"network": [
+			"lan",
+			"*"
+		],
+		"memory": {
+			"limitMb": 1024
+		},
+		"media": true,
+		"purpose": "The hub as a speaker and screen that Home Assistant, Music Assistant and phones can cast to",
+		"credentials": [],
+		"settings": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"name": {
+					"type": "string",
+					"title": "Name on the network",
+					"maxLength": 64
+				},
+				"askNewSenders": {
+					"type": "boolean",
+					"title": "Ask before a new device plays",
+					"default": false
+				},
+				"videoCasts": {
+					"title": "Videos and pictures",
+					"enum": [
+						"open",
+						"ask",
+						"sound"
+					],
+					"default": "open",
+					"description": "Open them on the hub, ask first, or play only their sound."
+				},
+				"senderSubnets": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"maxLength": 18
+					},
+					"title": "Other subnets that may cast",
+					"description": "IPv4 addresses or ranges, such as 192.168.2.0/24."
+				},
+				"onlyAddresses": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"maxLength": 18
+					},
+					"title": "Only these senders",
+					"description": "IPv4 addresses or ranges. Left empty: any sender on the LAN."
+				},
+				"interfaces": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"maxLength": 32
+					},
+					"title": "Network interfaces",
+					"x-advanced": true
+				},
+				"port": {
+					"type": "integer",
+					"title": "Port",
+					"minimum": 1024,
+					"maximum": 65535,
+					"default": 49494,
+					"x-advanced": true
+				},
+				"announceSeconds": {
+					"type": "integer",
+					"title": "Announce every (seconds)",
+					"minimum": 60,
+					"maximum": 86400,
+					"default": 1800,
+					"x-advanced": true
+				}
+			}
+		},
+		"defaultSettings": {
+			"port": 49494,
+			"announceSeconds": 1800
+		}
+	},
+	"scripts": {
+		"build": "node build.mjs",
+		"typecheck": "tsc -p tsconfig.json",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@skyhold/sdk": "workspace:*"
+	},
+	"devDependencies": {
+		"@skyhold/core": "workspace:*",
+		"@types/node": "26.6.6",
+		"esbuild": "0.28.2",
+		"typescript": "6.0.3",
+		"vitest": "5.1.0"
+	}
+}

@@ -1,0 +1,54 @@
+{
+	"title": "Set up Skyhold",
+	"again": "Run setup again",
+	"step": "Step {n} of {count}",
+	"next": "Next",
+	"back": "Back",
+	"later": "Not now",
+	"finish": "Finish",
+	"failed": "That could not be saved. Try again.",
+	"steps": {
+		"welcome": "Language and time",
+		"mounting": "Where the screen hangs",
+		"sound": "Sound",
+		"layout": "Layout",
+		"pin": "Settings PIN",
+		"services": "Services"
+	},
+	"timeZone": {
+		"title": "Time zone",
+		"change": "Change",
+		"regions": "Regions",
+		"now": "It is {time}"
+	},
+	"mounting": {
+		"title": "Screen height",
+		"why": "Skyhold puts buttons where the people here can reach them, so it needs to know how high the screen hangs.",
+		"topEdge": "Top of the screen above the floor",
+		"activeHeight": "Height of the screen itself",
+		"cm": "{n} cm",
+		"less": "{n} less",
+		"more": "{n} more",
+		"save": "Use these heights",
+		"saved": "Saved",
+		"custom": "The reach zones were set by hand. Keep them, or work them out again from the new height?",
+		"noFit": "Not everything in the layouts fits at this height.",
+		"keep": "Keep the reach zones",
+		"recompute": "Work them out again",
+		"scroll": "Make those parts scroll"
+	},
+	"sound": {
+		"why": "Choose where alarms and music play. Play the timer sound to try it."
+	},
+	"layout": {
+		"why": "The home screen starts with the clock, weather, photos, calendar, timers and what is playing. Parts with nothing to show stay hidden.",
+		"edit": "Finish and arrange it now"
+	},
+	"pin": {
+		"why": "A PIN keeps settings and the layout from being changed by accident. It is optional."
+	},
+	"services": {
+		"why": "The administrator connects Home Assistant, the message broker and other services from a computer, on the admin remote. Passwords and restoring a backup are there too.",
+		"where": "Its address is under Settings › System › Advanced."
+	}
+}

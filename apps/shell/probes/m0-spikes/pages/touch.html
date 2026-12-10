@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>Touch and pen probe</title>
+		<style>
+			html,
+			body {
+				margin: 0;
+				height: 100%;
+				overflow: hidden;
+				touch-action: none;
+				user-select: none;
+				font:
+					28px system-ui,
+					sans-serif;
+				background: #fafafa;
+				color: #111;
+			}
+			.corner {
+				position: fixed;
+				width: 120px;
+				height: 120px;
+				border: 4px solid #c00;
+				box-sizing: border-box;
+				display: grid;
+				place-items: center;
+				font-weight: bold;
+			}
+			.corner.hit {
+				background: #8d8;
+			}
+			#tl {
+				inset-block-start: 0;
+				inset-inline-start: 0;
+			}
+			#tr {
+				inset-block-start: 0;
+				inset-inline-end: 0;
+			}
+			#bl {
+				inset-block-end: 0;
+				inset-inline-start: 0;
+			}
+			#br {
+				inset-block-end: 0;
+				inset-inline-end: 0;
+			}
+			#info {
+				position: fixed;
+				inset-block-start: 160px;
+				inset-inline: 160px;
+				white-space: pre;
+				font-family: monospace;
+				font-size: 24px;
+			}
+			#up {
+				position: fixed;
+				inset-block-start: 8px;
+				inset-inline: 0;
+				text-align: center;
+				font-size: 40px;
+				font-weight: bold;
+			}
+			#done {
+				position: fixed;
+				inset-block-end: 200px;
+				inset-inline-start: 50%;
+				transform: translateX(-50%);
+				font: inherit;
+				padding: 24px 48px;
+			}
+			.dot {
+				position: fixed;
+				width: 16px;
+				height: 16px;
+				margin: -8px 0 0 -8px;
+				border-radius: 50%;
+				pointer-events: none;
+			}
+		</style>
+	</head>
+	<body>
+		<div id="up">▲ THIS WAY UP ▲</div>
+		<div class="corner" id="tl">TL</div>
+		<div class="corner" id="tr">TR</div>
+		<div class="corner" id="bl">BL</div>
+		<div class="corner" id="br">BR</div>
+		<div id="info"></div>
+		<button id="done">Done</button>
+		<script>
+			// Reports every pointer event to the probe through console messages prefixed "SKY|",
+			// and shows a live readout so the person at the panel can see what is reported.
+			const send = (type, detail = {}) =>
+				console.log(
+					"SKY|" +
+						JSON.stringify({
+							view: "s6",
+							type,
+							t: performance.timeOrigin + performance.now(),
+							...detail,
+						}),
+				);
+			const info = document.getElementById("info");
+			const active = new Map();
+			const counts = { down: 0, maxActive: 0 };
+			let last = null;
+			const colours = { touch: "#06c", pen: "#c0c", mouse: "#888" };
+			// Per-pointer stroke statistics: delivered pointermove events and the coalesced
+			// samples behind them (Chromium aligns pointermove with display frames).
+			const strokes = new Map();
+			const detail = (e) => ({
+				id: e.pointerId,
+				kind: e.pointerType,
+				x: Math.round(e.clientX),
+				y: Math.round(e.clientY),
+				w: e.width,
+				h: e.height,
+				pressure: e.pressure,
+				tiltX: e.tiltX,
+				tiltY: e.tiltY,
+				twist: e.twist,
+				button: e.button,
+				buttons: e.buttons,
+				primary: e.isPrimary,
+			});
+			const render = () => {
+				info.textContent =
+					`viewport ${innerWidth}x${innerHeight} @${devicePixelRatio}\n` +
+					`pointerdowns ${counts.down}  active ${active.size}  max at once ${counts.maxActive}\n` +
+					(last
+						? `last ${last.type} ${last.kind} id=${last.id} at ${last.x},${last.y}\n` +
+							`  width ${last.w} height ${last.h} pressure ${last.pressure}\n` +
+							`  button ${last.button} buttons ${last.buttons} tilt ${last.tiltX},${last.tiltY}`
+						: "touch the four corners");
+			};
+			for (const type of [
+				"pointerdown",
+				"pointerup",
+				"pointercancel",
+				"pointermove",
+			]) {
+				addEventListener(
+					type,
+					(e) => {
+						const d = detail(e);
+						if (type === "pointerdown")
+							strokes.set(e.pointerId, {
+								start: e.timeStamp,
+								moves: 0,
+								samples: 0,
+								eraser: (e.buttons & 32) !== 0,
+							});
+						const stroke = strokes.get(e.pointerId);
+						if (type === "pointermove" && stroke) {
+							stroke.moves++;
+							stroke.samples += e.getCoalescedEvents?.().length || 1;
+						}
+						if ((type === "pointerup" || type === "pointercancel") && stroke) {
+							const ms = e.timeStamp - stroke.start;
+							d.stroke = {
+								ms: Math.round(ms),
+								moves: stroke.moves,
+								samples: stroke.samples,
+								movesPerSec: ms ? Math.round((stroke.moves * 1000) / ms) : null,
+								samplesPerSec: ms
+									? Math.round((stroke.samples * 1000) / ms)
+									: null,
+							};
+							strokes.delete(e.pointerId);
+						}
+						if (type === "pointerdown") {
+							counts.down++;
+							active.set(e.pointerId, d);
+							counts.maxActive = Math.max(counts.maxActive, active.size);
+							const hit = document
+								.elementsFromPoint(e.clientX, e.clientY)
+								.find((el) => el.classList?.contains("corner"));
+							if (hit) {
+								hit.classList.add("hit");
+								d.corner = hit.id;
+							}
+							if (e.target.id === "done") send("done");
+						}
+						if (type === "pointerup" || type === "pointercancel")
+							active.delete(e.pointerId);
+						if (type !== "pointermove" || e.buttons) {
+							const dot = document.createElement("div");
+							dot.className = "dot";
+							dot.style.left = `${e.clientX}px`;
+							dot.style.top = `${e.clientY}px`;
+							dot.style.background =
+								e.buttons & 32 || stroke?.eraser
+									? "#f80"
+									: (colours[e.pointerType] ?? "#000");
+							document.body.append(dot);
+						}
+						last = { type, ...d };
+						if (type !== "pointermove") send(type, d);
+						render();
+					},
+					{ capture: true },
+				);
+			}
+			render();
+			send("ready", { w: innerWidth, h: innerHeight });
+		</script>
+	</body>
+</html>

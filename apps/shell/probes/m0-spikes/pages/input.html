@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>Input probe</title>
+		<style>
+			html,
+			body {
+				margin: 0;
+				height: 100%;
+				font:
+					24px system-ui,
+					sans-serif;
+				color: #111;
+			}
+			body {
+				display: flex;
+				flex-direction: column;
+				gap: 8px;
+				padding: 12px;
+				box-sizing: border-box;
+			}
+			textarea {
+				flex: 1;
+				font: inherit;
+				touch-action: none;
+			}
+			#label {
+				font-weight: bold;
+			}
+		</style>
+	</head>
+	<body>
+		<div id="label"></div>
+		<textarea id="text" aria-label="Probe text"></textarea>
+		<script>
+			// Reports input to the probe's main process through console messages prefixed "SKY|".
+			const name = new URLSearchParams(location.search).get("name") ?? "?";
+			const colour = new URLSearchParams(location.search).get("bg") ?? "#ddd";
+			document.body.style.background = colour;
+			document.getElementById("label").textContent = `View ${name}`;
+			const text = document.getElementById("text");
+			const send = (type, detail = {}) =>
+				console.log(
+					"SKY|" +
+						JSON.stringify({
+							view: name,
+							type,
+							t: performance.timeOrigin + performance.now(),
+							...detail,
+						}),
+				);
+			for (const type of ["pointerdown", "pointerup", "pointercancel"]) {
+				addEventListener(
+					type,
+					(e) =>
+						send(type, {
+							id: e.pointerId,
+							kind: e.pointerType,
+							x: Math.round(e.clientX),
+							y: Math.round(e.clientY),
+							w: e.width,
+							h: e.height,
+							primary: e.isPrimary,
+						}),
+					{ capture: true },
+				);
+			}
+			let moves = 0;
+			addEventListener("pointermove", () => moves++, { capture: true });
+			addEventListener(
+				"touchstart",
+				(e) => send("touchstart", { touches: e.touches.length }),
+				{ capture: true, passive: true },
+			);
+			text.addEventListener("focus", () => send("textfocus"));
+			text.addEventListener("blur", () => send("textblur"));
+			addEventListener("focus", () => send("windowfocus"));
+			addEventListener("blur", () => send("windowblur"));
+			// Touch on the page focuses the text area, like a real widget's text field.
+			addEventListener("pointerdown", () =>
+				text.focus({ preventScroll: true }),
+			);
+			window.probe = {
+				state: () => ({
+					view: name,
+					value: text.value,
+					active: document.activeElement?.id ?? null,
+					hasFocus: document.hasFocus(),
+					moves,
+				}),
+				focusText: () => text.focus({ preventScroll: true }),
+				clear: () => {
+					text.value = "";
+					moves = 0;
+				},
+			};
+			send("ready");
+		</script>
+	</body>
+</html>

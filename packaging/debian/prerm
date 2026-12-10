@@ -1,0 +1,28 @@
+#!/bin/sh
+# skyhold prerm: on removal, stop the kiosk, the helper and the firewall rules, and give the machine
+# back the boot session it had. Data in /var/lib/skyhold and the settings in /etc/skyhold stay.
+set -e
+if [ "$1" = remove ]; then
+	STATE=/var/lib/skyhold-system/setup
+	systemctl disable --now skyhold-kiosk.service skyhold-system.socket skyhold-system.service \
+		skyhold-firewall.service skyhold-firewall.path >/dev/null 2>&1 || true
+	if [ -f "$STATE/display-manager" ]; then
+		systemctl enable "$(cat "$STATE/display-manager")" >/dev/null 2>&1 || true
+		rm -f "$STATE/display-manager"
+	fi
+	# Only what skyhold-setup wrote and nobody has changed since.
+	for pair in sshd:/etc/ssh/sshd_config.d/10-skyhold.conf \
+		updates:/etc/apt/apt.conf.d/21skyhold-auto-upgrades \
+		dconf:/etc/dconf/db/skyhold.d/00-skyhold-power; do
+		name="${pair%%:*}" file="${pair#*:}"
+		if [ -f "$file" ] && [ "$(sha256sum <"$file")" = "$(cat "$STATE/$name.sha256" 2>/dev/null)" ]; then
+			rm -f "$file"
+		fi
+		rm -f "$STATE/$name.sha256"
+	done
+	rm -f "$STATE/kiosk-enabled" "$STATE/ssh-lan-only"
+	if [ -d /run/systemd/system ]; then
+		systemctl reload ssh.service >/dev/null 2>&1 || true
+	fi
+fi
+exit 0

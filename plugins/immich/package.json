@@ -1,0 +1,102 @@
+{
+	"name": "@skyhold/plugin-immich",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Immich datasource plugin (photos over the REST API). Runs in its own utility process.",
+	"license": "AGPL-3.0-or-later",
+	"type": "module",
+	"main": "dist/plugin.mjs",
+	"skyhold": {
+		"apiVersion": {
+			"major": 1,
+			"minor": 1
+		},
+		"provides": [
+			"photos"
+		],
+		"queries": [
+			"photos.list",
+			"photos.deck",
+			"photos.get",
+			"photos.timeline",
+			"photos.places",
+			"photos.markers"
+		],
+		"commandRequests": [],
+		"network": [
+			{
+				"setting": "url"
+			}
+		],
+		"memory": {
+			"limitMb": 1024
+		},
+		"media": true,
+		"purpose": "Photos from Immich: the ambient slideshow and the Photos app",
+		"help": {
+			"text": "The URL is your Immich server's address, such as https://photos.example.lan. Sign in as a dedicated hub user and create the API key under Account Settings › API Keys, with only the read permissions the plugin document lists.",
+			"url": "https://docs.immich.app/features/command-line-interface"
+		},
+		"credentials": [
+			"apiKey"
+		],
+		"settings": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"url": {
+					"type": "string",
+					"title": "Service URL",
+					"pattern": "^https?://[^\\s]+$"
+				},
+				"withPartners": {
+					"type": "boolean",
+					"title": "Include partners' photos",
+					"default": false
+				},
+				"sharedAlbums": {
+					"type": "boolean",
+					"title": "Include shared albums",
+					"default": true
+				},
+				"imageCacheMb": {
+					"type": "integer",
+					"title": "Image cache (MB)",
+					"minimum": 10,
+					"maximum": 5000,
+					"default": 500,
+					"x-advanced": true
+				},
+				"refreshMinutes": {
+					"type": "integer",
+					"title": "Refresh every (minutes)",
+					"minimum": 5,
+					"maximum": 1440,
+					"default": 60,
+					"x-advanced": true
+				}
+			}
+		},
+		"defaultSettings": {
+			"withPartners": false,
+			"sharedAlbums": true,
+			"imageCacheMb": 500,
+			"refreshMinutes": 60
+		}
+	},
+	"scripts": {
+		"build": "node build.mjs",
+		"typecheck": "tsc -p tsconfig.json",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@skyhold/sdk": "workspace:*"
+	},
+	"devDependencies": {
+		"@skyhold/core": "workspace:*",
+		"@types/node": "26.6.6",
+		"esbuild": "0.28.2",
+		"typescript": "6.0.3",
+		"vitest": "5.1.0"
+	}
+}

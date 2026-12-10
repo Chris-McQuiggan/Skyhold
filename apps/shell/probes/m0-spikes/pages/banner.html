@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>Probe instructions</title>
+		<style>
+			html,
+			body {
+				margin: 0;
+				height: 100%;
+				overflow: hidden;
+				user-select: none;
+				font:
+					44px system-ui,
+					sans-serif;
+				background: #1d2b3a;
+				color: #fff;
+			}
+			body {
+				display: flex;
+				flex-direction: column;
+				justify-content: center;
+				gap: 0.4em;
+				padding-inline: 48px;
+				box-sizing: border-box;
+			}
+			#title {
+				font-weight: bold;
+			}
+			#text {
+				white-space: pre-line;
+			}
+			#foot {
+				opacity: 0.8;
+				font-size: 0.8em;
+			}
+			body.intro {
+				font-size: 88px;
+				gap: 1em;
+				padding-inline: 120px;
+			}
+			body.intro #count {
+				font-size: 1.4em;
+				font-weight: bold;
+			}
+			body.banner {
+				flex-direction: row;
+				align-items: center;
+				justify-content: space-between;
+				gap: 1em;
+			}
+			body.banner #title::after {
+				content: ":";
+			}
+			body.banner #main {
+				display: flex;
+				gap: 0.5em;
+				flex-wrap: wrap;
+			}
+		</style>
+	</head>
+	<body>
+		<div id="main">
+			<div id="title"></div>
+			<div id="text"></div>
+		</div>
+		<div id="count"></div>
+		<div id="foot">
+			Ctrl+Shift+Escape stops the test and returns to the desktop.
+		</div>
+		<script>
+			// Instructions for the person at the panel. mode=intro is a full-screen card with a
+			// countdown before the run; mode=banner is the strip shown at the bottom during it.
+			const q = new URLSearchParams(location.search);
+			document.body.className = q.get("mode") ?? "banner";
+			document.getElementById("title").textContent = q.get("title") ?? "";
+			document.getElementById("text").textContent = q.get("text") ?? "";
+			const count = document.getElementById("count");
+			const until = Date.now() + Number(q.get("seconds") ?? 0) * 1000;
+			const tick = () => {
+				const left = Math.max(0, Math.round((until - Date.now()) / 1000));
+				count.textContent =
+					q.get("mode") === "intro"
+						? `Starting in ${left} s`
+						: left
+							? `About ${left} s left`
+							: "";
+			};
+			tick();
+			// The banner updates every 5 s so it adds almost nothing to S5's measurements.
+			setInterval(tick, q.get("mode") === "intro" ? 250 : 5000);
+		</script>
+	</body>
+</html>

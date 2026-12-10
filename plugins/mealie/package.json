@@ -1,0 +1,170 @@
+{
+	"name": "@skyhold/plugin-mealie",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Mealie datasource plugin (recipes, meal plans and shopping lists over the REST API). Runs in its own utility process.",
+	"license": "AGPL-3.0-or-later",
+	"type": "module",
+	"main": "dist/plugin.mjs",
+	"skyhold": {
+		"apiVersion": {
+			"major": 1,
+			"minor": 2
+		},
+		"provides": [
+			"recipes",
+			"lists"
+		],
+		"queries": [
+			"recipes.search",
+			"recipes.get",
+			"recipes.plan",
+			"recipes.recent",
+			"recipes.showing"
+		],
+		"commands": [
+			"lists.add",
+			"lists.check",
+			"lists.uncheck",
+			"lists.remove",
+			"plugin.mealie.add-recipe-to-list"
+		],
+		"commandDecls": [
+			{
+				"commandId": "plugin.mealie.add-recipe-to-list",
+				"args": {
+					"type": "object",
+					"required": [
+						"recipe",
+						"list"
+					],
+					"properties": {
+						"recipe": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 300
+						},
+						"list": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 300
+						},
+						"scale": {
+							"type": "number",
+							"minimum": 0.1,
+							"maximum": 50
+						},
+						"ingredients": {
+							"type": "array",
+							"maxItems": 200,
+							"items": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 200
+							}
+						}
+					}
+				}
+			}
+		],
+		"commandRequests": [],
+		"network": [
+			{
+				"setting": "url"
+			}
+		],
+		"memory": {
+			"limitMb": 512
+		},
+		"media": true,
+		"purpose": "Recipes step by step, meal plans and shopping lists from Mealie",
+		"help": {
+			"text": "The URL is your Mealie server's address, such as https://recipes.example.lan. Sign in as the hub's own Mealie user and create an API token on the profile's API tokens page (/user/profile/api-tokens).",
+			"url": "https://mealie.io/documentation/getting-started/api-usage/"
+		},
+		"credentials": [
+			"token"
+		],
+		"settings": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"url": {
+					"type": "string",
+					"title": "Service URL",
+					"pattern": "^https?://[^\\s]+$"
+				},
+				"recipesFrom": {
+					"title": "Recipes from",
+					"enum": [
+						"group",
+						"household"
+					],
+					"default": "group"
+				},
+				"lists": {
+					"title": "Shopping lists",
+					"description": "All the household's lists, or only those named here.",
+					"anyOf": [
+						{
+							"const": "all"
+						},
+						{
+							"type": "array",
+							"items": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 200
+							},
+							"maxItems": 50
+						}
+					],
+					"default": "all"
+				},
+				"textDurations": {
+					"type": "boolean",
+					"title": "Read durations from step text",
+					"default": true
+				},
+				"imageCacheMb": {
+					"type": "integer",
+					"title": "Image cache (MB)",
+					"minimum": 10,
+					"maximum": 2000,
+					"default": 200,
+					"x-advanced": true
+				},
+				"refreshMinutes": {
+					"type": "integer",
+					"title": "Refresh every (minutes)",
+					"minimum": 1,
+					"maximum": 1440,
+					"default": 15,
+					"x-advanced": true
+				}
+			}
+		},
+		"defaultSettings": {
+			"recipesFrom": "group",
+			"lists": "all",
+			"textDurations": true,
+			"imageCacheMb": 200,
+			"refreshMinutes": 15
+		}
+	},
+	"scripts": {
+		"build": "node build.mjs",
+		"typecheck": "tsc -p tsconfig.json",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@skyhold/sdk": "workspace:*"
+	},
+	"devDependencies": {
+		"@skyhold/core": "workspace:*",
+		"@types/node": "26.6.6",
+		"esbuild": "0.28.2",
+		"typescript": "6.0.3",
+		"vitest": "5.1.0"
+	}
+}

@@ -1,0 +1,30 @@
+{
+	"name": "@skyhold/core",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Headless core: state, commands, events, layout, widgets and persistence. No Electron or Vue imports.",
+	"license": "AGPL-3.0-or-later",
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./special-themes": "./src/services/special-themes.ts",
+		"./panel-settings": "./src/panel-settings.ts",
+		"./store/sqlite": "./src/store/sqlite.ts",
+		"./mqtt": "./src/mqtt/connect.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc -p tsconfig.json",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@skyhold/sdk": "workspace:*",
+		"better-sqlite3": "13.0.3",
+		"mqtt": "5.16.1"
+	},
+	"devDependencies": {
+		"@types/better-sqlite3": "9.6.0",
+		"@types/node": "26.6.6",
+		"typescript": "6.0.3",
+		"vitest": "5.1.0"
+	}
+}

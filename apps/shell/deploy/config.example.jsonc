@@ -1,0 +1,347 @@
+// Skyhold host configuration (JSONC: JSON with comments and trailing commas).
+//
+// On an appliance this file is /var/lib/skyhold/data/config.jsonc; on a development machine
+// it is config.jsonc in the app data directory (~/.config/@skyhold/shell/ or
+// SKYHOLD_DATA_DIR). skyhold-setup creates it from this template once and never overwrites
+// it. Restart the hub after editing: sudo systemctl restart skyhold-kiosk
+//
+// This file never holds secrets. Where a plugin needs a URL or a token, name an environment
+// variable here (settingsFromEnv, credentialsFromEnv) and put the value in
+// /etc/skyhold/secrets.env, or set the token in the encrypted credential store from the admin
+// remote; a token in the store wins over the variable. A value that looks like a secret rather than a variable name makes
+// the hub ignore the whole file, and Apps says where.
+//
+// Every plugin instance below starts with "enabled": false. Set it to true once its variables
+// are in secrets.env. An enabled instance with missing variables shows under Apps, "Needs
+// attention".
+{
+	// Name of this hub, used in MQTT topics and Home Assistant discovery. Letters, digits, _ and -.
+	// "instanceId": "kitchen",
+
+	// Experimental features, off by default. Plugins marked experimental (Jellyfin) are
+	// not finished: while this is off the hub does not start them and the admin remote does not
+	// show them, even when their instances below are enabled.
+	// "experimental": true,
+
+	// Admin remote (ADR-031): a browser console for the administrator. It stays off until
+	// SKYHOLD_ADMIN_PASSWORD is set in secrets.env. Details: docs/architecture/admin-remote.md.
+	// "admin": {
+	// 	"enabled": true,
+	// 	"port": 8443, // also in the host firewall (nftables.conf)
+	// 	"allowFrom": ["local"], // "local" (this host's networks) and/or CIDR ranges
+	// 	"allowPublic": false, // must be true for a range outside private address space
+	// 	"username": "admin",
+	// 	"initialPasswordFromEnv": "SKYHOLD_ADMIN_PASSWORD",
+	// 	"sessionIdleMinutes": 30,
+	// 	"tls": "self-signed", // or { "certFile": "...", "keyFile": "..." }, or "off"
+	// 	// Behind a reverse proxy that terminates TLS:
+	// 	// "proxy": { "trusted": ["192.168.1.20"], "publicOrigin": "https://hub.example", "only": true },
+	// 	"healthz": false, // an unauthenticated GET /healthz for uptime monitors
+	// },
+
+	// Credential store (ADR-014). Tokens set from the admin remote are kept encrypted, with a key
+	// sealed by systemd-creds (skyhold-setup creates it). Only where no key store exists, they
+	// can be kept unencrypted, and this setting accepts that for scripted installs. Not recommended.
+	// "credentials": { "allowPlaintext": false },
+
+	// Display power (design 4.7): when the panel dims and turns off with nobody around, and what
+	// wakes it. Not on the panel's own settings. Applies as soon as it is saved from the admin
+	// remote. A touch on a dimmed or dark panel always wakes it.
+	// "displayPower": {
+	// 	// Minutes without activity before the display turns off, or false for never. Default: 5
+	// 	// with a presence detector (Home Assistant "presence"), 20 with touch alone.
+	// 	"offAfterMinutes": 5,
+	// 	// What counts as activity: "presence", "touch" or both. With presence only and no presence
+	// 	// information (no detector, or Home Assistant unreachable), the display stays on.
+	// 	"activity": ["presence", "touch"],
+	// 	// Minutes before dimming, or false for never. Default: a minute before it turns off.
+	// 	"dimAfterMinutes": 4,
+	// 	"dimBrightness": 30, // percent
+	// },
+
+	// Guest Wi-Fi (design 7.4): shown on the panel as a QR code to join with, under Apps. Easiest to
+	// set on the admin remote's Wi-Fi page. The password goes in the credential store, or in
+	// secrets.env as SKYHOLD_WIFI_PASSWORD, and never here.
+	// "wifi": {
+	// 	"ssid": "Home Guest",
+	// 	"security": "wpa", // WPA2 or WPA3 personal, or "open" for no password
+	// 	"hidden": false, // true when the network does not broadcast its name
+	// },
+
+	// Web pages kept live at once (1 to 8). The least used one rests above this.
+	// "webViews": 3,
+
+	// Updates (ADR-026). Easiest to set on the admin remote's Updates page. A token for a private
+	// repository goes in the credential store, or in secrets.env as SKYHOLD_UPDATES_TOKEN.
+	// "updates": {
+	// 	"repository": "owner/name", // GitHub repository; default the official one
+	// 	"check": true, // look for a new release once a day
+	// 	"quietHour": null, // or 0-23: install a verified update automatically in that hour
+	// },
+
+	// A plugin instance's memory warning, as a percentage of its limit, where its manifest gives
+	// only a limit (ADR-035). An instance may override its figures with "memory":
+	// { "limitMb": 512, "warnMb": 400 }.
+	// "pluginMemoryWarnPercent": 80,
+
+	// MQTT (design 6). Optional: without it the hub runs, but nothing can reach it over MQTT.
+	// The broker password goes in secrets.env as SKYHOLD_MQTT_PASSWORD.
+	// "mqtt": {
+	// 	"url": "mqtt://homeassistant.local:1883", // mqtt://, mqtts://, ws:// or wss://
+	// 	"username": "skyhold",
+	// 	// Broker users allowed to raise alarms and interrupts, such as a doorbell (ADR-018).
+	// 	"alarmAllowlist": ["homeassistant"],
+	// 	// Also accept alarms from clients the broker cannot identify. Not recommended.
+	// 	"allowUnidentifiedAlarms": false,
+	// 	// Announce the hub's entities to Home Assistant through MQTT discovery.
+	// 	"homeAssistantDiscovery": true,
+	// 	// First part of every topic, and Home Assistant's discovery prefix. Change them only to
+	// 	// match the broker's ACLs or Home Assistant; automations use these topics.
+	// 	"baseTopic": "skyhold",
+	// 	"discoveryPrefix": "homeassistant",
+	// },
+
+	"plugins": [
+		// Home Assistant: weather, calendars, presence, travel, transit, to-do lists, entities,
+		// cameras and doorbells. Details: docs/plugins/home-assistant.md, "Configuration".
+		{
+			"instanceId": "ha",
+			"plugin": "home-assistant",
+			"enabled": false,
+			"settingsFromEnv": { "url": "HA_URL" },
+			"credentialsFromEnv": { "token": "HA_TOKEN" },
+			// A doorbell needs this grant so it may raise an interrupt.
+			// "grants": ["notify.raise:interrupt"],
+			"settings": {
+				// "weather": "weather.forecast_home",
+				// Calendars: an entity id, or { "entity": ..., "name": ... }.
+				// "calendars": ["calendar.family", { "entity": "calendar.school", "name": "School" }],
+				// "calendarDays": 62, // days after today (1-120)
+				// "calendarPastDays": 35, // days before today (0-62)
+				// Entities whose on or home state means someone is present.
+				// "presence": ["binary_sensor.kitchen_motion"],
+				// Travel-time sensors in minutes, optionally with the usual time.
+				// "travel": [{ "name": "Work", "entity": "sensor.commute", "usualEntity": "sensor.commute_usual" }],
+				// Line status sensors, optionally with a name and a #rrggbb colour.
+				// Line status sensors. The wording map ("source") is detected from the entity id
+				// (london_underground) or is generic; "states" maps this sensor's own wording.
+				// "transit": [
+				// 	{ "entity": "sensor.london_underground_victoria", "name": "Victoria" },
+				// 	{ "entity": "sensor.u2_status", "name": "U2", "colour": "#da251d", "states": { "Störung": "severe-delays" } },
+				// ],
+				// "todo": ["todo.shopping", { "entity": "todo.chores", "name": "Chores" }],
+				// Which entities the hub may show and control, and how (read, allowed, confirm).
+				// "entities": {
+				// 	"include": ["light", "switch.kettle"],
+				// 	"exclude": ["light.garage"],
+				// 	"access": { "lock.front_door": "confirm" },
+				// 	"pin": ["alarm_control_panel.home"],
+				// },
+				// "cameras": ["camera.drive"],
+				// "doorbells": [{ "entity": "event.front_doorbell", "title": "Front door", "cameras": ["camera.front_door"] }],
+			},
+		},
+
+		// Mealie: recipes and shopping lists. Details: docs/plugins/mealie.md, "Plugin instance".
+		{
+			"instanceId": "mealie",
+			"plugin": "mealie",
+			"enabled": false,
+			"settingsFromEnv": { "url": "MEALIE_URL" },
+			"credentialsFromEnv": { "token": "MEALIE_TOKEN" },
+			"settings": {
+				// "recipesFrom": "group", // or "household"
+				// "lists": "all", // or a list of shopping list ids
+				// "textDurations": true, // suggest timers from step text
+				// "imageCacheMb": 200,
+				// "refreshMinutes": 15,
+			},
+		},
+
+		// Immich: photos. Details: docs/plugins/immich.md.
+		{
+			"instanceId": "immich",
+			"plugin": "immich",
+			"enabled": false,
+			"settingsFromEnv": { "url": "IMMICH_URL" },
+			"credentialsFromEnv": { "apiKey": "IMMICH_API_KEY" },
+			"settings": {
+				// "withPartners": false,
+				// "sharedAlbums": true,
+				// "imageCacheMb": 500,
+				// "refreshMinutes": 60,
+			},
+		},
+
+		// Music Assistant: music library and players. Details: docs/plugins/music-assistant.md.
+		{
+			"instanceId": "music",
+			"plugin": "music-assistant",
+			"enabled": false,
+			"settingsFromEnv": { "url": "MA_URL" },
+			"credentialsFromEnv": { "token": "MA_TOKEN" },
+			"settings": {
+				// Player ids from Music Assistant: the hub's own speaker and the room's.
+				// "hubPlayer": "<player id>",
+				// "roomPlayer": "<player id>",
+				// Only these players are shown (default: all).
+				// "allowedPlayers": ["<player id>"],
+				// Volume ceilings in percent, per player id.
+				// "maxVolume": { "<player id>": 60 },
+				// "artCacheMb": 200,
+			},
+		},
+
+		// Jellyfin: Live TV, recordings, films and series for the Watch app, and music and
+		// audiobooks on the hub. Signed in as a dedicated, non-administrator Jellyfin user with
+		// that user's access token, never an API key. Details: docs/plugins/jellyfin.md.
+		// Experimental: it runs only with "experimental": true above.
+		{
+			"instanceId": "jellyfin",
+			"plugin": "jellyfin",
+			"enabled": false,
+			"settingsFromEnv": { "url": "JELLYFIN_URL" },
+			"credentialsFromEnv": { "accessToken": "JELLYFIN_TOKEN" },
+			// Transcodes and live TV stream without a known length (ADR-019).
+			"grants": ["media:unbounded"],
+			"settings": {
+				// "channels": ["<channel id>"], // Live TV channels shown (default: all)
+				// "music": true, // music and audiobooks for the hub player
+				// "maxBitrateMbps": 8,
+				// "maxHeight": 1080,
+				// "audioLanguage": "eng", // default: the Jellyfin user's setting
+				// "subtitleLanguage": "eng",
+				// The device id the access token was made with (docs/plugins/jellyfin.md).
+				// "deviceId": "<uuid>",
+				// "deviceName": "Skyhold (kitchen)", // in Jellyfin's Devices list
+				// "imageCacheMb": 300,
+				// Time limits in seconds: browsing (2 to 9; the core waits 10 for a query), and
+				// connecting, Live TV and the guide (15 to 600; raise it for a slow channel list).
+				// "queryTimeoutSec": 8,
+				// "backgroundTimeoutSec": 90,
+			},
+		},
+
+		// Jellyfin for the children: a second instance signed in as a restricted Jellyfin user,
+		// shown as "Kids films" with big posters only. Jellyfin's parental controls decide what
+		// appears; Live TV shows only the channels listed here.
+		{
+			"instanceId": "jellyfin-kids",
+			"plugin": "jellyfin",
+			"enabled": false,
+			"restricted": true,
+			"settingsFromEnv": { "url": "JELLYFIN_URL" },
+			"credentialsFromEnv": { "accessToken": "JELLYFIN_KIDS_TOKEN" },
+			"grants": ["media:unbounded"],
+			"settings": {
+				"presentation": "kids",
+				// "channels": ["<channel id>"], // default: none, which hides Live TV
+				// "search": false,
+			},
+		},
+
+		// Audiobookshelf: audiobooks and podcasts in each person's own Listen app, played on the
+		// hub. One instance per person, each with an API key an Audiobookshelf admin made for that
+		// person's own (never an admin) user. Details: docs/plugins/audiobookshelf.md.
+		{
+			"instanceId": "books-sam",
+			"plugin": "audiobookshelf",
+			"enabled": false,
+			"settingsFromEnv": { "url": "ABS_URL" },
+			"credentialsFromEnv": { "apiKey": "ABS_KEY_SAM" },
+			"settings": {
+				"widgetName": "Sam's books", // the app's name when first added; rename it later
+				// "defaultRate": 1, // this person's speed, 0.75 to 2
+				// "refreshMinutes": 15, // libraries and newest episodes
+				// "coverCacheMb": 200,
+				// "queryTimeoutSec": 8, // browsing, 2 to 9 (the core waits 10 for a query)
+				// "deviceName": "Skyhold (kitchen)", // as Audiobookshelf lists its sessions
+			},
+		},
+
+		// A child's Audiobookshelf user (restricted in Audiobookshelf): the same, without the
+		// Audiobookshelf web app, so they cannot sign into another account there.
+		{
+			"instanceId": "books-kid",
+			"plugin": "audiobookshelf",
+			"enabled": false,
+			"settingsFromEnv": { "url": "ABS_URL" },
+			"credentialsFromEnv": { "apiKey": "ABS_KEY_KID" },
+			"settings": { "widgetName": "Kid's books", "child": true },
+		},
+
+		// YouTube for one adult, signed in to their own Google account inside the page; add one
+		// instance per adult. No credentials: the sign-in lives only in the instance's own
+		// partition and is left out of backups. Details: docs/plugins/youtube.md, "Configuration".
+		{
+			"instanceId": "youtube-sam",
+			"plugin": "youtube",
+			"enabled": false,
+			// Evens out how loud it plays against other sources at the same Media volume, 25 to 200
+			// percent (ADR-036). Any instance that plays on the hub may have one.
+			// "level": 70,
+			"settings": {
+				"declaration": "youtube", // fixed once created; a new instance for the other kind
+				"name": "Sam's YouTube",
+				// "zoom": 1, // the page's zoom on the panel, 0.25 to 3
+				// Origins the page may also go to (ADR-010). Widening a Kids TV scope lets children
+				// leave YouTube Kids.
+				// "extraOrigins": ["https://www.google.co.uk"],
+			},
+		},
+
+		// Kids TV: YouTube Kids for the children, locked so it cannot reach youtube.com or any
+		// other site. A parent signs in inside the page and makes a profile per child there.
+		{
+			"instanceId": "kids-tv",
+			"plugin": "youtube",
+			"enabled": false,
+			"settings": { "declaration": "youtube-kids" },
+		},
+
+		// DLNA: the hub as a media renderer that Home Assistant, Music Assistant and phone apps
+		// can cast to. Details: docs/plugins/dlna.md, "Configuration". No credentials. Any device
+		// on the hub's own networks can cast; there is no sign-in in UPnP.
+		{
+			"instanceId": "dlna",
+			"plugin": "dlna",
+			"enabled": false,
+			"settings": {
+				// "name": "Skyhold (kitchen)", // shown to senders; default uses the host name
+				// "port": 49494,
+				// "senderSubnets": ["192.168.10.0/24"], // other networks that may cast
+				// "onlyAddresses": ["192.168.1.20"], // or only these addresses
+				// "askNewSenders": true, // ask on the hub before a new device plays
+				// "videoCasts": "open", // or "ask" where to play, or "sound" only
+			},
+		},
+
+		// UK Transit: line status and live departures from TfL and National Rail, for the Commute
+		// element. Details: docs/plugins/uk-transit.md, "Configuration". TfL needs no key.
+		{
+			"instanceId": "uk-transit",
+			"plugin": "uk-transit",
+			"enabled": false,
+			"credentialsFromEnv": {
+				"tflKey": "TFL_KEY", // optional
+				"railKey": "RAIL_KEY", // for National Rail boards
+				"serviceIndicatorKey": "RAIL_INDICATOR_KEY", // optional: routes and companies
+				"incidentsKey": "RAIL_INCIDENTS_KEY", // optional: the reason for a disruption
+				"stationsKey": "RAIL_STATIONS_KEY", // optional: find National Rail stations by name
+			},
+			"settings": {
+				// "lines": ["jubilee", "elizabeth", "nr:SW", "nr:SW/Alton Line"],
+				// "allCompanies": false, // every train company as a line too
+				// "boards": [
+				// 	{ "id": "tube", "name": "Waterloo, Jubilee westbound", "station": "tfl:940GZZLUWLO", "platforms": ["5"], "lines": ["jubilee"] },
+				// 	{ "id": "trains", "station": "nr:VXH", "platforms": ["7", "8"], "callingAt": "CLJ", "walkMinutes": 8 },
+				// ],
+				// Each product's URL, from its Specification tab on the Rail Data Marketplace:
+				// "railBoardUrl": "https://api1.raildata.org.uk/...",
+				// "serviceIndicatorUrl": "https://api1.raildata.org.uk/...",
+				// "incidentsUrl": "https://api1.raildata.org.uk/...",
+				// "stationsUrl": "https://api1.raildata.org.uk/...",
+			},
+		},
+	],
+}

@@ -1,0 +1,68 @@
+/** The ui-kit icons the admin remote offers, for apps and for icon settings. */
+
+/** Icons offered for an app or an icon setting, after any default (the ui-kit icon set). */
+export const ICONS = [
+	"star",
+	"heart",
+	"people",
+	"book",
+	"recipe",
+	"food",
+	"groceries",
+	"chefHat",
+	"apple",
+	"bookAudio",
+	"headphones",
+	"music",
+	"record",
+	"cassette",
+	"microphone",
+	"speaker",
+	"image",
+	"tv",
+	"video",
+	"kidsTv",
+	"clapperboard",
+	"film",
+	"list",
+	"calendar",
+	"note",
+	"pen",
+	"bulb",
+	"alien",
+	"cat",
+	"dinosaur",
+	"pizza",
+	"globe",
+	"newspaper",
+	"gamepad",
+	"graduationCap",
+	"dumbbell",
+	"sprout",
+	"paw",
+	"rocket",
+	"robot",
+	"ghost",
+	"jellyfish",
+	"duck",
+	"bike",
+	"ball",
+	"palette",
+	"puzzle",
+	"trophy",
+	"tent",
+	"fish",
+	"snail",
+	"cupcake",
+	"crown",
+	"rainbow",
+	"bowl",
+	"monster",
+];
+
+/** An icon's name for people: `kidsTv` reads "Kids TV". */
+export const iconLabel = (icon: string) =>
+	icon
+		.replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+		.replace(/^./, (letter) => letter.toUpperCase())
+		.replace(/\bTv\b/g, "TV");

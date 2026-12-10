@@ -1,0 +1,52 @@
+{
+	"appName": "Skyhold",
+	"retry": "Try again",
+	"close": "Close",
+	"cancel": "Cancel",
+	"done": "Done",
+	"expand": "Expand",
+	"restore": "Normal size",
+	"unavailable": "{name} isn't working right now",
+	"unavailableHint": "Nothing else is affected.",
+	"noProvider": "No source connected yet",
+	"connecting": "Starting…",
+	"connectFailed": "Skyhold could not start. Restart the display to try again.",
+	"startOver": "Start over",
+	"held": "{name} is staying open",
+	"confirm": {
+		"title": "Allow this?",
+		"body": "{source} asks to run {action}.",
+		"allow": "Allow",
+		"deny": "Don't allow",
+		"expires": "Asks again in {seconds} s | Waiting for {seconds} s",
+		"entity": "“{action}” on {name}"
+	},
+	"source": {
+		"mqtt": "An automation",
+		"plugin": "A connected service",
+		"voice": "A voice request"
+	},
+	"minimise": "Minimise",
+	"back": "Back",
+	"scrollUp": "Scroll up",
+	"scrollDown": "Scroll down",
+	"wipe": {
+		"title": "Cleaning the screen",
+		"left": "Touch is off for {seconds} s",
+		"more": "+30 s",
+		"finish": "Hold with two fingers to finish"
+	},
+	"pin": {
+		"enter": "Enter the settings PIN",
+		"delete": "Delete",
+		"ok": "OK",
+		"errors": {
+			"wrong-pin": "That PIN is not right",
+			"locked-out": "Too many tries. Wait a moment and try again.",
+			"failed": "That did not work"
+		}
+	},
+	"showAll": "Show all {count}",
+	"showFewer": "Show fewer",
+	"forward": "Forward"
+}

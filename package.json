@@ -1,0 +1,49 @@
+{
+	"name": "skyhold",
+	"private": true,
+	"version": "0.1.31",
+	"description": "Local-first, touch-driven household dashboard for a large shared display.",
+	"license": "AGPL-3.0-or-later",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/Chris-McQuiggan/Skyhold"
+	},
+	"type": "module",
+	"packageManager": "pnpm@12.16.1",
+	"engines": {
+		"node": ">=26"
+	},
+	"scripts": {
+		"dev": "pnpm build && pnpm --filter @skyhold/shell start",
+		"dev:ui": "pnpm --filter @skyhold/ui dev",
+		"build": "pnpm --filter @skyhold/ui build && pnpm --filter @skyhold/admin build && pnpm --filter \"./plugins/*\" build && pnpm --filter @skyhold/system build && pnpm --filter @skyhold/shell build",
+		"typecheck": "pnpm -r --if-present typecheck",
+		"test": "vitest run",
+		"test:watch": "vitest",
+		"test:e2e": "pnpm --filter @skyhold/shell test:e2e",
+		"format": "prettier --write . && markdownlint-cli2 && prettier --write .",
+		"format:check": "prettier --check .",
+		"lint:md": "markdownlint-cli2",
+		"lint": "pnpm run lint:md && pnpm run lint:code && pnpm run format:check && pnpm run deps:check",
+		"deps:report": "node scripts/licences.mjs",
+		"deps:check": "node scripts/licences.mjs --check",
+		"deps:summary": "node scripts/licences.mjs --summary",
+		"lint:code": "eslint .",
+		"package:deb": "node scripts/package-deb.mjs",
+		"chore:release": "node scripts/chore-release.mjs"
+	},
+	"devDependencies": {
+		"@eslint/js": "10.0.1",
+		"esbuild": "0.28.2",
+		"eslint": "10.14.0",
+		"eslint-plugin-vue": "10.12.0",
+		"globals": "17.14.0",
+		"markdownlint-cli2": "0.24.0",
+		"prettier": "3.9.10",
+		"typescript": "6.0.3",
+		"typescript-eslint": "8.72.1",
+		"vitest": "5.1.0",
+		"vue-eslint-parser": "10.4.2",
+		"yaml": "2.9.1"
+	}
+}

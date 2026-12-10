@@ -1,0 +1,54 @@
+{
+	"title": "Skyhold einrichten",
+	"again": "Einrichtung erneut starten",
+	"step": "Schritt {n} von {count}",
+	"next": "Weiter",
+	"back": "Zurück",
+	"later": "Nicht jetzt",
+	"finish": "Fertig",
+	"failed": "Das konnte nicht gespeichert werden. Versuche es noch einmal.",
+	"steps": {
+		"welcome": "Sprache und Zeit",
+		"mounting": "Wo der Bildschirm hängt",
+		"sound": "Ton",
+		"layout": "Layout",
+		"pin": "Einstellungs-PIN",
+		"services": "Dienste"
+	},
+	"timeZone": {
+		"title": "Zeitzone",
+		"change": "Ändern",
+		"regions": "Regionen",
+		"now": "Es ist {time}"
+	},
+	"mounting": {
+		"title": "Bildschirmhöhe",
+		"why": "Skyhold legt Schaltflächen dorthin, wo alle sie erreichen. Dafür muss bekannt sein, wie hoch der Bildschirm hängt.",
+		"topEdge": "Oberkante des Bildschirms über dem Boden",
+		"activeHeight": "Höhe des Bildschirms selbst",
+		"cm": "{n} cm",
+		"less": "{n} weniger",
+		"more": "{n} mehr",
+		"save": "Diese Höhen verwenden",
+		"saved": "Gespeichert",
+		"custom": "Die Reichweitenzonen wurden von Hand festgelegt. Behalten oder aus der neuen Höhe berechnen?",
+		"noFit": "In dieser Höhe passt nicht alles in die Layouts.",
+		"keep": "Reichweitenzonen behalten",
+		"recompute": "Neu berechnen",
+		"scroll": "Diese Teile scrollen lassen"
+	},
+	"sound": {
+		"why": "Wähle, wo Alarme und Musik abgespielt werden. Spiele den Timerton zum Testen ab."
+	},
+	"layout": {
+		"why": "Der Startbildschirm beginnt mit Uhr, Wetter, Fotos, Kalender, Timern und der aktuellen Wiedergabe. Teile ohne Inhalt bleiben ausgeblendet.",
+		"edit": "Fertigstellen und jetzt anordnen"
+	},
+	"pin": {
+		"why": "Eine PIN verhindert, dass Einstellungen und Layout versehentlich geändert werden. Sie ist freiwillig."
+	},
+	"services": {
+		"why": "Home Assistant, der Nachrichtenbroker und andere Dienste werden in der Verwaltung von einem Computer aus verbunden. Dort sind auch Passwörter und das Wiederherstellen einer Sicherung.",
+		"where": "Ihre Adresse steht unter Einstellungen › System › Erweitert."
+	}
+}

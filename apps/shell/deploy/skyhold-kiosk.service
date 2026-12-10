@@ -1,0 +1,55 @@
+# Skyhold kiosk session (design 7.1, ADR-003, ADR-027): systemd starts sway on tty1 through
+# kiosk-session. kiosk-session writes a locked-down sway configuration from
+# /etc/skyhold/kiosk.env, and sway runs the Electron shell fullscreen. The package and
+# install-from-source.sh use the same install path (ADR-026).
+[Unit]
+Description=Skyhold kiosk (sway + Electron)
+After=systemd-user-sessions.service plymouth-quit-wait.service network-online.target
+Wants=network-online.target
+Conflicts=getty@tty1.service
+
+[Service]
+User=skyhold
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+UtmpIdentifier=tty1
+StandardInput=tty
+StandardOutput=journal
+StandardError=journal
+Environment=XDG_SESSION_TYPE=wayland
+# Host settings, written by skyhold-setup: the output to use and its rotation
+# (SKYHOLD_OUTPUT, SKYHOLD_TRANSFORM and so on; see kiosk-session). On a laptop with two GPUs,
+# WLR_DRM_DEVICES also pins sway to the GPU that drives the display outputs.
+EnvironmentFile=-/etc/skyhold/kiosk.env
+# Secrets and service URLs named in config.jsonc: root-only plaintext (0600), read here by systemd
+# as root and passed to the hub (ADR-028). The encrypted credential store (ADR-014) is the
+# recommended way; a value in the store wins over this file.
+EnvironmentFile=-/etc/skyhold/secrets.env
+# The credential store's wrapping key (ADR-014), sealed by systemd-creds in
+# /etc/credstore.encrypted/ by skyhold-setup. systemd decrypts it at start into
+# $CREDENTIALS_DIRECTORY, readable only by this service. A missing key is not fatal: the hub then
+# uses acknowledged plaintext storage.
+LoadCredentialEncrypted=skyhold.credkey
+# Kiosk settings being tested from the admin remote (ADR-032): while a test is open,
+# make sure the helper runs, so it reverts the settings on time even after a reboot and even if the
+# hub cannot start with them. It is socket activated, so starting it hands it its socket.
+ExecStartPre=-+/bin/sh -c 'if [ -e /var/lib/skyhold-system/kiosk-trial.open ]; then systemctl start --no-block skyhold-system.service; fi'
+ExecStart=/usr/local/libexec/skyhold/kiosk-session
+Restart=always
+RestartSec=2
+# A stop signals kiosk-session only; it asks the shell to quit (up to 8 s, so the hub saves what it
+# holds) before sway goes. Whatever is left after TimeoutStopSec is killed.
+KillMode=mixed
+TimeoutStopSec=20
+# Exit status 75 means the maintenance escape hatch (SKYHOLD_EXIT_KEY) ended the session: a clean
+# stop, not restarted. kiosk-session --after-escape then hands the screen back as root ("+"): to the
+# desktop display manager if one is enabled (gdm conflicts with getty@tty1), else to a console
+# login on tty1.
+SuccessExitStatus=75
+RestartPreventExitStatus=75
+ExecStopPost=+/bin/sh -c 'if [ "$$EXIT_STATUS" = 75 ]; then /usr/local/libexec/skyhold/kiosk-session --after-escape; fi'
+
+[Install]
+WantedBy=graphical.target

@@ -1,0 +1,250 @@
+{
+	"name": "@skyhold/plugin-uk-transit",
+	"version": "0.1.0",
+	"private": true,
+	"description": "UK Transit datasource plugin: line status and live departures from TfL and National Rail (docs/plugins/uk-transit.md). Runs in its own utility process.",
+	"license": "AGPL-3.0-or-later",
+	"type": "module",
+	"main": "dist/plugin.mjs",
+	"skyhold": {
+		"apiVersion": {
+			"major": 1,
+			"minor": 5
+		},
+		"provides": [
+			"transit.status",
+			"transit.departures"
+		],
+		"commandRequests": [],
+		"network": [
+			"api.tfl.gov.uk",
+			"api1.raildata.org.uk"
+		],
+		"memory": {
+			"limitMb": 768
+		},
+		"purpose": "Line status and live departures from TfL and National Rail",
+		"help": {
+			"text": "TfL works without a key. Each National Rail service has its own key and URL from the Rail Data Marketplace: see each connection below."
+		},
+		"credentials": [
+			"railKey",
+			"serviceIndicatorKey",
+			"incidentsKey",
+			"stationsKey",
+			"tflKey"
+		],
+		"connections": [
+			{
+				"id": "rail-board",
+				"name": "Live Departure Board",
+				"key": "railKey",
+				"url": "railBoardUrl",
+				"origin": "https://api1.raildata.org.uk",
+				"optional": true,
+				"purpose": "National Rail departure boards, with platforms",
+				"help": {
+					"url": "https://raildata.org.uk/dataProduct/P-d81d6eaf-8060-4467-a339-1c833e50cbbe/overview",
+					"text": "Subscribe to \"Live Departure Board\" on the Rail Data Marketplace. The key is on the product's page once subscribed; the URL is on its Specification tab."
+				}
+			},
+			{
+				"id": "service-indicator",
+				"name": "National Service Indicator",
+				"key": "serviceIndicatorKey",
+				"url": "serviceIndicatorUrl",
+				"origin": "https://api1.raildata.org.uk",
+				"optional": true,
+				"purpose": "Train company status from National Rail, and its routes",
+				"help": {
+					"url": "https://raildata.org.uk/",
+					"text": "Search the Rail Data Marketplace for \"Knowledgebase National Service Indicator\" and subscribe. The key is on the product's page once subscribed; the URL is on its Specification tab."
+				}
+			},
+			{
+				"id": "incidents",
+				"name": "Incidents",
+				"key": "incidentsKey",
+				"url": "incidentsUrl",
+				"origin": "https://api1.raildata.org.uk",
+				"optional": true,
+				"purpose": "The reason for a National Rail disruption",
+				"help": {
+					"url": "https://raildata.org.uk/",
+					"text": "Search the Rail Data Marketplace for \"Knowledgebase Incidents\" and subscribe. The key is on the product's page once subscribed; the URL is on its Specification tab."
+				}
+			},
+			{
+				"id": "stations",
+				"name": "Stations",
+				"key": "stationsKey",
+				"url": "stationsUrl",
+				"origin": "https://api1.raildata.org.uk",
+				"optional": true,
+				"purpose": "Finding National Rail stations by name",
+				"help": {
+					"url": "https://raildata.org.uk/",
+					"text": "Search the Rail Data Marketplace for \"NationalRail Knowledgebase Stations (JSON) - Prod\" and subscribe. Use its …/stations URL from the Specification tab."
+				}
+			},
+			{
+				"id": "tfl",
+				"name": "TfL",
+				"key": "tflKey",
+				"optional": true,
+				"purpose": "A known TfL request limit; TfL works without a key",
+				"help": {
+					"url": "https://api-portal.tfl.gov.uk/",
+					"text": "Optional. Sign up on the TfL API portal and copy the primary key of your subscription."
+				}
+			}
+		],
+		"settings": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"lines": {
+					"type": "array",
+					"items": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "object",
+								"additionalProperties": false,
+								"properties": {
+									"id": {
+										"type": "string",
+										"title": "Line"
+									},
+									"name": {
+										"type": "string",
+										"title": "Name",
+										"maxLength": 60
+									},
+									"colour": {
+										"type": "string",
+										"title": "Colour",
+										"pattern": "^#[0-9a-fA-F]{6}$"
+									}
+								},
+								"required": [
+									"id"
+								]
+							}
+						]
+					},
+					"maxItems": 60,
+					"title": "Lines"
+				},
+				"allCompanies": {
+					"type": "boolean",
+					"title": "Every train company",
+					"default": false
+				},
+				"boards": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"additionalProperties": false,
+						"properties": {
+							"id": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 60
+							},
+							"name": {
+								"type": "string",
+								"title": "Name",
+								"maxLength": 60
+							},
+							"station": {
+								"type": "string",
+								"pattern": "^(tfl:[0-9A-Za-z]{3,20}|nr:[A-Za-z]{3})$"
+							},
+							"platforms": {
+								"type": "array",
+								"items": {
+									"type": [
+										"string",
+										"number"
+									]
+								}
+							},
+							"direction": {
+								"type": "string",
+								"title": "Direction",
+								"maxLength": 60
+							},
+							"lines": {
+								"type": "array",
+								"items": {
+									"type": [
+										"string",
+										"number"
+									]
+								}
+							},
+							"callingAt": {
+								"type": "string",
+								"maxLength": 6
+							},
+							"unknownPlatform": {
+								"enum": [
+									"hide",
+									"show"
+								],
+								"default": "hide"
+							},
+							"walkMinutes": {
+								"type": "number",
+								"minimum": 0,
+								"maximum": 120,
+								"default": 0
+							}
+						},
+						"required": [
+							"id",
+							"station"
+						]
+					},
+					"title": "Departure boards"
+				},
+				"railBoardUrl": {
+					"type": "string"
+				},
+				"serviceIndicatorUrl": {
+					"type": "string"
+				},
+				"incidentsUrl": {
+					"type": "string"
+				},
+				"stationsUrl": {
+					"type": "string"
+				}
+			}
+		},
+		"defaultSettings": {
+			"lines": [],
+			"allCompanies": false,
+			"boards": []
+		}
+	},
+	"scripts": {
+		"build": "node build.mjs",
+		"typecheck": "tsc -p tsconfig.json",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@skyhold/sdk": "workspace:*",
+		"@rgrove/parse-xml": "5.2.0"
+	},
+	"devDependencies": {
+		"@skyhold/core": "workspace:*",
+		"@types/node": "26.6.6",
+		"esbuild": "0.28.2",
+		"typescript": "6.0.3",
+		"vitest": "5.1.0"
+	}
+}

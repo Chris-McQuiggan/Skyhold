@@ -1,0 +1,122 @@
+{
+	"name": "@skyhold/plugin-youtube",
+	"version": "0.1.0",
+	"private": true,
+	"description": "YouTube and YouTube Kids as T3 web widgets (docs/plugins/youtube.md). Declarative: no code and no process; the shell answers hello from the declarations below (ADR-033).",
+	"license": "AGPL-3.0-or-later",
+	"skyhold": {
+		"apiVersion": {
+			"major": 1,
+			"minor": 2
+		},
+		"provides": [],
+		"commandRequests": [],
+		"purpose": "YouTube for an adult's own account, or YouTube Kids for the children",
+		"credentials": [],
+		"settings": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"declaration": {
+					"title": "Site",
+					"enum": [
+						"youtube",
+						"youtube-kids"
+					],
+					"default": "youtube",
+					"description": "Kept from the instance's first start; another is refused."
+				},
+				"name": {
+					"type": "string",
+					"title": "App name",
+					"maxLength": 60
+				},
+				"icon": {
+					"type": "string",
+					"title": "Icon",
+					"pattern": "^[A-Za-z][A-Za-z0-9]{0,39}$",
+					"x-widget": "icon",
+					"description": "Left unset, the site's own icon."
+				},
+				"zoom": {
+					"type": "number",
+					"title": "Zoom",
+					"minimum": 0.25,
+					"maximum": 3,
+					"default": 1
+				},
+				"extraOrigins": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"pattern": "^https://[^\\s/]+$"
+					},
+					"title": "Extra sites",
+					"description": "Further https origins the page may open. On Kids TV, any added site lets children leave YouTube Kids."
+				},
+				"mobileSite": {
+					"type": "boolean",
+					"title": "Use the mobile site",
+					"default": false
+				}
+			}
+		},
+		"defaultSettings": {
+			"declaration": "youtube"
+		},
+		"webWidgets": [
+			{
+				"key": "youtube",
+				"name": "YouTube",
+				"icon": "video",
+				"startUrl": "https://www.youtube.com/",
+				"scope": {
+					"kind": "locked",
+					"origins": [
+						"https://www.youtube.com",
+						"https://youtube.com",
+						"https://m.youtube.com",
+						"https://youtu.be",
+						"https://consent.youtube.com",
+						"https://accounts.google.com",
+						"https://accounts.youtube.com"
+					]
+				},
+				"media": true,
+				"resumeWindowMs": 86400000,
+				"position": {
+					"param": "t",
+					"paths": [
+						"/watch"
+					]
+				},
+				"maxVideoHeight": 1080
+			},
+			{
+				"key": "youtube-kids",
+				"name": "Kids TV",
+				"icon": "kidsTv",
+				"startUrl": "https://www.youtubekids.com/",
+				"scope": {
+					"kind": "locked",
+					"origins": [
+						"https://www.youtubekids.com",
+						"https://consent.youtube.com",
+						"https://accounts.google.com",
+						"https://accounts.youtube.com"
+					]
+				},
+				"media": true,
+				"resumeWindowMs": 86400000,
+				"position": {
+					"param": "t",
+					"paths": [
+						"/watch"
+					]
+				},
+				"maxVideoHeight": 1080,
+				"minWidth": 1010
+			}
+		]
+	}
+}

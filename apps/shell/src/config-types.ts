@@ -1,0 +1,119 @@
+/**
+ * The shape of config.jsonc (design 5.2, admin remote design "Configuration reference"), as types
+ * only: the admin console reads and edits it too. Its schema, checks and defaults are in
+ * config.ts, admin/config.ts and display-power.ts.
+ */
+
+export interface DisplayPowerSection {
+	/**
+	 * Turn the display off after this many minutes without activity, or false for never. Default:
+	 * 5 when presence counts and a presence provider is available, otherwise 20.
+	 */
+	offAfterMinutes?: number | false;
+	/** What keeps the display on and wakes it. Default both. */
+	activity?: Array<"presence" | "touch">;
+	/**
+	 * Dim after this many minutes without activity, or false for never. Default: a minute
+	 * before the display turns off, or 10 when it never does.
+	 */
+	dimAfterMinutes?: number | false;
+	/** Brightness while dimmed, percent (default 30). */
+	dimBrightness?: number;
+}
+
+export interface AdminSection {
+	enabled?: boolean;
+	port?: number;
+	allowFrom?: string[];
+	allowPublic?: boolean;
+	username?: string;
+	initialPasswordFromEnv?: string;
+	sessionIdleMinutes?: number;
+	tls?: "self-signed" | "off" | { certFile: string; keyFile: string };
+	proxy?: {
+		trusted: string[];
+		publicOrigin: string;
+		only?: boolean;
+	} | null;
+	healthz?: boolean;
+}
+
+export interface HostConfig {
+	instanceId?: string;
+	/**
+	 * Show experimental features (default false). Plugins marked experimental in their manifest
+	 * are started by the hub and shown in the admin remote only while this is on.
+	 */
+	experimental?: boolean;
+	/** The admin remote (ADR-031). Off until an initial password is in the environment. */
+	admin?: AdminSection;
+	/** Skyhold updates (ADR-026). The token is a credential (`hub:updates` / `token`). */
+	updates?: {
+		/** `owner/repository` on GitHub. */
+		repository?: string;
+		/** Check once a day (default true). */
+		check?: boolean;
+		/** Install a verified update automatically in this hour (0-23, local time); off by default. */
+		quietHour?: number | null;
+	};
+	/** When the display dims and turns off, and what counts as activity (design 4.7). */
+	displayPower?: DisplayPowerSection;
+	/**
+	 * The guest Wi-Fi network the panel shows as a QR code (design 7.4). Its password is a
+	 * credential (`hub:wifi` / `password`), never here.
+	 */
+	wifi?: {
+		ssid: string;
+		/** `wpa` (WPA2 or WPA3 personal, the default) or `open` (no password). */
+		security?: "wpa" | "open";
+		/** The network does not broadcast its name. */
+		hidden?: boolean;
+	};
+	/** Credential store (ADR-014). */
+	credentials?: {
+		/** Store credentials unencrypted when no key store exists; counts as the acknowledgement. */
+		allowPlaintext?: boolean;
+	};
+	/** Live web views at once (design 4.2). Default 3. */
+	webViews?: number;
+	mqtt?: {
+		url: string;
+		username?: string;
+		/** Broker usernames allowed to raise alarm and interrupt notifications (ADR-018). */
+		alarmAllowlist?: string[];
+		/** Allow alarms and interrupts from unidentified clients too (ADR-018). Default false. */
+		allowUnidentifiedAlarms?: boolean;
+		homeAssistantDiscovery?: boolean;
+		/** First part of every topic (design 6). Default `skyhold`. */
+		baseTopic?: string;
+		/** Home Assistant's discovery prefix. Default `homeassistant`. */
+		discoveryPrefix?: string;
+	};
+	/**
+	 * Where a plugin instance's memory warning is when its manifest gives only a limit, as a
+	 * percentage of the limit (ADR-035). Default 80.
+	 */
+	pluginMemoryWarnPercent?: number;
+	/** Plugin instances (design 5.2). Secrets are named by environment variable, never stored. */
+	plugins?: PluginEntry[];
+}
+
+/** A plugin instance in config.jsonc. */
+export interface PluginEntry {
+	instanceId: string;
+	plugin: string;
+	settings?: Record<string, unknown>;
+	/** Setting name to an environment variable that supplies it, e.g. { "url": "HA_URL" }. */
+	settingsFromEnv?: Record<string, string>;
+	/** Credential name to the environment variable that holds it, e.g. { "token": "HA_TOKEN" }. */
+	credentialsFromEnv?: Record<string, string>;
+	/** Core commands this instance may request (explicit host grants). */
+	grants?: string[];
+	enabled?: boolean;
+	/** An account limited for children (ADR-029): never a default source. */
+	restricted?: boolean;
+	/** Overrides the manifest's memory figures for this instance, in MB (ADR-035). */
+	memory?: { limitMb?: number; warnMb?: number };
+	/** Level adjustment for the sound it plays on the hub, 25 to 200 percent (ADR-036). */
+	level?: number;
+}

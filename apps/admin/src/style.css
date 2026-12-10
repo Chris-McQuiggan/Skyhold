@@ -1,0 +1,317 @@
+/* Admin GUI: laid out for a desktop or phone browser, not the panel's reach zones. Colours come
+   from the ui-kit tokens; sizes are the browser's own. */
+:root {
+	color-scheme: light dark;
+	font-family: var(--sky-font, system-ui, sans-serif);
+	background: var(--sky-bg);
+	color: var(--sky-text);
+	font-size: 16px;
+	line-height: 1.45;
+}
+body {
+	margin: 0;
+}
+a {
+	color: var(--sky-accent);
+}
+h1 {
+	font-size: 1.5rem;
+	margin-block: 0 1rem;
+}
+h2 {
+	font-size: 1.15rem;
+	margin-block: 1.5rem 0.5rem;
+}
+.card > h2:first-child,
+.card > h3:first-child {
+	margin-block-start: 0;
+}
+.card {
+	background: var(--sky-surface);
+	border: 1px solid var(--sky-border);
+	border-radius: 8px;
+	padding: 1rem;
+	margin-block-end: 1rem;
+}
+fieldset {
+	border: 1px solid var(--sky-border);
+	border-radius: 4px;
+	margin-block-end: 0.75rem;
+}
+legend {
+	font-weight: 600;
+}
+label {
+	display: block;
+	margin-block-end: 0.75rem;
+}
+label > span {
+	display: block;
+	font-weight: 600;
+	margin-block-end: 0.25rem;
+}
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+	background: var(--sky-bg);
+	border: 1px solid var(--sky-border);
+	border-radius: 4px;
+	padding: 0.4rem 0.5rem;
+	inline-size: 100%;
+	box-sizing: border-box;
+	max-inline-size: 40rem;
+}
+input[type="checkbox"] {
+	inline-size: auto;
+}
+textarea {
+	font-family: ui-monospace, monospace;
+	min-block-size: 12rem;
+	max-inline-size: none;
+}
+button {
+	font: inherit;
+	padding: 0.45rem 0.9rem;
+	border: 1px solid var(--sky-button-border, var(--sky-border));
+	border-block-end-width: 3px;
+	border-radius: 4px;
+	background: var(--sky-button-bg, var(--sky-surface));
+	color: inherit;
+	cursor: pointer;
+	margin-inline-end: 0.5rem;
+	margin-block-end: 0.5rem;
+}
+button.primary {
+	background: var(--sky-accent);
+	color: var(--sky-accent-text);
+	border-color: var(--sky-accent);
+}
+button.danger {
+	background: var(--sky-danger);
+	color: var(--sky-danger-text);
+	border-color: var(--sky-danger);
+}
+button:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+table {
+	border-collapse: collapse;
+	inline-size: 100%;
+}
+th,
+td {
+	text-align: start;
+	padding: 0.35rem 0.5rem;
+	border-block-end: 1px solid var(--sky-border);
+	vertical-align: top;
+}
+.scroll {
+	overflow-x: auto;
+}
+.muted {
+	color: var(--sky-text-muted);
+}
+.error {
+	color: var(--sky-danger);
+}
+.banner {
+	background: var(--sky-warning-bg);
+	color: var(--sky-warning-text);
+	padding: 0.75rem 1rem;
+	border-radius: 6px;
+	margin-block-end: 1rem;
+}
+.ok {
+	color: var(--sky-ok);
+}
+.status-ok {
+	color: var(--sky-ok);
+}
+.status-degraded {
+	color: var(--sky-warning-text);
+}
+.status-down {
+	color: var(--sky-danger);
+}
+.source-notice {
+	padding-block: 1.5rem;
+	padding-inline: 1rem;
+	text-align: center;
+	font-size: 0.875rem;
+}
+.narrow {
+	max-inline-size: 26rem;
+	margin: 3rem auto;
+	padding-inline: 1rem;
+}
+code,
+.mono {
+	font-family: ui-monospace, monospace;
+	word-break: break-all;
+}
+
+/* Pages that edit: sections that fold, marked while they have unsaved changes, and the save bar. */
+.section > summary,
+.instance > summary,
+.fold > summary {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 1rem;
+	cursor: pointer;
+	/* A flex summary loses the browser's marker, so it draws its own chevron. */
+	list-style: none;
+	margin: -0.5rem;
+	padding: 0.5rem;
+	border-radius: 6px;
+}
+.section > summary::-webkit-details-marker,
+.instance > summary::-webkit-details-marker,
+.fold > summary::-webkit-details-marker {
+	display: none;
+}
+.section > summary::before,
+.instance > summary::before,
+.fold > summary::before {
+	content: "";
+	flex: none;
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	border-block-end: 2px solid currentColor;
+	border-inline-end: 2px solid currentColor;
+	/* Points to the inline end when folded and down when open. */
+	transform: rotate(-45deg);
+	transition: transform 0.15s ease;
+	opacity: 0.8;
+}
+.section[open] > summary::before,
+.instance[open] > summary::before,
+.fold[open] > summary::before {
+	transform: rotate(45deg);
+}
+.section > summary:hover,
+.instance > summary:hover,
+.fold > summary:hover {
+	background: color-mix(in srgb, var(--sky-text) 8%, transparent);
+}
+.section > summary:focus-visible,
+.instance > summary:focus-visible,
+.fold > summary:focus-visible {
+	outline: 2px solid var(--sky-accent);
+	outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+	.section > summary::before,
+	.instance > summary::before {
+		transition: none;
+	}
+}
+.section > summary h2,
+.instance > summary h3,
+.fold > summary h3 {
+	display: inline;
+	margin: 0;
+}
+.section[open] > summary,
+.instance[open] > summary,
+.fold[open] > summary {
+	margin-block-end: 0.25rem;
+}
+/* A section with changes that are not saved: a coloured edge and a label, visible when folded. */
+.card.changed {
+	border-inline-start: 4px solid var(--sky-accent);
+}
+.unsaved {
+	font-size: 0.85rem;
+	font-weight: 600;
+	padding: 0.1rem 0.5rem;
+	border-radius: 999px;
+	background: var(--sky-accent);
+	color: var(--sky-accent-text);
+}
+.save-bar {
+	position: sticky;
+	inset-block-end: 0;
+	z-index: 1;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 1rem;
+	padding: 0.75rem 1rem;
+	margin-inline: -1rem;
+	background: var(--sky-warning-bg);
+	color: var(--sky-warning-text);
+	border-block-start: 3px solid var(--sky-warning-text);
+	box-shadow: 0 -4px 12px rgb(0 0 0 / 25%);
+}
+.save-bar p {
+	margin: 0;
+	flex: 1 1 16rem;
+}
+.save-bar .error,
+.save-bar .muted {
+	color: inherit;
+	font-weight: 600;
+}
+.save-bar button:not(.primary) {
+	color: var(--sky-text);
+}
+.save-bar button {
+	margin: 0;
+}
+/* Saved: stays in view, as the bar it replaces did. */
+.save-bar.saved {
+	background: var(--sky-surface);
+	color: var(--sky-ok);
+	border-color: var(--sky-ok);
+}
+
+/* Folds inside a card (ADR-035): settings groups, lists and an instance's parts. */
+.fold {
+	margin-block: 0.25rem 0.75rem;
+}
+.fold > summary {
+	font-weight: 600;
+}
+.fold[open] > summary {
+	margin-block-end: 0.5rem;
+}
+.fold > :not(summary) {
+	margin-inline-start: 1.25rem;
+}
+.fold.problem > summary {
+	box-shadow: inset 3px 0 0 var(--sky-danger, #b3261e);
+}
+
+/* Read by screen readers, not shown. */
+.visually-hidden {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* Keyboard focus is always visible (WCAG 2.4.7), and controls are big enough to hit (2.5.8). */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+	outline: 2px solid var(--sky-accent);
+	outline-offset: 2px;
+}
+:where(button, select, input:not([type="checkbox"], [type="radio"])) {
+	min-block-size: 2.25rem;
+}
+:where(input[type="checkbox"], input[type="radio"]) {
+	min-inline-size: 1.25rem;
+	min-block-size: 1.25rem;
+}
+.grant {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.5rem;
+	margin-block-end: 0.5rem;
+}

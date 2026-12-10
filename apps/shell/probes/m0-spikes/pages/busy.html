@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>Busy widget probe</title>
+		<style>
+			html,
+			body {
+				margin: 0;
+				height: 100%;
+				font:
+					28px system-ui,
+					sans-serif;
+				background: #f4f1ea;
+				color: #1c1c1c;
+			}
+			main {
+				display: grid;
+				grid-template-columns: repeat(7, 1fr);
+				gap: 6px;
+				padding: 12px;
+				height: 100%;
+				box-sizing: border-box;
+			}
+			.day {
+				background: #fff;
+				border-radius: 12px;
+				padding: 8px;
+				overflow: hidden;
+			}
+			.ev {
+				background: #d8e4f0;
+				border-radius: 6px;
+				margin-block: 4px;
+				padding: 4px;
+				font-size: 18px;
+			}
+			#clock {
+				position: absolute;
+				inset-inline-end: 24px;
+				inset-block-end: 16px;
+				font-size: 48px;
+				font-variant-numeric: tabular-nums;
+			}
+		</style>
+	</head>
+	<body>
+		<main id="grid"></main>
+		<div id="clock"></div>
+		<script>
+			// A stand-in for a typical widget (calendar-like DOM with a ticking clock and a gently
+			// animated element) used as a non-video web view in the resource budget (S5). It counts
+			// animation frames so the probe can report the frame rate this view achieves.
+			const name = new URLSearchParams(location.search).get("name") ?? "busy";
+			const grid = document.getElementById("grid");
+			for (let d = 0; d < 35; d++) {
+				const day = document.createElement("div");
+				day.className = "day";
+				day.textContent = String((d % 31) + 1);
+				for (let e = 0; e < (d * 7) % 4; e++) {
+					const ev = document.createElement("div");
+					ev.className = "ev";
+					ev.textContent = `Event ${d}.${e}`;
+					day.append(ev);
+				}
+				grid.append(day);
+			}
+			const clock = document.getElementById("clock");
+			let frames = 0;
+			const tick = () => {
+				frames++;
+				clock.textContent = new Date().toLocaleTimeString("en-GB");
+				grid.style.transform = `translateY(${Math.sin(performance.now() / 2000) * 4}px)`;
+				requestAnimationFrame(tick);
+			};
+			requestAnimationFrame(tick);
+			window.probe = { frames: () => frames };
+			console.log("SKY|" + JSON.stringify({ view: name, type: "ready" }));
+		</script>
+	</body>
+</html>

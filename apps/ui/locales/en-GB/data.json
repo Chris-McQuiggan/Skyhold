@@ -1,0 +1,101 @@
+{
+	"conditions": {
+		"clear": "Clear",
+		"partly-cloudy": "Partly cloudy",
+		"cloudy": "Cloudy",
+		"fog": "Fog",
+		"rain": "Rain",
+		"heavy-rain": "Heavy rain",
+		"snow": "Snow",
+		"sleet": "Sleet",
+		"hail": "Hail",
+		"thunder": "Thunder",
+		"wind": "Windy",
+		"unknown": "Unknown"
+	},
+	"highLow": "High {high}° · Low {low}°",
+	"showDays": "Show the next days",
+	"showNow": "Show the weather now",
+	"chanceOfRain": "{chance} chance of rain",
+	"updated": "Updated {age}",
+	"today": "Today",
+	"tomorrow": "Tomorrow",
+	"allDay": "All day",
+	"noEvents": "Nothing on the calendar",
+	"moreEvents": "+{count} more",
+	"moreEventsShort": "+{count}",
+	"minutes": "{minutes} min",
+	"slower": "{minutes} min slower",
+	"faster": "{minutes} min faster",
+	"asUsual": "As usual",
+	"calendar": {
+		"views": {
+			"agenda": "Agenda",
+			"day": "Day",
+			"week": "Week",
+			"month": "Month"
+		},
+		"previous": "Previous",
+		"next": "Next",
+		"goToday": "Now",
+		"viewsLabel": "Calendar view",
+		"details": {
+			"when": "When",
+			"where": "Where",
+			"calendar": "Calendar",
+			"close": "Close"
+		},
+		"timeRange": "{start} – {end}",
+		"weekNumber": "Week {n}"
+	},
+	"transit": {
+		"title": "Line status",
+		"statuses": {
+			"closed": "Closed",
+			"suspended": "Suspended",
+			"part-closure": "Part closed",
+			"part-suspended": "Part suspended",
+			"severe-delays": "Severe delays",
+			"reduced-service": "Reduced service",
+			"minor-delays": "Minor delays",
+			"special-service": "Special service",
+			"information": "Information",
+			"unknown": "No information",
+			"good": "Good service",
+			"service-closed": "Not running"
+		}
+	},
+	"commute": {
+		"pages": {
+			"times": "Travel times",
+			"status": "Line status",
+			"departures": "Live departures"
+		},
+		"choose": "Choose a page",
+		"previous": "Previous page",
+		"next": "Next page",
+		"position": "{at} of {total}",
+		"nothing": "Nothing to show",
+		"appGone": "The Commute app chosen for this element has been removed. Choose another in its settings.",
+		"unavailable": "Not available",
+		"wholeCompany": "Whole company",
+		"due": "Due",
+		"expected": "Exp {time}",
+		"states": {
+			"on-time": "On time",
+			"delayed": "Delayed",
+			"cancelled": "Cancelled"
+		},
+		"platform": "Plat {platform}",
+		"noPlatform": "Platform not known",
+		"noTrains": "No trains",
+		"noLive": "No live departures",
+		"withoutPlatform": "{count} more without a platform yet | {count} more without a platform yet",
+		"problems": {
+			"unavailable": "Live times are not available right now",
+			"not-authorised": "Not set up: the key is missing or refused",
+			"unknown-station": "This station is not recognised",
+			"no-platforms": "This station gives no platforms"
+		}
+	}
+}

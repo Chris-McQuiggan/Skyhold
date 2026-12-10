@@ -1,0 +1,22 @@
+// markdownlint configuration. Prettier owns formatting; markdownlint checks structure.
+// Rule reference: https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md
+{
+	"config": {
+		// Disable rules that conflict with Prettier's output.
+		"extends": "markdownlint/style/prettier",
+		// Long lines and wide tables are normal in these documents.
+		"line-length": false,
+		// Repeated headings are allowed when they are under different parents.
+		"no-duplicate-heading": { "siblings_only": true },
+		// Templates and glossaries use placeholders in angle brackets inside code spans only.
+		"no-inline-html": false,
+	},
+	// Project rules; see each file for its rationale.
+	"customRules": ["./.markdownlint/no-lazy-list-continuation.cjs"],
+	"globs": ["**/*.md"],
+	"ignores": [
+		"**/node_modules/**",
+		"**/test-results/**",
+		"**/playwright-report/**",
+	],
+}

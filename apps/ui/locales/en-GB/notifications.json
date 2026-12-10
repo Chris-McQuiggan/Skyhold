@@ -1,0 +1,11 @@
+{
+	"resume": "Resume",
+	"lastPicture": "The last picture from the camera",
+	"coreSlow": "Skyhold is running slowly",
+	"dismiss": "Dismiss",
+	"missed": "Missed",
+	"missedNone": "Nothing missed",
+	"waiting": "{count} more waiting | {count} more waiting",
+	"at": "{title} · {time}",
+	"cameraLoading": "Camera loading…"
+}

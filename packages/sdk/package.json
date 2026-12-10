@@ -1,0 +1,23 @@
+{
+	"name": "@skyhold/sdk",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Plugin protocol, manifest types and capability schemas (versioned SDK boundary).",
+	"license": "Apache-2.0",
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./disk-cache": "./src/disk-cache.ts",
+		"./schema": "./src/schema.ts",
+		"./node-http": "./src/node-http.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc -p tsconfig.json",
+		"test": "vitest run"
+	},
+	"devDependencies": {
+		"typescript": "6.0.3",
+		"vitest": "5.1.0",
+		"@types/node": "26.6.6"
+	}
+}

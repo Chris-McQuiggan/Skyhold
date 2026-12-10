@@ -1,0 +1,69 @@
+#!/bin/sh
+# skyhold postinst (ADR-026): applies the answers to the install questions, then has
+# skyhold-setup set the machine up and say what is left to do. It restarts the kiosk after an
+# upgrade only if it was running.
+set -e
+. /usr/share/debconf/confmodule
+
+case "$1" in
+configure) ;;
+*) exit 0 ;;
+esac
+
+ENV=/etc/skyhold/kiosk.env
+SECRETS=/etc/skyhold/secrets.env
+install -d -m 0755 /etc/skyhold
+[ -f "$ENV" ] || install -m 0644 /usr/share/skyhold/examples/kiosk.env "$ENV"
+[ -f "$SECRETS" ] || install -m 0600 /usr/share/skyhold/examples/secrets.env "$SECRETS"
+
+# An answer is used where there is no setting yet, or when the administrator asked to change it.
+db_get skyhold/rotation || true
+case "$RET" in
+normal | 90 | 180 | 270)
+	if ! grep -q '^SKYHOLD_TRANSFORM=' "$ENV"; then
+		echo "SKYHOLD_TRANSFORM=$RET" >>"$ENV"
+	elif [ -n "${DEBCONF_RECONFIGURE:-}" ]; then
+		sed -i "s/^SKYHOLD_TRANSFORM=.*/SKYHOLD_TRANSFORM=$RET/" "$ENV"
+	fi
+	;;
+esac
+db_get skyhold/admin-password || true
+password="$RET"
+db_get skyhold/admin-password-again || true
+if [ -n "$password" ] && [ "$password" = "$RET" ] && [ "${#password}" -ge 12 ]; then
+	if ! grep -q '^SKYHOLD_ADMIN_PASSWORD=.' "$SECRETS" || [ -n "${DEBCONF_RECONFIGURE:-}" ]; then
+		# Never on a command line, and quoted as systemd reads an environment file.
+		umask 077
+		new="$(mktemp /etc/skyhold/.secrets.XXXXXX)"
+		grep -v '^SKYHOLD_ADMIN_PASSWORD=' "$SECRETS" >"$new" || true
+		printf 'SKYHOLD_ADMIN_PASSWORD="%s"\n' \
+			"$(printf '%s' "$password" | sed 's/[\\"$`]/\\&/g')" >>"$new"
+		chmod 0600 "$new"
+		mv "$new" "$SECRETS"
+		umask 022
+	fi
+fi
+# debconf keeps no copy.
+for q in admin-password admin-password-again; do
+	db_set "skyhold/$q" ""
+	db_fset "skyhold/$q" seen false
+done
+db_stop
+
+if [ -d /run/systemd/system ]; then
+	systemctl daemon-reload || true
+	# Its own settings under /usr/lib: no lid or idle suspend, and the journal's size.
+	systemctl reload systemd-logind.service 2>/dev/null || true
+	systemctl try-restart systemd-journald.service 2>/dev/null || true
+	if ! systemctl start skyhold-setup.service; then
+		echo "Skyhold: the host setup did not finish. See: journalctl -u skyhold-setup" >&2
+	fi
+	if [ -n "$2" ]; then
+		systemctl try-restart skyhold-kiosk.service || true
+	fi
+	/usr/sbin/skyhold-setup --report 2>/dev/null || true
+else
+	# An image being built: there is nothing running to set up around.
+	/usr/sbin/skyhold-setup || true
+fi
+exit 0

@@ -1,0 +1,215 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"$id": "environment.schema.json",
+	"title": "Skyhold environment matrix",
+	"description": "Validates docs/environment.yml. Update this schema with any structural change to the matrix and bump schema_version for incompatible changes.",
+	"type": "object",
+	"additionalProperties": false,
+	"required": [
+		"schema_version",
+		"last_reviewed",
+		"status",
+		"document_kind",
+		"installable",
+		"development",
+		"production",
+		"qualification"
+	],
+	"definitions": {
+		"architecture": { "enum": ["amd64", "arm64"] },
+		"debianVersion": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["version", "codename"],
+			"properties": {
+				"version": { "type": "string", "pattern": "^[0-9]+$" },
+				"codename": { "type": "string" }
+			}
+		},
+		"stringList": {
+			"type": "array",
+			"items": { "type": "string", "minLength": 1 },
+			"minItems": 1
+		},
+		"identifier": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+		"service": {
+			"type": "object",
+			"required": ["required_for"],
+			"properties": {
+				"required_for": { "$ref": "#/definitions/identifier" }
+			}
+		}
+	},
+	"properties": {
+		"schema_version": { "const": 1 },
+		"last_reviewed": {
+			"type": "string",
+			"pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+			"description": "ISO date (YYYY-MM-DD), quoted in YAML."
+		},
+		"status": { "enum": ["planned", "validated"] },
+		"document_kind": { "const": "environment_target_and_qualification_matrix" },
+		"installable": { "const": false },
+		"development": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["reference", "runtime", "tools"],
+			"properties": {
+				"reference": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["os", "version", "codename", "architecture"],
+					"properties": {
+						"os": { "type": "string" },
+						"version": { "type": "string" },
+						"codename": { "type": "string" },
+						"architecture": { "$ref": "#/definitions/architecture" }
+					}
+				},
+				"optional": {
+					"type": "array",
+					"description": "Development-only environments; never production or qualification targets.",
+					"items": {
+						"type": "object",
+						"additionalProperties": false,
+						"required": ["name", "os", "architecture", "limitations"],
+						"properties": {
+							"name": { "$ref": "#/definitions/identifier" },
+							"os": { "type": "string" },
+							"subsystem": { "type": "string" },
+							"distribution": { "type": "string" },
+							"architecture": { "$ref": "#/definitions/architecture" },
+							"recommended_over_native_windows": { "type": "boolean" },
+							"limitations": { "$ref": "#/definitions/stringList" }
+						}
+					}
+				},
+				"runtime": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["node", "package_manager"],
+					"properties": {
+						"node": {
+							"type": "object",
+							"additionalProperties": false,
+							"required": ["major", "release_channel"],
+							"properties": {
+								"major": { "type": "integer", "minimum": 1 },
+								"release_channel": { "enum": ["lts", "current"] }
+							}
+						},
+						"package_manager": {
+							"type": "object",
+							"additionalProperties": false,
+							"required": ["name", "version_source"],
+							"properties": {
+								"name": { "const": "pnpm" },
+								"version_source": {
+									"const": "root_package_json_packageManager"
+								}
+							}
+						}
+					}
+				},
+				"tools": { "$ref": "#/definitions/stringList" }
+			}
+		},
+		"production": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"targets",
+				"session",
+				"system_dependency_categories",
+				"package_manifest_status",
+				"node_runtime_required",
+				"electron_runtime",
+				"external_services"
+			],
+			"properties": {
+				"targets": {
+					"type": "array",
+					"minItems": 1,
+					"items": {
+						"type": "object",
+						"additionalProperties": false,
+						"required": ["name", "architecture", "os", "qualification"],
+						"properties": {
+							"name": { "$ref": "#/definitions/identifier" },
+							"architecture": { "$ref": "#/definitions/architecture" },
+							"os": { "type": "string" },
+							"version": { "type": "string" },
+							"codename": { "type": "string" },
+							"image_architecture": { "type": "string" },
+							"debian_base": { "$ref": "#/definitions/debianVersion" },
+							"install_profile": { "type": "string" },
+							"qualification": {
+								"enum": [
+									"required_on_hardware",
+									"required_on_hardware_non_blocking"
+								]
+							}
+						}
+					}
+				},
+				"best_effort_candidates": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"additionalProperties": false,
+						"required": ["name", "architecture", "qualification"],
+						"properties": {
+							"name": { "$ref": "#/definitions/identifier" },
+							"architecture": { "$ref": "#/definitions/architecture" },
+							"qualification": {
+								"const": "not_a_v1_support_or_acceptance_target"
+							},
+							"notes": { "$ref": "#/definitions/stringList" }
+						}
+					}
+				},
+				"session": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["compositor", "init", "application"],
+					"properties": {
+						"compositor": { "type": "string" },
+						"init": { "type": "string" },
+						"application": { "type": "string" }
+					}
+				},
+				"system_dependency_categories": { "$ref": "#/definitions/stringList" },
+				"package_manifest_status": { "type": "string" },
+				"node_runtime_required": { "type": "boolean" },
+				"electron_runtime": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["chromium_minimum_major", "version_policy"],
+					"properties": {
+						"chromium_minimum_major": { "type": "integer", "minimum": 144 },
+						"version_policy": { "type": "string" }
+					}
+				},
+				"external_services": {
+					"type": "object",
+					"description": "The core must run without every service listed here; each enables a feature.",
+					"additionalProperties": { "$ref": "#/definitions/service" }
+				}
+			}
+		},
+		"qualification": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["required_architectures", "verify"],
+			"properties": {
+				"required_architectures": {
+					"type": "array",
+					"items": { "$ref": "#/definitions/architecture" },
+					"minItems": 1,
+					"uniqueItems": true
+				},
+				"verify": { "$ref": "#/definitions/stringList" }
+			}
+		}
+	}
+}

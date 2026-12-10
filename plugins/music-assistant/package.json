@@ -1,0 +1,124 @@
+{
+	"name": "@skyhold/plugin-music-assistant",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Music Assistant datasource plugin (library and players over the WebSocket API). Runs in its own utility process.",
+	"license": "AGPL-3.0-or-later",
+	"type": "module",
+	"main": "dist/plugin.mjs",
+	"skyhold": {
+		"apiVersion": {
+			"major": 1,
+			"minor": 1
+		},
+		"provides": [
+			"media.library",
+			"media.players"
+		],
+		"queries": [
+			"media.list",
+			"media.item",
+			"media.search",
+			"media.recent",
+			"media.queue"
+		],
+		"commands": [
+			"media.play",
+			"media.pause",
+			"media.stop",
+			"media.next",
+			"media.previous",
+			"media.seek",
+			"media.shuffle",
+			"media.repeat",
+			"media.volume",
+			"media.queue-play",
+			"media.queue-remove",
+			"media.enqueue"
+		],
+		"commandRequests": [],
+		"network": [
+			{
+				"setting": "url"
+			}
+		],
+		"memory": {
+			"limitMb": 1024
+		},
+		"media": true,
+		"purpose": "Browse Music Assistant's library and play it on the house's speakers",
+		"help": {
+			"text": "The URL is your Music Assistant server's address, such as http://music.example.lan:8095. Sign in as the hub's own user (the User role) and create a long-lived token under Settings › Profile.",
+			"url": "https://www.music-assistant.io/settings/profile/"
+		},
+		"credentials": [
+			"token"
+		],
+		"settings": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"url": {
+					"type": "string",
+					"title": "Service URL",
+					"pattern": "^https?://[^\\s]+$"
+				},
+				"allowedPlayers": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"title": "Players shown",
+					"description": "Player ids. Left out: every player."
+				},
+				"hubPlayer": {
+					"type": "string",
+					"title": "The hub's own player",
+					"maxLength": 200
+				},
+				"roomPlayer": {
+					"type": "string",
+					"title": "The room's player",
+					"maxLength": 200
+				},
+				"maxVolume": {
+					"type": "object",
+					"title": "Highest volume per player",
+					"additionalProperties": {
+						"type": "number",
+						"minimum": 0,
+						"maximum": 100
+					}
+				},
+				"artCacheMb": {
+					"type": "integer",
+					"title": "Artwork cache (MB)",
+					"minimum": 1,
+					"maximum": 2000,
+					"default": 200,
+					"x-advanced": true
+				}
+			}
+		},
+		"defaultSettings": {
+			"artCacheMb": 200
+		}
+	},
+	"scripts": {
+		"build": "node build.mjs",
+		"typecheck": "tsc -p tsconfig.json",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@skyhold/sdk": "workspace:*"
+	},
+	"devDependencies": {
+		"@skyhold/core": "workspace:*",
+		"@types/node": "26.6.6",
+		"esbuild": "0.28.2",
+		"typescript": "6.0.3",
+		"vitest": "5.1.0"
+	}
+}

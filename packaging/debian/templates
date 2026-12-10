@@ -1,0 +1,24 @@
+Template: skyhold/rotation
+Type: select
+Choices: normal, 90, 180, 270
+Default: normal
+Description: How is the panel turned?
+ The rotation of the picture, counted clockwise. A panel hung upright with its normal bottom edge
+ facing right is 90. If you are not sure, keep normal: you can turn it later on the admin
+ remote's Kiosk page, or with "sudo dpkg-reconfigure skyhold".
+
+Template: skyhold/admin-password
+Type: password
+Description: First password for the admin remote:
+ The admin remote is where you set up the hub from a computer. It stays off until it has a first
+ password, which you replace when you first sign in. Leave it empty to keep it off for now. It is
+ written to /etc/skyhold/secrets.env, which only root can read.
+
+Template: skyhold/admin-password-again
+Type: password
+Description: The same password again:
+
+Template: skyhold/admin-password-problem
+Type: error
+Description: That password cannot be used
+ Use at least 12 characters, the same both times.

@@ -1,0 +1,44 @@
+#!/bin/sh
+# skyhold debconf questions (ADR-026): only what cannot be detected, and only where it
+# has no answer yet. An upgrade asks nothing.
+set -e
+. /usr/share/debconf/confmodule
+
+ENV=/etc/skyhold/kiosk.env
+SECRETS=/etc/skyhold/secrets.env
+again="${DEBCONF_RECONFIGURE:-}"
+
+current="$(sed -n 's/^SKYHOLD_TRANSFORM=//p' "$ENV" 2>/dev/null | tail -n 1)"
+[ -n "$current" ] && db_set skyhold/rotation "$current"
+if [ -z "$current" ] || [ -n "$again" ]; then
+	db_input high skyhold/rotation || true
+	db_go || true
+fi
+
+if ! grep -qs '^SKYHOLD_ADMIN_PASSWORD=.' "$SECRETS" || [ -n "$again" ]; then
+	# An existing hub that has run already has its account, or chose not to.
+	if [ ! -f /var/lib/skyhold/data/skyhold.db ] || [ -n "$again" ]; then
+		tries=0
+		while :; do
+			tries=$((tries + 1))
+			db_input high skyhold/admin-password || true
+			db_go || true
+			db_get skyhold/admin-password
+			first="$RET"
+			[ -n "$first" ] || break
+			db_input high skyhold/admin-password-again || true
+			db_go || true
+			db_get skyhold/admin-password-again
+			[ "$RET" = "$first" ] && [ "${#first}" -ge 12 ] && break
+			db_set skyhold/admin-password ""
+			db_set skyhold/admin-password-again ""
+			# Never loop where nobody can answer.
+			[ "$tries" -ge 5 ] && break
+			[ "${DEBIAN_FRONTEND:-}" = noninteractive ] && break
+			db_fset skyhold/admin-password seen false
+			db_fset skyhold/admin-password-again seen false
+			db_fset skyhold/admin-password-problem seen false
+			db_input critical skyhold/admin-password-problem || true
+		done
+	fi
+fi

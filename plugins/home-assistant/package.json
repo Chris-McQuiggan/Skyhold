@@ -1,0 +1,380 @@
+{
+	"name": "@skyhold/plugin-home-assistant",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Home Assistant datasource plugin (WebSocket API). Runs in its own utility process.",
+	"license": "AGPL-3.0-or-later",
+	"type": "module",
+	"main": "dist/plugin.mjs",
+	"skyhold": {
+		"apiVersion": {
+			"major": 1,
+			"minor": 1
+		},
+		"provides": [
+			"weather.current",
+			"weather.forecast",
+			"calendar.events",
+			"presence",
+			"travel.time",
+			"transit.status",
+			"lists",
+			"camera.stream",
+			"entities"
+		],
+		"commands": [
+			"lists.add",
+			"lists.check",
+			"lists.uncheck",
+			"lists.remove",
+			"entities.call"
+		],
+		"commandRequests": [
+			"notify.raise:interrupt"
+		],
+		"network": [
+			{
+				"setting": "url"
+			}
+		],
+		"memory": {
+			"limitMb": 512
+		},
+		"media": true,
+		"purpose": "Home Assistant's calendars, lists, devices and doorbell alerts on the hub",
+		"help": {
+			"text": "The URL is your Home Assistant's address. Sign in to Home Assistant as the hub's own user, open its profile, then Security, and create a long-lived access token.",
+			"url": "https://www.home-assistant.io/docs/authentication/"
+		},
+		"credentials": [
+			"token"
+		],
+		"settings": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"url": {
+					"type": "string",
+					"title": "Service URL",
+					"pattern": "^https?://[^\\s]+$"
+				},
+				"weather": {
+					"type": "string",
+					"title": "Weather entity",
+					"pattern": "^weather\\.[a-z0-9_]+$"
+				},
+				"calendars": {
+					"type": "array",
+					"items": {
+						"anyOf": [
+							{
+								"type": "string",
+								"title": "Calendar",
+								"pattern": "^calendar\\.[a-z0-9_]+$"
+							},
+							{
+								"type": "object",
+								"additionalProperties": false,
+								"properties": {
+									"entity": {
+										"type": "string",
+										"title": "Calendar",
+										"pattern": "^calendar\\.[a-z0-9_]+$"
+									},
+									"name": {
+										"type": "string",
+										"title": "Name",
+										"maxLength": 40
+									}
+								},
+								"required": [
+									"entity"
+								],
+								"title": "Calendar"
+							}
+						]
+					},
+					"title": "Calendars"
+				},
+				"todo": {
+					"type": "array",
+					"items": {
+						"anyOf": [
+							{
+								"type": "string",
+								"title": "To-do list",
+								"pattern": "^todo\\.[a-z0-9_]+$"
+							},
+							{
+								"type": "object",
+								"additionalProperties": false,
+								"properties": {
+									"entity": {
+										"type": "string",
+										"title": "To-do list",
+										"pattern": "^todo\\.[a-z0-9_]+$"
+									},
+									"name": {
+										"type": "string",
+										"title": "Name",
+										"maxLength": 40
+									}
+								},
+								"required": [
+									"entity"
+								],
+								"title": "To-do list"
+							}
+						]
+					},
+					"title": "To-do lists"
+				},
+				"presence": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"title": "Presence entity",
+						"pattern": "^[a-z_]+\\.[a-z0-9_]+$"
+					},
+					"title": "Presence",
+					"description": "Entities whose on or home state means someone is in the room, such as a motion sensor."
+				},
+				"travel": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"additionalProperties": false,
+						"properties": {
+							"name": {
+								"type": "string",
+								"title": "Name",
+								"maxLength": 40
+							},
+							"entity": {
+								"type": "string",
+								"title": "Travel time sensor (minutes)",
+								"pattern": "^sensor\\.[a-z0-9_]+$"
+							},
+							"usualEntity": {
+								"type": "string",
+								"title": "Usual travel time sensor",
+								"pattern": "^sensor\\.[a-z0-9_]+$"
+							}
+						},
+						"required": [
+							"entity"
+						],
+						"title": "Journey"
+					},
+					"title": "Travel times"
+				},
+				"transit": {
+					"type": "array",
+					"items": {
+						"anyOf": [
+							{
+								"type": "string",
+								"title": "Line status sensor",
+								"pattern": "^sensor\\.[a-z0-9_]+$"
+							},
+							{
+								"type": "object",
+								"additionalProperties": false,
+								"properties": {
+									"entity": {
+										"type": "string",
+										"title": "Line status sensor",
+										"pattern": "^sensor\\.[a-z0-9_]+$"
+									},
+									"name": {
+										"type": "string",
+										"title": "Name",
+										"maxLength": 40
+									},
+									"colour": {
+										"type": "string",
+										"title": "Colour",
+										"pattern": "^#[0-9a-fA-F]{6}$"
+									},
+									"source": {
+										"title": "Wording",
+										"enum": [
+											"london_underground",
+											"generic"
+										],
+										"description": "Which wording map reads the sensor; detected from the entity when left out."
+									},
+									"states": {
+										"type": "object",
+										"title": "Own wording",
+										"description": "Wording the sensor uses, and the status each means.",
+										"additionalProperties": {
+											"enum": [
+												"closed",
+												"suspended",
+												"part-closure",
+												"part-suspended",
+												"severe-delays",
+												"reduced-service",
+												"minor-delays",
+												"special-service",
+												"information",
+												"unknown",
+												"service-closed",
+												"good"
+											]
+										}
+									}
+								},
+								"required": [
+									"entity"
+								],
+								"title": "Line"
+							}
+						]
+					},
+					"title": "Transit lines"
+				},
+				"entities": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"include": {
+							"type": "array",
+							"items": {
+								"type": "string",
+								"pattern": "^[a-z_]+(\\.[a-z0-9_]+)?$"
+							},
+							"maxItems": 2000,
+							"title": "Include",
+							"description": "Domains or entities to publish, beyond the defaults."
+						},
+						"exclude": {
+							"type": "array",
+							"items": {
+								"type": "string",
+								"pattern": "^[a-z_]+(\\.[a-z0-9_]+)?$"
+							},
+							"maxItems": 2000,
+							"title": "Exclude",
+							"description": "Domains or entities never to publish."
+						},
+						"access": {
+							"type": "object",
+							"title": "Access",
+							"description": "Per domain or entity: read only, allowed, or confirm on the hub.",
+							"additionalProperties": {
+								"enum": [
+									"read",
+									"allowed",
+									"confirm"
+								]
+							}
+						},
+						"pin": {
+							"type": "array",
+							"items": {
+								"type": "string",
+								"pattern": "^[a-z_]+(\\.[a-z0-9_]+)?$"
+							},
+							"maxItems": 2000,
+							"title": "Need the PIN",
+							"description": "Domains or entities whose actions need the settings PIN."
+						}
+					},
+					"title": "Devices"
+				},
+				"cameras": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"title": "Camera",
+						"pattern": "^camera\\.[a-z0-9_]+$"
+					},
+					"title": "Cameras"
+				},
+				"doorbells": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"additionalProperties": false,
+						"properties": {
+							"entity": {
+								"type": "string",
+								"title": "Doorbell entity",
+								"pattern": "^(event|binary_sensor)\\.[a-z0-9_]+$",
+								"description": "An event entity (each new event rings) or a binary sensor (off to on rings)."
+							},
+							"key": {
+								"type": "string",
+								"title": "Notification key",
+								"maxLength": 64,
+								"description": "The same key on the MQTT route, so one ring raises one interrupt."
+							},
+							"title": {
+								"type": "string",
+								"title": "Title",
+								"maxLength": 80
+							},
+							"cameras": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"title": "Camera",
+									"pattern": "^camera\\.[a-z0-9_]+$"
+								},
+								"title": "Cameras",
+								"description": "Fastest first."
+							}
+						},
+						"required": [
+							"entity"
+						],
+						"title": "Doorbell"
+					},
+					"title": "Doorbells",
+					"description": "Needs the notify.raise:interrupt grant."
+				},
+				"calendarDays": {
+					"type": "integer",
+					"title": "Days of events ahead",
+					"minimum": 1,
+					"maximum": 120,
+					"default": 62,
+					"x-advanced": true
+				},
+				"calendarPastDays": {
+					"type": "integer",
+					"title": "Days of past events",
+					"minimum": 0,
+					"maximum": 62,
+					"default": 35,
+					"x-advanced": true
+				}
+			}
+		},
+		"defaultSettings": {
+			"calendars": [],
+			"todo": [],
+			"presence": [],
+			"cameras": [],
+			"calendarDays": 62,
+			"calendarPastDays": 35
+		}
+	},
+	"scripts": {
+		"build": "node build.mjs",
+		"typecheck": "tsc -p tsconfig.json",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@skyhold/sdk": "workspace:*",
+		"home-assistant-js-websocket": "9.8.1"
+	},
+	"devDependencies": {
+		"@types/node": "26.6.6",
+		"esbuild": "0.28.2",
+		"typescript": "6.0.3",
+		"vitest": "5.1.0"
+	}
+}

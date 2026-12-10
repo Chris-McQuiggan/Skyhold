@@ -1,0 +1,126 @@
+# yaml-language-server: $schema=./environment.schema.json
+schema_version: 1
+last_reviewed: "2026-11-21"
+status: planned
+document_kind: environment_target_and_qualification_matrix
+installable: false
+
+development:
+  reference:
+    os: Debian
+    version: "13"
+    codename: trixie
+    architecture: amd64
+  # Optional environments are for development only; none is a production or qualification target.
+  optional:
+    - name: windows-wsl2
+      os: Windows 11
+      subsystem: WSL2
+      distribution: Debian 13
+      architecture: amd64
+      recommended_over_native_windows: true
+      limitations:
+        - Linux kiosk and hardware behavior must be validated on a real Linux target.
+        - For core and UI development, not production qualification.
+    - name: windows-native
+      os: Windows 11
+      architecture: amd64
+      limitations:
+        - For core and UI development with the windowed shell and dev-stub adapter only.
+        - Not a production target; no Windows installer or platform adapter is planned.
+        - Linux-only parts (skyhold-system helper, linux-kiosk adapter, sway kiosk session, packaging) cannot be built or run.
+        - Scripts and tests must not depend on Windows-only behavior.
+  runtime:
+    node:
+      major: 26
+      release_channel: lts
+    package_manager:
+      name: pnpm
+      version_source: root_package_json_packageManager
+  tools:
+    - git
+    - compiler_toolchain
+    - python3
+
+production:
+  targets:
+    - name: raspberry-pi-5
+      architecture: arm64
+      os: Raspberry Pi OS Lite
+      image_architecture: 64-bit
+      debian_base:
+        version: "13"
+        codename: trixie
+      # Qualified on hardware when available; does not gate milestones or v1 acceptance (design 13).
+      qualification: required_on_hardware_non_blocking
+    - name: x86-appliance
+      architecture: amd64
+      os: Debian
+      version: "13"
+      codename: trixie
+      install_profile: minimal_no_desktop
+      qualification: required_on_hardware
+  best_effort_candidates:
+    - name: raspberry-pi-4
+      architecture: arm64
+      qualification: not_a_v1_support_or_acceptance_target
+      notes:
+        - 4K performance is expected to be constrained.
+  session:
+    compositor: sway
+    init: systemd
+    application: Electron_kiosk
+  system_dependency_categories:
+    - sway
+    - systemd
+    - electron_runtime_libraries
+    - wayland_and_gpu_drivers
+    - audio_runtime_libraries
+    - secret_storage_library_when_available
+  package_manifest_status: define_and_verify_when_implementing_installers
+  node_runtime_required: false
+  electron_runtime:
+    chromium_minimum_major: 144
+    version_policy: choose_supported_stable_release_meeting_minimum
+  # The core must start and run without any external service; each one enables a feature.
+  external_services:
+    mqtt_broker:
+      required_for: mqtt_integration
+      protocol: MQTT 5
+      default: Home Assistant Mosquitto
+      v1_topology: external_client_only
+      bundled_broker_in_v1: false
+    home_assistant:
+      required_for: home_assistant_plugin
+    excalidraw_server:
+      required_for: excalidraw_web_plugin_vx
+      hosting: separate_local_server
+    plugin_providers:
+      required_for: respective_v1_plugin
+      services:
+        - Mealie
+        - Music Assistant
+        - Immich
+        - Audiobookshelf
+        - TfL Unified API
+    plugin_providers_v2:
+      required_for: respective_v2_plugin
+      services:
+        - Rail Data Marketplace (National Rail)
+    plugin_providers_vx:
+      required_for: respective_vx_plugin
+      services:
+        - Jellyfin
+
+qualification:
+  required_architectures:
+    - arm64
+    - amd64
+  verify:
+    - clean_install
+    - kiosk_autostart
+    - touchscreen_input
+    - audio
+    - hardware_accelerated_rendering
+    - camera_playback
+    - suspend_and_wake_behavior

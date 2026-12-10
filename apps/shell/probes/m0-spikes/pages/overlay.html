@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>Overlay probe</title>
+		<style>
+			html,
+			body {
+				margin: 0;
+				height: 100%;
+				background: transparent;
+				font:
+					32px system-ui,
+					sans-serif;
+			}
+			#toast {
+				position: absolute;
+				inset-inline: 0;
+				inset-block-start: 0;
+				height: 120px;
+				background: rgb(255 0 255);
+				color: #fff;
+				display: none;
+				align-items: center;
+				justify-content: center;
+			}
+			#wipe {
+				position: absolute;
+				inset: 0;
+				background: rgb(0 255 0 / 0.5);
+				display: none;
+			}
+			body.toast #toast,
+			body.wipe #wipe {
+				display: flex;
+			}
+		</style>
+	</head>
+	<body>
+		<div id="toast">Toast</div>
+		<div id="wipe"></div>
+		<script>
+			// The overlay view (S2). Modes: "idle" (fully transparent), "toast" (an opaque magenta
+			// strip at the top) and "wipe" (a translucent green cover that swallows input).
+			const send = (type, detail = {}) =>
+				console.log(
+					"SKY|" + JSON.stringify({ view: "overlay", type, ...detail }),
+				);
+			addEventListener(
+				"pointerdown",
+				(e) =>
+					send("pointerdown", {
+						id: e.pointerId,
+						kind: e.pointerType,
+						x: Math.round(e.clientX),
+						y: Math.round(e.clientY),
+					}),
+				{ capture: true },
+			);
+			window.probe = {
+				mode: (m) => {
+					document.body.className = m;
+					return m;
+				},
+			};
+			send("ready");
+		</script>
+	</body>
+</html>

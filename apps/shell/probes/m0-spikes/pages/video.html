@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>Video probe</title>
+		<style>
+			html,
+			body {
+				margin: 0;
+				height: 100%;
+				background: #000;
+			}
+			video {
+				width: 100%;
+				height: 100%;
+				object-fit: contain;
+				display: block;
+			}
+		</style>
+	</head>
+	<body>
+		<video id="v" muted loop autoplay playsinline></video>
+		<script>
+			// Plays ?src= in a loop and exposes playback quality for the resource budget (S5) and
+			// fullscreen (S3) probes.
+			const params = new URLSearchParams(location.search);
+			const name = params.get("name") ?? "video";
+			const video = document.getElementById("v");
+			video.src = params.get("src");
+			const send = (type, detail = {}) =>
+				console.log("SKY|" + JSON.stringify({ view: name, type, ...detail }));
+			video.addEventListener("playing", () =>
+				send("playing", { w: video.videoWidth, h: video.videoHeight }),
+			);
+			video.addEventListener("error", () =>
+				send("error", {
+					code: video.error?.code,
+					message: video.error?.message,
+				}),
+			);
+			window.probe = {
+				quality: () => {
+					const q = video.getVideoPlaybackQuality();
+					return {
+						total: q.totalVideoFrames,
+						dropped: q.droppedVideoFrames,
+						time: video.currentTime,
+						paused: video.paused,
+						w: video.videoWidth,
+						h: video.videoHeight,
+					};
+				},
+				fullscreen: () => video.requestFullscreen().then(() => true),
+			};
+			video.play().catch((e) => send("error", { message: String(e) }));
+		</script>
+	</body>
+</html>

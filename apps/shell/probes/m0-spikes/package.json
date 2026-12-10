@@ -1,0 +1,5 @@
+{
+	"name": "skyhold-probe-m0-spikes",
+	"private": true,
+	"main": "main.cjs"
+}

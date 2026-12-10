@@ -1,0 +1,101 @@
+{
+	"conditions": {
+		"clear": "Klar",
+		"partly-cloudy": "Teils bewölkt",
+		"cloudy": "Bewölkt",
+		"fog": "Nebel",
+		"rain": "Regen",
+		"heavy-rain": "Starkregen",
+		"snow": "Schnee",
+		"sleet": "Schneeregen",
+		"hail": "Hagel",
+		"thunder": "Gewitter",
+		"wind": "Windig",
+		"unknown": "Unbekannt"
+	},
+	"highLow": "Max. {high}° · Min. {low}°",
+	"showDays": "Die nächsten Tage anzeigen",
+	"showNow": "Das aktuelle Wetter anzeigen",
+	"chanceOfRain": "{chance} Regenwahrscheinlichkeit",
+	"updated": "Aktualisiert {age}",
+	"today": "Heute",
+	"tomorrow": "Morgen",
+	"allDay": "Ganztägig",
+	"noEvents": "Keine Termine",
+	"moreEvents": "+{count} weitere",
+	"moreEventsShort": "+{count}",
+	"minutes": "{minutes} Min.",
+	"slower": "{minutes} Min. langsamer",
+	"faster": "{minutes} Min. schneller",
+	"asUsual": "Wie üblich",
+	"calendar": {
+		"views": {
+			"agenda": "Agenda",
+			"day": "Tag",
+			"week": "Woche",
+			"month": "Monat"
+		},
+		"previous": "Zurück",
+		"next": "Weiter",
+		"goToday": "Heute",
+		"viewsLabel": "Kalenderansicht",
+		"details": {
+			"when": "Wann",
+			"where": "Wo",
+			"calendar": "Kalender",
+			"close": "Schließen"
+		},
+		"timeRange": "{start} – {end}",
+		"weekNumber": "Woche {n}"
+	},
+	"transit": {
+		"title": "Linienstatus",
+		"statuses": {
+			"closed": "Geschlossen",
+			"suspended": "Eingestellt",
+			"part-closure": "Teilweise geschlossen",
+			"part-suspended": "Teilweise eingestellt",
+			"severe-delays": "Große Verspätungen",
+			"reduced-service": "Eingeschränkter Betrieb",
+			"minor-delays": "Leichte Verspätungen",
+			"special-service": "Sonderbetrieb",
+			"information": "Hinweis",
+			"unknown": "Keine Angaben",
+			"good": "Normaler Betrieb",
+			"service-closed": "Kein Betrieb"
+		}
+	},
+	"commute": {
+		"pages": {
+			"times": "Fahrzeiten",
+			"status": "Linienstatus",
+			"departures": "Abfahrten"
+		},
+		"choose": "Seite wählen",
+		"previous": "Vorherige Seite",
+		"next": "Nächste Seite",
+		"position": "{at} von {total}",
+		"nothing": "Nichts anzuzeigen",
+		"appGone": "Die für dieses Element gewählte Pendel-App wurde entfernt. Bitte in den Einstellungen eine andere wählen.",
+		"unavailable": "Nicht verfügbar",
+		"wholeCompany": "Gesamtes Unternehmen",
+		"due": "Jetzt",
+		"expected": "ca. {time}",
+		"states": {
+			"on-time": "Pünktlich",
+			"delayed": "Verspätet",
+			"cancelled": "Fällt aus"
+		},
+		"platform": "Gl. {platform}",
+		"noPlatform": "Gleis unbekannt",
+		"noTrains": "Keine Züge",
+		"noLive": "Keine Live-Abfahrten",
+		"withoutPlatform": "{count} weiterer noch ohne Gleis | {count} weitere noch ohne Gleis",
+		"problems": {
+			"unavailable": "Live-Zeiten sind gerade nicht verfügbar",
+			"not-authorised": "Nicht eingerichtet: Schlüssel fehlt oder wurde abgelehnt",
+			"unknown-station": "Dieser Bahnhof ist unbekannt",
+			"no-platforms": "Dieser Bahnhof nennt keine Gleise"
+		}
+	}
+}

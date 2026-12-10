@@ -1,0 +1,5 @@
+{
+	"name": "skyhold-probe-utility-permission",
+	"private": true,
+	"main": "main.cjs"
+}

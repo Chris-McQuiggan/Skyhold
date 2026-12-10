@@ -1,0 +1,11 @@
+{
+	"title": "Wi-Fi",
+	"scan": "Point your phone’s camera at the code to join",
+	"network": "Network",
+	"codeLabel": "QR code to join the Wi-Fi network {ssid}",
+	"show": "Show password",
+	"hide": "Hide password",
+	"open": "No password needed",
+	"unavailable": "The Wi-Fi code cannot be shown right now.",
+	"password": "Password"
+}

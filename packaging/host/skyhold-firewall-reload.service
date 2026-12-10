@@ -1,0 +1,6 @@
+[Unit]
+Description=Skyhold firewall rules after a configuration change
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/skyhold/skyhold-firewall

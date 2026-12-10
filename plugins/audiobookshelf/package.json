@@ -1,0 +1,181 @@
+{
+	"name": "@skyhold/plugin-audiobookshelf",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Audiobookshelf datasource plugin (audiobooks and podcasts over the REST API, one person per instance). Runs in its own utility process.",
+	"license": "AGPL-3.0-or-later",
+	"type": "module",
+	"main": "dist/plugin.mjs",
+	"skyhold": {
+		"apiVersion": {
+			"major": 1,
+			"minor": 2
+		},
+		"provides": [
+			"spoken.library"
+		],
+		"queries": [
+			"spoken.home",
+			"spoken.list",
+			"spoken.item",
+			"spoken.search",
+			"spoken.play",
+			"spoken.history",
+			"spoken.resume",
+			"spoken.progress"
+		],
+		"commands": [
+			"plugin.audiobookshelf.set-finished",
+			"plugin.audiobookshelf.set-position"
+		],
+		"commandDecls": [
+			{
+				"commandId": "plugin.audiobookshelf.set-finished",
+				"args": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": [
+						"item",
+						"finished"
+					],
+					"properties": {
+						"item": {
+							"type": "string",
+							"minLength": 3,
+							"maxLength": 500
+						},
+						"finished": {
+							"type": "boolean"
+						}
+					}
+				}
+			},
+			{
+				"commandId": "plugin.audiobookshelf.set-position",
+				"args": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": [
+						"item",
+						"positionSec"
+					],
+					"properties": {
+						"item": {
+							"type": "string",
+							"minLength": 3,
+							"maxLength": 500
+						},
+						"positionSec": {
+							"type": "number",
+							"minimum": 0,
+							"maximum": 604800
+						}
+					}
+				}
+			}
+		],
+		"commandRequests": [],
+		"network": [
+			{
+				"setting": "url"
+			}
+		],
+		"memory": {
+			"limitMb": 1024
+		},
+		"media": true,
+		"purpose": "One person's audiobooks and podcasts, carrying on where they left off on other devices",
+		"help": {
+			"text": "The URL is your Audiobookshelf server's address, such as https://books.example.lan. An admin creates the API key under Settings › Users › API Keys, for this person's own (not an admin) user, named for the hub and the person.",
+			"url": "https://www.audiobookshelf.org/guides/api-keys"
+		},
+		"credentials": [
+			"apiKey"
+		],
+		"settings": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"url": {
+					"type": "string",
+					"title": "Service URL",
+					"pattern": "^https?://[^\\s]+$"
+				},
+				"widgetName": {
+					"type": "string",
+					"title": "App name",
+					"maxLength": 64,
+					"default": "Audiobooks"
+				},
+				"child": {
+					"type": "boolean",
+					"title": "A child's account",
+					"default": false
+				},
+				"defaultRate": {
+					"type": "number",
+					"title": "Playback speed",
+					"minimum": 0.75,
+					"maximum": 2,
+					"default": 1
+				},
+				"coverCacheMb": {
+					"type": "integer",
+					"title": "Cover cache (MB)",
+					"minimum": 10,
+					"maximum": 5000,
+					"default": 200,
+					"x-advanced": true
+				},
+				"refreshMinutes": {
+					"type": "integer",
+					"title": "Refresh every (minutes)",
+					"minimum": 5,
+					"maximum": 1440,
+					"default": 15,
+					"x-advanced": true
+				},
+				"queryTimeoutSec": {
+					"type": "integer",
+					"title": "Query timeout (seconds)",
+					"minimum": 2,
+					"maximum": 9,
+					"default": 8,
+					"description": "How long a request made while someone browses may take. The hub stops waiting at 10 seconds.",
+					"x-advanced": true
+				},
+				"deviceName": {
+					"type": "string",
+					"title": "Name in Audiobookshelf",
+					"maxLength": 64,
+					"default": "Skyhold",
+					"x-advanced": true
+				}
+			}
+		},
+		"defaultSettings": {
+			"widgetName": "Audiobooks",
+			"child": false,
+			"defaultRate": 1,
+			"coverCacheMb": 200,
+			"refreshMinutes": 15,
+			"queryTimeoutSec": 8,
+			"deviceName": "Skyhold"
+		}
+	},
+	"scripts": {
+		"build": "node build.mjs",
+		"typecheck": "tsc -p tsconfig.json",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@skyhold/sdk": "workspace:*"
+	},
+	"devDependencies": {
+		"@skyhold/core": "workspace:*",
+		"@types/node": "26.6.6",
+		"esbuild": "0.28.2",
+		"typescript": "6.0.3",
+		"vitest": "5.1.0"
+	}
+}

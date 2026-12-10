@@ -1,0 +1,233 @@
+{
+	"name": "@skyhold/plugin-jellyfin",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Jellyfin datasource plugin (video, Live TV and music over the REST API). Runs in its own utility process.",
+	"license": "AGPL-3.0-or-later",
+	"type": "module",
+	"main": "dist/plugin.mjs",
+	"skyhold": {
+		"apiVersion": {
+			"major": 1,
+			"minor": 2
+		},
+		"provides": [
+			"video.library",
+			"tv.live",
+			"media.library"
+		],
+		"queries": [
+			"video.home",
+			"video.list",
+			"video.item",
+			"video.search",
+			"video.playback",
+			"tv.guide",
+			"tv.programme",
+			"tv.recordings",
+			"tv.playback",
+			"media.list",
+			"media.item",
+			"media.search",
+			"media.recent",
+			"media.playback",
+			"media.tracks"
+		],
+		"commands": [
+			"plugin.jellyfin.record",
+			"plugin.jellyfin.cancel-recording"
+		],
+		"commandDecls": [
+			{
+				"commandId": "plugin.jellyfin.record",
+				"args": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": [
+						"programme"
+					],
+					"properties": {
+						"programme": {
+							"type": "string",
+							"minLength": 3,
+							"maxLength": 500
+						},
+						"series": {
+							"type": "boolean"
+						}
+					}
+				}
+			},
+			{
+				"commandId": "plugin.jellyfin.cancel-recording",
+				"args": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": [
+						"recording"
+					],
+					"properties": {
+						"recording": {
+							"type": "string",
+							"minLength": 3,
+							"maxLength": 500
+						},
+						"series": {
+							"type": "boolean"
+						}
+					}
+				}
+			}
+		],
+		"commandRequests": [
+			"media:unbounded"
+		],
+		"network": [
+			{
+				"setting": "url"
+			}
+		],
+		"memory": {
+			"limitMb": 1024
+		},
+		"media": true,
+		"progress": true,
+		"purpose": "Live TV with a guide, recordings, films, series and music from Jellyfin",
+		"help": {
+			"text": "The URL is your Jellyfin server's address. No key is typed: use Sign in to services on this page, with Quick Connect or the hub user's username and password."
+		},
+		"experimental": true,
+		"credentials": [
+			"accessToken"
+		],
+		"settings": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"url": {
+					"type": "string",
+					"title": "Service URL",
+					"pattern": "^https?://[^\\s]+$"
+				},
+				"presentation": {
+					"title": "Presentation",
+					"enum": [
+						"standard",
+						"kids"
+					],
+					"default": "standard"
+				},
+				"channels": {
+					"type": "array",
+					"items": {
+						"type": "string",
+						"pattern": "^[A-Za-z0-9-]{1,64}$"
+					},
+					"title": "Live TV channels",
+					"description": "Channel ids to show. Left out: every channel, or none for kids."
+				},
+				"search": {
+					"type": "boolean",
+					"title": "Search for kids",
+					"default": false,
+					"description": "Search is always on in the standard presentation."
+				},
+				"music": {
+					"type": "boolean",
+					"title": "Music and audiobooks",
+					"default": true,
+					"description": "Never for kids."
+				},
+				"maxBitrateMbps": {
+					"type": "integer",
+					"title": "Highest bitrate (Mbit/s)",
+					"minimum": 1,
+					"maximum": 120,
+					"default": 8
+				},
+				"maxHeight": {
+					"type": "integer",
+					"title": "Highest resolution (lines)",
+					"minimum": 360,
+					"maximum": 2160,
+					"default": 1080
+				},
+				"audioLanguage": {
+					"type": "string",
+					"title": "Audio language",
+					"pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+				},
+				"subtitleLanguage": {
+					"type": "string",
+					"title": "Subtitle language",
+					"pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+				},
+				"imageCacheMb": {
+					"type": "integer",
+					"title": "Image cache (MB)",
+					"minimum": 10,
+					"maximum": 5000,
+					"default": 300,
+					"x-advanced": true
+				},
+				"queryTimeoutSec": {
+					"type": "integer",
+					"title": "Query timeout (seconds)",
+					"minimum": 2,
+					"maximum": 9,
+					"default": 8,
+					"description": "How long a request made while someone browses may take. The hub stops waiting at 10 seconds.",
+					"x-advanced": true
+				},
+				"backgroundTimeoutSec": {
+					"type": "integer",
+					"title": "Background timeout (seconds)",
+					"minimum": 15,
+					"maximum": 600,
+					"default": 90,
+					"description": "For connecting, Live TV and the guide.",
+					"x-advanced": true
+				},
+				"deviceId": {
+					"type": "string",
+					"title": "Device id",
+					"pattern": "^[A-Za-z0-9-]{8,64}$",
+					"x-advanced": true,
+					"description": "Set by the hub; Jellyfin lists the hub under it."
+				},
+				"deviceName": {
+					"type": "string",
+					"title": "Name in Jellyfin's devices",
+					"maxLength": 64,
+					"default": "Skyhold",
+					"x-advanced": true
+				}
+			}
+		},
+		"defaultSettings": {
+			"presentation": "standard",
+			"music": true,
+			"maxBitrateMbps": 8,
+			"maxHeight": 1080,
+			"imageCacheMb": 300,
+			"queryTimeoutSec": 8,
+			"backgroundTimeoutSec": 90,
+			"deviceName": "Skyhold"
+		}
+	},
+	"scripts": {
+		"build": "node build.mjs",
+		"typecheck": "tsc -p tsconfig.json",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@skyhold/sdk": "workspace:*"
+	},
+	"devDependencies": {
+		"@skyhold/core": "workspace:*",
+		"@types/node": "26.6.6",
+		"esbuild": "0.28.2",
+		"typescript": "6.0.3",
+		"vitest": "5.1.0"
+	}
+}

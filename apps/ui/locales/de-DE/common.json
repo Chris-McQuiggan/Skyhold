@@ -1,0 +1,52 @@
+{
+	"appName": "Skyhold",
+	"retry": "Erneut versuchen",
+	"close": "Schließen",
+	"cancel": "Abbrechen",
+	"done": "Fertig",
+	"expand": "Vergrößern",
+	"restore": "Normale Größe",
+	"unavailable": "{name} funktioniert gerade nicht",
+	"unavailableHint": "Alles andere läuft weiter.",
+	"noProvider": "Noch keine Quelle verbunden",
+	"connecting": "Wird gestartet …",
+	"connectFailed": "Skyhold konnte nicht starten. Starte das Display neu, um es erneut zu versuchen.",
+	"startOver": "Neu beginnen",
+	"held": "{name} bleibt offen",
+	"confirm": {
+		"title": "Erlauben?",
+		"body": "{source} möchte {action} ausführen.",
+		"allow": "Erlauben",
+		"deny": "Nicht erlauben",
+		"expires": "Wartet noch {seconds} s | Wartet noch {seconds} s",
+		"entity": "„{action}“ für {name}"
+	},
+	"source": {
+		"mqtt": "Eine Automatisierung",
+		"plugin": "Ein verbundener Dienst",
+		"voice": "Eine Sprachanfrage"
+	},
+	"minimise": "Minimieren",
+	"back": "Zurück",
+	"scrollUp": "Nach oben scrollen",
+	"scrollDown": "Nach unten scrollen",
+	"wipe": {
+		"title": "Bildschirm reinigen",
+		"left": "Berührung aus für {seconds} s",
+		"more": "+30 s",
+		"finish": "Mit zwei Fingern halten zum Beenden"
+	},
+	"pin": {
+		"enter": "Einstellungs-PIN eingeben",
+		"delete": "Löschen",
+		"ok": "OK",
+		"errors": {
+			"wrong-pin": "Diese PIN stimmt nicht",
+			"locked-out": "Zu viele Versuche. Bitte kurz warten.",
+			"failed": "Das hat nicht geklappt"
+		}
+	},
+	"showAll": "Alle {count} zeigen",
+	"showFewer": "Weniger zeigen",
+	"forward": "Vor"
+}

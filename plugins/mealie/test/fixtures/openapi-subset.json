@@ -1,0 +1,651 @@
+{
+	"source": "https://demo.mealie.io/openapi.json",
+	"version": "nightly",
+	"retrieved": "2026-11-23",
+	"schemas": {
+		"AppInfo": {
+			"required": [
+				"production",
+				"version",
+				"demoStatus",
+				"allowSignup",
+				"allowPasswordLogin",
+				"enableOidc",
+				"oidcRedirect",
+				"oidcProviderName",
+				"enableReverseProxyAuth",
+				"tokenTime"
+			],
+			"properties": [
+				"allowPasswordLogin",
+				"allowSignup",
+				"allowedIframeHosts",
+				"brandingLogoUrl",
+				"brandingName",
+				"defaultGroupSlug",
+				"defaultHouseholdSlug",
+				"demoStatus",
+				"enableOidc",
+				"enableReverseProxyAuth",
+				"oidcProviderName",
+				"oidcRedirect",
+				"production",
+				"tokenTime",
+				"version"
+			]
+		},
+		"UserOut-Output": {
+			"required": [
+				"id",
+				"username",
+				"fullName",
+				"email",
+				"authMethod",
+				"admin",
+				"group",
+				"household",
+				"advanced",
+				"showAnnouncements",
+				"lastReadAnnouncement",
+				"canInvite",
+				"canManage",
+				"canManageHousehold",
+				"canOrganize",
+				"groupId",
+				"groupSlug",
+				"householdId",
+				"householdSlug",
+				"tokens",
+				"cacheKey"
+			],
+			"properties": [
+				"admin",
+				"advanced",
+				"authMethod",
+				"cacheKey",
+				"canInvite",
+				"canManage",
+				"canManageHousehold",
+				"canOrganize",
+				"email",
+				"fullName",
+				"group",
+				"groupId",
+				"groupSlug",
+				"household",
+				"householdId",
+				"householdSlug",
+				"id",
+				"lastReadAnnouncement",
+				"showAnnouncements",
+				"tokens",
+				"username"
+			]
+		},
+		"RecipeSummary": {
+			"required": [
+				"id",
+				"userId",
+				"householdId",
+				"groupId",
+				"name",
+				"slug",
+				"image",
+				"recipeServings",
+				"recipeYieldQuantity",
+				"recipeYield",
+				"totalTime",
+				"prepTime",
+				"performTime",
+				"totalTimeSeconds",
+				"prepTimeSeconds",
+				"performTimeSeconds",
+				"description",
+				"recipeCategory",
+				"tags",
+				"tools",
+				"rating",
+				"orgURL",
+				"dateAdded",
+				"dateUpdated",
+				"createdAt",
+				"updatedAt"
+			],
+			"properties": [
+				"createdAt",
+				"dateAdded",
+				"dateUpdated",
+				"description",
+				"groupId",
+				"householdId",
+				"id",
+				"image",
+				"name",
+				"orgURL",
+				"performTime",
+				"performTimeSeconds",
+				"prepTime",
+				"prepTimeSeconds",
+				"rating",
+				"recipeCategory",
+				"recipeServings",
+				"recipeYield",
+				"recipeYieldQuantity",
+				"slug",
+				"tags",
+				"tools",
+				"totalTime",
+				"totalTimeSeconds",
+				"updatedAt",
+				"userId"
+			]
+		},
+		"RecipeOut": {
+			"required": [
+				"id",
+				"userId",
+				"householdId",
+				"groupId",
+				"name",
+				"slug",
+				"image",
+				"recipeServings",
+				"recipeYieldQuantity",
+				"recipeYield",
+				"totalTime",
+				"prepTime",
+				"performTime",
+				"totalTimeSeconds",
+				"prepTimeSeconds",
+				"performTimeSeconds",
+				"description",
+				"recipeCategory",
+				"tags",
+				"tools",
+				"rating",
+				"orgURL",
+				"dateAdded",
+				"dateUpdated",
+				"createdAt",
+				"updatedAt",
+				"recipeIngredient",
+				"recipeInstructions",
+				"nutrition",
+				"settings",
+				"assets",
+				"notes",
+				"extras",
+				"comments"
+			],
+			"properties": [
+				"assets",
+				"comments",
+				"createdAt",
+				"dateAdded",
+				"dateUpdated",
+				"description",
+				"extras",
+				"groupId",
+				"householdId",
+				"id",
+				"image",
+				"name",
+				"notes",
+				"nutrition",
+				"orgURL",
+				"performTime",
+				"performTimeSeconds",
+				"prepTime",
+				"prepTimeSeconds",
+				"rating",
+				"recipeCategory",
+				"recipeIngredient",
+				"recipeInstructions",
+				"recipeServings",
+				"recipeYield",
+				"recipeYieldQuantity",
+				"settings",
+				"slug",
+				"tags",
+				"tools",
+				"totalTime",
+				"totalTimeSeconds",
+				"updatedAt",
+				"userId"
+			]
+		},
+		"RecipeStep": {
+			"required": ["text"],
+			"properties": [
+				"durationSeconds",
+				"id",
+				"ingredientReferences",
+				"noteReferences",
+				"summary",
+				"text",
+				"title"
+			]
+		},
+		"RecipeIngredient-Output": {
+			"required": [],
+			"properties": [
+				"display",
+				"food",
+				"note",
+				"originalText",
+				"quantity",
+				"referenceId",
+				"referencedRecipe",
+				"substitutions",
+				"title",
+				"unit"
+			]
+		},
+		"IngredientReferences": {
+			"required": [],
+			"properties": ["referenceId"]
+		},
+		"RecipeNote": {
+			"required": ["title", "text"],
+			"properties": ["referenceId", "text", "title"]
+		},
+		"IngredientUnitOut-Output": {
+			"required": [
+				"id",
+				"name",
+				"pluralName",
+				"description",
+				"extras",
+				"fraction",
+				"abbreviation",
+				"pluralAbbreviation",
+				"useAbbreviation",
+				"aliases",
+				"standardQuantity",
+				"standardUnit",
+				"createdAt",
+				"updatedAt"
+			],
+			"properties": [
+				"abbreviation",
+				"aliases",
+				"createdAt",
+				"description",
+				"extras",
+				"fraction",
+				"id",
+				"name",
+				"pluralAbbreviation",
+				"pluralName",
+				"standardQuantity",
+				"standardUnit",
+				"updatedAt",
+				"useAbbreviation"
+			]
+		},
+		"IngredientFoodOut-Output": {
+			"required": [
+				"id",
+				"name",
+				"pluralName",
+				"description",
+				"extras",
+				"labelId",
+				"aliases",
+				"substitutions",
+				"householdsWithIngredientFood",
+				"label",
+				"recipeCount",
+				"createdAt",
+				"updatedAt"
+			],
+			"properties": [
+				"aliases",
+				"createdAt",
+				"description",
+				"extras",
+				"householdsWithIngredientFood",
+				"id",
+				"label",
+				"labelId",
+				"name",
+				"pluralName",
+				"recipeCount",
+				"substitutions",
+				"updatedAt"
+			]
+		},
+		"CategoryOut": {
+			"required": ["id", "groupId", "name", "slug", "recipeCount"],
+			"properties": ["groupId", "id", "name", "recipeCount", "slug"]
+		},
+		"TagOut": {
+			"required": ["id", "groupId", "name", "slug", "recipeCount"],
+			"properties": ["groupId", "id", "name", "recipeCount", "slug"]
+		},
+		"ToolOut": {
+			"required": [
+				"id",
+				"groupId",
+				"name",
+				"slug",
+				"recipeCount",
+				"householdsWithTool"
+			],
+			"properties": [
+				"groupId",
+				"householdsWithTool",
+				"id",
+				"name",
+				"recipeCount",
+				"slug"
+			]
+		},
+		"CookBookOut": {
+			"required": [
+				"name",
+				"description",
+				"slug",
+				"position",
+				"public",
+				"queryFilterString",
+				"groupId",
+				"householdId",
+				"id",
+				"queryFilter",
+				"household"
+			],
+			"properties": [
+				"description",
+				"groupId",
+				"household",
+				"householdId",
+				"id",
+				"name",
+				"position",
+				"public",
+				"queryFilter",
+				"queryFilterString",
+				"slug"
+			]
+		},
+		"PlanEntryOut": {
+			"required": [
+				"date",
+				"endDate",
+				"entryType",
+				"title",
+				"text",
+				"recipeId",
+				"recipeScale",
+				"id",
+				"groupId",
+				"userId",
+				"householdId",
+				"recipe",
+				"updatedAt"
+			],
+			"properties": [
+				"date",
+				"endDate",
+				"entryType",
+				"groupId",
+				"householdId",
+				"id",
+				"recipe",
+				"recipeId",
+				"recipeScale",
+				"text",
+				"title",
+				"updatedAt",
+				"userId"
+			]
+		},
+		"PlanEntryType": {
+			"required": [],
+			"properties": [],
+			"enum": [
+				"breakfast",
+				"lunch",
+				"dinner",
+				"side",
+				"snack",
+				"drink",
+				"dessert"
+			]
+		},
+		"PlanEntryPagination": {
+			"required": [
+				"page",
+				"per_page",
+				"total",
+				"total_pages",
+				"items",
+				"next",
+				"previous"
+			],
+			"properties": [
+				"items",
+				"next",
+				"page",
+				"per_page",
+				"previous",
+				"total",
+				"total_pages"
+			]
+		},
+		"PaginationBase_RecipeSummary_": {
+			"required": [
+				"page",
+				"per_page",
+				"total",
+				"total_pages",
+				"items",
+				"next",
+				"previous"
+			],
+			"properties": [
+				"items",
+				"next",
+				"page",
+				"per_page",
+				"previous",
+				"total",
+				"total_pages"
+			]
+		},
+		"ShoppingListOut": {
+			"required": [
+				"name",
+				"extras",
+				"createdAt",
+				"updatedAt",
+				"groupId",
+				"userId",
+				"id",
+				"listItems",
+				"householdId",
+				"recipeReferences",
+				"labelSettings"
+			],
+			"properties": [
+				"createdAt",
+				"extras",
+				"groupId",
+				"householdId",
+				"id",
+				"labelSettings",
+				"listItems",
+				"name",
+				"recipeReferences",
+				"updatedAt",
+				"userId"
+			]
+		},
+		"ShoppingListSummary": {
+			"required": [
+				"name",
+				"extras",
+				"createdAt",
+				"updatedAt",
+				"groupId",
+				"userId",
+				"id",
+				"householdId",
+				"recipeReferences",
+				"labelSettings"
+			],
+			"properties": [
+				"createdAt",
+				"extras",
+				"groupId",
+				"householdId",
+				"id",
+				"labelSettings",
+				"name",
+				"recipeReferences",
+				"updatedAt",
+				"userId"
+			]
+		},
+		"ShoppingListItemOut-Output": {
+			"required": [
+				"quantity",
+				"unit",
+				"food",
+				"referencedRecipe",
+				"note",
+				"display",
+				"shoppingListId",
+				"checked",
+				"position",
+				"foodId",
+				"labelId",
+				"unitId",
+				"extras",
+				"id",
+				"groupId",
+				"householdId",
+				"label",
+				"recipeReferences",
+				"createdAt",
+				"updatedAt"
+			],
+			"properties": [
+				"checked",
+				"createdAt",
+				"display",
+				"extras",
+				"food",
+				"foodId",
+				"groupId",
+				"householdId",
+				"id",
+				"label",
+				"labelId",
+				"note",
+				"position",
+				"quantity",
+				"recipeReferences",
+				"referencedRecipe",
+				"shoppingListId",
+				"unit",
+				"unitId",
+				"updatedAt"
+			]
+		},
+		"ShoppingListMultiPurposeLabelOut": {
+			"required": ["shoppingListId", "labelId", "position", "id", "label"],
+			"properties": ["id", "label", "labelId", "position", "shoppingListId"]
+		},
+		"MultiPurposeLabelSummary-Output": {
+			"required": ["name", "color", "groupId", "id"],
+			"properties": ["color", "groupId", "id", "name"]
+		},
+		"ShoppingListItemRecipeRefOut-Output": {
+			"required": [
+				"recipeId",
+				"recipeQuantity",
+				"recipeScale",
+				"recipeNote",
+				"id",
+				"shoppingListItemId"
+			],
+			"properties": [
+				"id",
+				"recipeId",
+				"recipeNote",
+				"recipeQuantity",
+				"recipeScale",
+				"shoppingListItemId"
+			]
+		},
+		"ShoppingListRecipeRefOut": {
+			"required": [
+				"id",
+				"shoppingListId",
+				"recipeId",
+				"recipeQuantity",
+				"recipe"
+			],
+			"properties": [
+				"id",
+				"recipe",
+				"recipeId",
+				"recipeQuantity",
+				"shoppingListId"
+			]
+		},
+		"ShoppingListItemCreate": {
+			"required": ["shoppingListId"],
+			"properties": [
+				"checked",
+				"display",
+				"extras",
+				"food",
+				"foodId",
+				"id",
+				"labelId",
+				"note",
+				"position",
+				"quantity",
+				"recipeReferences",
+				"referencedRecipe",
+				"shoppingListId",
+				"unit",
+				"unitId"
+			]
+		},
+		"ShoppingListItemUpdate": {
+			"required": ["shoppingListId"],
+			"properties": [
+				"checked",
+				"display",
+				"extras",
+				"food",
+				"foodId",
+				"labelId",
+				"note",
+				"position",
+				"quantity",
+				"recipeReferences",
+				"referencedRecipe",
+				"shoppingListId",
+				"unit",
+				"unitId"
+			]
+		},
+		"ShoppingListAddRecipeParamsBulk": {
+			"required": ["recipeId"],
+			"properties": ["recipeId", "recipeIncrementQuantity", "recipeIngredients"]
+		},
+		"UserRatings_UserRatingSummary_": {
+			"required": ["ratings"],
+			"properties": ["ratings"]
+		},
+		"UserRatingSummary": {
+			"required": ["recipeId", "rating", "isFavorite"],
+			"properties": ["isFavorite", "rating", "recipeId"]
+		}
+	}
+}

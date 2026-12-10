@@ -1,0 +1,174 @@
+{
+	"audioOutput": {
+		"title": "Sound output",
+		"volume": "Master volume",
+		"media": "Media",
+		"alarms": "Alarms",
+		"notifications": "Notifications",
+		"categoriesHint": "Master is applied to everything. Media is music, videos, casts and web apps; Alarms is timers; Notifications is the doorbell. A silenced timer or doorbell still shows on screen.",
+		"percent": "{value}%",
+		"current": "Playing on {name}",
+		"missing": "The output the administrator chose is not connected, so sound plays on the automatic one until it is.",
+		"failed": "The sound outputs could not be read.",
+		"volumeFailed": "The output volume could not be read or restored.",
+		"volumeRefused": "The volume could not be changed. Try again."
+	},
+	"safeMode": {
+		"title": "Safe mode",
+		"body": "Skyhold stopped several times while starting, so plugins are off. The administrator can check the log and the settings on the admin remote.",
+		"leave": "Start normally"
+	},
+	"title": "Settings",
+	"language": "Language",
+	"theme": "Theme",
+	"themes": {
+		"auto": "Automatic",
+		"light": "Light",
+		"dark": "Dark"
+	},
+	"highContrast": "High contrast",
+	"reducedMotion": "Reduce motion",
+	"locales": {
+		"en-GB": "English (UK)",
+		"de-DE": "Deutsch"
+	},
+	"status": "Needs attention",
+	"problems": "{count} thing needs attention | {count} things need attention",
+	"health": {
+		"degraded": "Not fully working",
+		"down": "Not working"
+	},
+	"reachZones": {
+		"title": "Reach zones",
+		"modes": {
+			"mounting": "From mounting height",
+			"custom": "Custom"
+		},
+		"boundaryStretch": "Top of the adult zone",
+		"boundaryAdult": "Top of the shared zone",
+		"height": "{px} px from the top, about {cm} cm above the floor",
+		"up": "Up",
+		"down": "Down",
+		"apply": "Apply",
+		"belowRecommended": "{zone}: smaller than recommended ({px} px)",
+		"turnOnScrolling": "Turn on scrolling there and apply"
+	},
+	"pin": {
+		"title": "Settings PIN",
+		"on": "On: settings and layout editing need the PIN",
+		"off": "Off",
+		"set": "Set a PIN",
+		"change": "Change PIN",
+		"remove": "Remove PIN",
+		"lock": "Lock now",
+		"unlock": "Unlock settings",
+		"current": "Enter the current PIN",
+		"new": "Choose a PIN of 4 to 8 digits",
+		"confirm": "Enter the new PIN again",
+		"mismatch": "The two PINs were different. Try again.",
+		"saved": "PIN saved",
+		"removed": "PIN removed"
+	},
+	"wipe": "Clean the screen",
+	"sound": {
+		"title": "Timer sound",
+		"try": "Play {name}",
+		"cannotPlay": "Can't play this file",
+		"hint": "Add MP3 files to the sounds folder in the app data directory to choose them here.",
+		"tones": {
+			"default": "Default tone",
+			"chime": "Chime",
+			"marimba": "Marimba",
+			"kitchen": "Kitchen bell",
+			"cuckoo": "Cuckoo",
+			"fanfare": "Fanfare"
+		}
+	},
+	"tabs": {
+		"general": "General",
+		"display": "Display",
+		"dock": "Dock",
+		"security": "Security",
+		"system": "System",
+		"status": "Status",
+		"statusCount": "Status ({count})",
+		"media": "Media"
+	},
+	"allWorking": "Everything is working",
+	"dock": {
+		"inDock": "In the dock",
+		"notInDock": "Tap to add to the dock",
+		"none": "No apps are in the dock. Home, Timer and Apps are always there.",
+		"remove": "Take {name} out of the dock",
+		"addNamed": "Add {name} to the dock",
+		"full": "The dock is full. Remove an app to add another.",
+		"notSetUp": "Not set up",
+		"showUnavailable": "Show apps that are not set up or not working",
+		"rearrange": "Rearrange apps",
+		"removeShort": "Remove",
+		"setUpOnAdmin": "To add apps, rename them or choose where their data comes from, use the admin remote.",
+		"count": "{count} of {max}",
+		"hint": "Drag an app to reorder it, or tap it to move or remove it.",
+		"earlier": "Move {name} earlier",
+		"later": "Move {name} later"
+	},
+	"system": {
+		"credentials": {
+			"title": "Credentials",
+			"unknown": "Not known yet",
+			"encrypted": {
+				"systemd": "Stored encrypted (systemd credential)",
+				"keyring": "Stored encrypted (desktop keyring)"
+			},
+			"plaintext": "Stored unencrypted: this machine has no key store",
+			"unacknowledged": "None stored here: this machine has no key store",
+			"unavailable": "Cannot be read: the key store is missing"
+		},
+		"advanced": "Advanced",
+		"remote": {
+			"title": "Admin remote",
+			"states": {
+				"on": "On",
+				"off": "Off",
+				"failing": "Not working"
+			},
+			"reasons": {
+				"no-password": "Off: no initial password in secrets.env",
+				"disabled": "Off: turned off in config.jsonc",
+				"port-unavailable": "Not working: its port is in use",
+				"certificate": "Not working: its certificate cannot be read",
+				"crashed": "Not working: it stopped and is restarting"
+			},
+			"open": "Open in a browser on your network:",
+			"fingerprint": "Certificate fingerprint (SHA-256):",
+			"readOnly": "The admin remote is managed from config.jsonc, secrets.env or the remote itself, never from here."
+		},
+		"updates": {
+			"title": "Updates",
+			"installed": "Skyhold {version}",
+			"available": "Version {version} is available",
+			"notDownloaded": "It is being downloaded and checked",
+			"noHelper": "Installing needs the system helper, which this machine does not have",
+			"install": "Install the update",
+			"upToDate": "Skyhold is up to date",
+			"lastFailed": "Installing {version} did not work",
+			"check": "Check for updates",
+			"rollback": "Go back to {version}",
+			"failed": "That did not work; see Status"
+		},
+		"credits": "Data credits"
+	},
+	"media": {
+		"why": "For books and episodes, skip buttons take the place of previous and next track.",
+		"back": "Skip back",
+		"forward": "Skip forward",
+		"seconds": "{n} s"
+	},
+	"noticePlace": {
+		"title": "Where notifications open",
+		"aboveDock": "Just above the dock",
+		"height": "Height",
+		"fromTop": "{value}% from the top",
+		"reach": "Placed higher, notifications may be out of reach for some people."
+	}
+}
