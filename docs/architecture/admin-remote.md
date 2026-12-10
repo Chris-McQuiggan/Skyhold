@@ -84,7 +84,8 @@ should ever reach them. Keeping them out of the registry means:
 The cost is that admin operations skip the registry's guards. Each operation therefore validates
 its own arguments against a JSON Schema, checks re-auth where marked, and writes an audit record.
 Where the panel has a matching command (`plugin.restart`, `system.update`), both call the same
-service method, so the behaviour cannot drift.
+service method, so the behaviour cannot drift. A plugin restart starts the instance with the
+settings and keys saved since it started, if they changed.
 
 ## Turning it on (R1, R2)
 
@@ -385,7 +386,8 @@ The GUI builds its forms from the configuration's JSON Schema and each plugin's 
   instance's **Connection and keys**, which sends them beside the configuration, never into it.
 - **Keys with the configuration.** `config.update` may carry `credentials`: per instance, each
   key's new value, or `null` to clear it. The hub checks the configuration, writes the file, then
-  stores the keys under the instance's scope, so a refused or conflicting save stores none. A
+  stores the keys under the instance's scope, so a refused or conflicting save stores none. Each
+  instance whose keys changed then restarts with them, even if its entry in the file did not. A
   key for an instance the saved file will not have is refused. Any key change needs re-auth, as
   `credentials.set` does; values are never returned, logged or audited (the audit names the key).
   A new instance's URL and keys can be entered and tested before it is first saved, and are saved

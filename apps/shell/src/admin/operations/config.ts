@@ -398,7 +398,14 @@ export function configOperations({ services }: OperationDeps) {
 								`${k.value === null ? "cleared" : "set"} ${k.instanceId}/${k.name}`,
 						),
 					].join(", ") || "no changes";
-				const applied = await services.applyConfig(config, change);
+				// An instance whose keys changed restarts with them, even when its entry in the file
+				// did not change: it reads its keys only when it starts.
+				const applied = await services.applyConfig(config, {
+					...change,
+					instances: [
+						...new Set([...change.instances, ...keys.map((k) => k.instanceId)]),
+					],
+				});
 				return {
 					revision,
 					changed: change.paths,

@@ -1011,6 +1011,13 @@ export class PluginHost implements PluginGrants {
 		null;
 	/** Called when an instance is removed, set by the core. */
 	onRemoved: ((instanceId: string) => void) | null = null;
+	/**
+	 * Builds an instance's configuration afresh from the current settings and keys, set by the
+	 * shell; null when it would not start now. A retry uses it, so a key saved since the instance
+	 * started takes effect.
+	 */
+	reconfigure: ((instanceId: string) => PluginInstanceConfig | null) | null =
+		null;
 	/** Receives `timers.suggest` offers (design 4.5), set by the core. */
 	onTimerSuggestion: ((instanceId: string, params: unknown) => void) | null =
 		null;
@@ -1072,11 +1079,24 @@ export class PluginHost implements PluginGrants {
 		this.supervisors.get(instanceId)?.exceeded(reason);
 	}
 
-	/** Retry now: ends backoff or an open circuit breaker. `plugin.restart` and the admin remote. */
-	restart(instanceId: string): void {
+	/**
+	 * Retry now: ends backoff or an open circuit breaker. `plugin.restart` and the admin remote.
+	 * If its settings or keys changed since it started, it starts again with the new ones.
+	 */
+	async restart(instanceId: string): Promise<void> {
 		const s = this.supervisors.get(instanceId);
 		if (!s)
 			throw new CommandError("unknown-instance", "No such plugin instance");
+		const fresh = this.reconfigure?.(instanceId);
+		const current = this.configs.get(instanceId);
+		if (
+			fresh &&
+			current &&
+			(JSON.stringify(fresh.settings) !== JSON.stringify(current.settings) ||
+				JSON.stringify(fresh.credentials) !==
+					JSON.stringify(current.credentials))
+		)
+			return this.replace(fresh);
 		s.retry();
 	}
 

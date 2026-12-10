@@ -476,6 +476,24 @@ describe("keys saved with the configuration", () => {
 		expect(h.services.credentials?.scope("plugin:recipes")).toEqual({});
 	});
 
+	it("restarts an instance whose keys changed though its entry did not", async () => {
+		h = await harness({ config: mealie() });
+		const s = await h.ready();
+		await h.op(s, "config.update", {
+			revision: await revisionOf(s),
+			config: mealie(),
+			credentials: { recipes: { token: "new-key" } },
+		});
+		expect(h.calls).toContain("apply-instance:recipes");
+		h.calls.length = 0;
+		// No key and no change: nothing restarts.
+		await h.op(s, "config.update", {
+			revision: await revisionOf(s),
+			config: mealie(),
+		});
+		expect(h.calls).not.toContain("apply-instance:recipes");
+	});
+
 	it("saves a new instance and its keys together", async () => {
 		h = await harness({ config: { plugins: [] } });
 		const s = await h.ready();

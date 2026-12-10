@@ -112,7 +112,7 @@ export function systemOperations({ services, internals }: OperationDeps) {
 		},
 		"plugins.restart": {
 			args: obj({ instanceId: INSTANCE }, ["instanceId"]),
-			run: ({ instanceId }: { instanceId: string }, ctx) => {
+			run: async ({ instanceId }: { instanceId: string }, ctx) => {
 				ctx.detail = instanceId;
 				const p = services
 					.runningConfig()
@@ -120,7 +120,7 @@ export function systemOperations({ services, internals }: OperationDeps) {
 				if (p && isHidden(services, p.plugin))
 					throw new AdminError("not-found", "No such plugin instance", 404);
 				try {
-					services.plugins.restart(instanceId);
+					await services.plugins.restart(instanceId);
 				} catch {
 					throw new AdminError("not-found", "No such plugin instance", 404);
 				}

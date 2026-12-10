@@ -157,6 +157,23 @@ export function startPlugins(
 }
 
 /** Restart one configured instance with its current settings and credentials. */
+/**
+ * An instance's configuration as it would start now, from the current settings and keys, or null
+ * when it would not start (deleted, turned off, hidden or refused). A retry uses it.
+ */
+export function currentInstanceConfig(
+	core: Core,
+	config: HostConfig,
+	host: PluginEnvironment,
+	instanceId: string,
+): PluginInstanceConfig | null {
+	const p = config.plugins?.find((x) => x.instanceId === instanceId);
+	if (!p || p.enabled === false || pluginHidden(host, config, p.plugin))
+		return null;
+	if (host.entries[p.plugin] && manifestProblem(host, p.plugin)) return null;
+	return instanceConfig(p, host, (m, d) => core.log.warn(m, d));
+}
+
 export async function reloadPlugin(
 	core: Core,
 	config: HostConfig,

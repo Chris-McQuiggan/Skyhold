@@ -102,7 +102,8 @@ export interface AdminServices {
 		manifest?(pluginId: string): PluginManifest | undefined;
 		/** A bundled plugin's own text by language, from its `locales` (ADR-035). */
 		messages?(pluginId: string): Record<string, Record<string, unknown>>;
-		restart(instanceId: string): void;
+		/** Retry an instance, with its current settings and keys if they changed. */
+		restart(instanceId: string): Promise<void>;
 		/**
 		 * Per instance, how a web widget's sound was last held when its level could not be fully
 		 * applied (ADR-036): `element` without levels above 100, `muted` when unreachable.

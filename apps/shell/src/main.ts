@@ -62,7 +62,11 @@ import { findHelper, type HelperClient } from "./system/helper-client";
 import { kioskSettings } from "./system/kiosk-settings";
 import { RELEASE_KEY_PATH, Updater } from "./system/updater";
 import { debianArch } from "@skyhold/system/verify";
-import { startPlugins, type PluginEnvironment } from "./plugins";
+import {
+	currentInstanceConfig,
+	startPlugins,
+	type PluginEnvironment,
+} from "./plugins";
 import { utilityLauncher } from "./plugin-launcher";
 import {
 	bundledLauncher,
@@ -477,6 +481,9 @@ async function main(): Promise<void> {
 		);
 		core.system.setSafeMode(restart);
 	} else startPlugins(core, config, pluginHost);
+	// A retry starts an instance with the keys and settings saved since it started.
+	core.plugins.reconfigure = (id) =>
+		currentInstanceConfig(core, config, pluginHost, id);
 	// Memory supervision (ADR-035): each instance's working set against its declared limits.
 	const memory = new MemoryWatch({
 		sample: () => {

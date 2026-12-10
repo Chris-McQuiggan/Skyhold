@@ -126,6 +126,7 @@ export async function harness(
 		runningConfig: running,
 		applyConfig: async (_next, change) => {
 			calls.push(`apply:${change.paths.join(",")}`);
+			for (const id of change.instances) calls.push(`apply-instance:${id}`);
 			return { applied: [], restartRequired: [] };
 		},
 		credentials,
@@ -322,7 +323,7 @@ export async function harness(
 					commands: [],
 				},
 			],
-			restart: (id) => {
+			restart: async (id) => {
 				if (id !== "ha") throw new Error("unknown");
 				calls.push(`restart:${id}`);
 			},

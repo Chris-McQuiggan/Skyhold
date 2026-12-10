@@ -166,6 +166,37 @@ describe("plugin host", () => {
 		expect(core.state.get("plugins.instances.wx.status")).toBe("down");
 	});
 
+	it("starts again with the keys saved since it started when retried", async () => {
+		const control = { launches: 0 };
+		const launch = inProcess(weatherPlugin, control);
+		const seen: Array<Record<string, string>> = [];
+		const core = makeCore({
+			pluginLauncher: (c) => {
+				seen.push(c.credentials);
+				return launch(c);
+			},
+		});
+		core.plugins.add(config());
+		await vi.advanceTimersByTimeAsync(0);
+		expect(core.state.get("plugins.instances.wx.status")).toBe("ok");
+		// Keys unchanged: an ordinary retry with the configuration it has.
+		core.plugins.reconfigure = () => config();
+		await core.invoke("plugin.restart", { instanceId: "wx" }, ui);
+		expect(seen.every((c) => c.token === "secret")).toBe(true);
+		// A key saved since: the retry starts it with the new one.
+		core.plugins.reconfigure = () => ({
+			...config(),
+			credentials: { token: "new-key" },
+		});
+		// The old copy stops first, which can take its stop timeout.
+		const retried = core.invoke("plugin.restart", { instanceId: "wx" }, ui);
+		await vi.advanceTimersByTimeAsync(10_000);
+		await retried;
+		expect(seen.at(-1)).toEqual({ token: "new-key" });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(core.state.get("plugins.instances.wx.status")).toBe("ok");
+	});
+
 	it("refuses an instance whose hello reports another version than its package.json", async () => {
 		const control = { launches: 0 };
 		const core = makeCore({
