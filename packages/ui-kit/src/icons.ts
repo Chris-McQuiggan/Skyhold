@@ -22,6 +22,8 @@ export const ICONS = {
 	history: ["M3 12a9 9 0 1 0 3-6.7", "M3 4v5h5", "M12 8v5l3 2"],
 	resume: ["M3 12a9 9 0 1 0 3-6.7", "M3 4v5h5"],
 	bell: ["M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9", "M10 21h4"],
+	/** A box with its lid: put away, out of the notification center. */
+	archive: ["M3 4h18v4H3z", "M5 8v12h14V8", "M10 12h4"],
 	book: [
 		"M3 5h5a4 4 0 0 1 4 4v12a3 3 0 0 0-3-2H3z",
 		"M21 5h-5a4 4 0 0 0-4 4v12a3 3 0 0 1 3-2h6z",

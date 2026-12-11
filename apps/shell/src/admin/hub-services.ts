@@ -271,6 +271,8 @@ export function hubServices(d: HubDeps): AdminServices {
 			}
 			if (change.paths.some((p) => p.startsWith("displayPower")))
 				applied.push("display power");
+			if (change.paths.some((p) => p.startsWith("notifications")))
+				applied.push("notification timeouts");
 			if (change.paths.some((p) => p.startsWith("wifi")))
 				applied.push("Wi-Fi code");
 			if (change.mqtt) {

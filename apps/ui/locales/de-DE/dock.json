@@ -3,11 +3,11 @@
 	"home": "Start",
 	"timer": "Timer",
 	"resume": "Fortsetzen",
-	"missed": "Verpasst",
 	"apps": "Apps",
 	"open": "geöffnet",
 	"willResume": "wird fortgesetzt",
 	"prompt": "Wo soll {name} geöffnet werden? Tippe auf ein Ziel",
 	"secondsLeft": "{seconds} s",
-	"editing": "Layout wird bearbeitet"
+	"editing": "Layout wird bearbeitet",
+	"unseen": "{count} Benachrichtigung nicht gesehen | {count} Benachrichtigungen nicht gesehen"
 }

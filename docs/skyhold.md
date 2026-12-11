@@ -286,12 +286,12 @@ of the renderer and is always visible, including while a widget is expanded. It 
   playing in the stretch zone, [ADR-024](adr/ADR-024-configurable-ambient-layout.md));
 - **Resume**, a chip shown after an automatic return to the ambient view, which restores the
   previous layout and widgets in one tap (section 4.7);
-- a **missed** badge, shown when notifications ended unseen (section 4.4);
 - the launcher: pinned apps (configured widgets, section 4.2), chosen and ordered under **Settings › Dock** (up to six; by
   default Recipes and Draw), with the open ones highlighted and marked with an eye in the top corner
   and the ones kept in the background marked there with layered windows, and **Apps**, which lists
   every app whether or not it is pinned, with the same marks, so nothing left out of the dock is
-  out of reach.
+  out of reach. **Apps** carries the count of notifications that timed out unseen, and opens the
+  notification center from beside **Wi-Fi** (section 4.4).
   **Settings › Dock › Rearrange apps** opens **Apps** to change the order there: drag an app (the
   others slide apart around an empty slot where it would go), or tap it and then the place it
   should go. **Done** returns to **Settings › Dock**, and **Default order** undoes
@@ -335,10 +335,19 @@ interface Notification {
 
 | Urgency   | Behaviour                                                                                                                                                                          |
 | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| info      | Toast, self-dismisses (about 5 s), never blocks input                                                                                                                              |
-| notice    | Banner that stays until dismissed or acted on                                                                                                                                      |
-| alarm     | Persistent, audible, escalating; does not self-dismiss for a long time (default 10 min); above widgets                                                                             |
+| info      | Toast, never blocks input; times out after 5 s by default                                                                                                                          |
+| notice    | Banner that stays until dismissed, acted on or timed out (default 5 min)                                                                                                           |
+| alarm     | Persistent, audible, escalating; times out after 10 min by default; above widgets                                                                                                  |
 | interrupt | Overlay above everything. Pauses media per policy, shows attached content (for example the door camera), dismissible, resumes media on dismiss. The doorbell is the reference case |
+
+**Timeouts.** By default every notification times out, and more severe ones show longer
+([ADR-038](adr/ADR-038-notification-timeouts-and-center.md)). The administrator sets the
+default for each urgency on the admin remote (`notifications.timeouts` in `config.jsonc`, each
+with its unit, such as `"5s"`, `"10m"` or `"2h"`: info 5 seconds, notice 5, alarm 10 and
+interrupt 10 minutes by default), from 1 second up to 24 hours in any order, or sets an urgency
+to never time out. A
+sender's own `timeoutMs` overrides the default for that notification. An interrupt's timeout
+counts from the ring, through its downgrade (below).
 
 Higher urgency pre-empts lower; interrupts queue behind an active interrupt. An alarm or an
 interrupt ends wipe mode; other notifications queue during it. An alarm or an interrupt also turns
@@ -360,11 +369,18 @@ motion is set. Nothing flashes faster than three times a second.
 `downgradeAfterMs` (doorbell default: 2 minutes) to a notice that records the time and keeps the
 last camera image shown (for example “Doorbell 14:03”). The image is held in memory only and is
 not persisted. Media paused by the interrupt stays paused, because someone may have gone to the
-door; the notice offers a **Resume** action.
+door; the notice offers a **Resume** action while it shows. It still ends when the interrupt's
+timeout runs out (the doorbell: 10 minutes after the ring); media stays paused, and Now playing
+resumes it.
 
-**Missed notifications.** An `info` toast that self-dismisses, or a notice that ends without
-anyone acting on it, is added to a short missed list (the last 20, for 24 hours). The dock shows a
-badge while the list has unseen entries, and tapping it opens the list. A configured Home Assistant
+**Notification center.** Every notification that ends is kept in the notification center until
+it is archived, one at a time or all at once, with how it ended (timed out, not answered,
+dismissed or done). The center keeps at most 100 and archives entries by itself after 7 days. It
+survives a restart but is not in backups, and keeps no camera pictures. `info` toasts raised
+from the panel itself confirm what someone just did and are not kept. It opens from **Apps**,
+beside **Wi-Fi**, and lists the notifications showing now, which can be dismissed there, above
+the ended ones. Those that ended without anyone dismissing or acting on them are counted on a
+badge on **Apps** and on the center's button until the center is opened. A configured Home Assistant
 doorbell source may raise an interrupt through either the Home Assistant WebSocket plugin path or
 an explicitly allowlisted MQTT client.
 
@@ -831,7 +847,7 @@ same bands, scaled to their zones):
 +----------------------+---------------------+   shared zone
 |  Pasta 04:12   Eggs 00:45  |  Now playing  |  collapses when empty
 +--------------------------------------------+
-|  Home | Timer | Resume | missed | launcher |  dock
+| Home | Timer | Resume | launcher | Apps(2) |  dock
 +--------------------------------------------+
 ```
 
@@ -1132,7 +1148,7 @@ Results are in [`spikes/`](spikes/README.md).
 - Every dismiss and stop control for notifications, alarms and timers, and the dock, is within the shared reach zone for the recorded mounting height.
 - A cloth wiped across the panel in wipe mode does not end it.
 - Forcing any plugin instance or web-widget runtime to fail leaves the rest of the system running and shows a recoverable state.
-- The doorbell scenario works end to end through both configured ingress paths: a Home Assistant event received over WebSocket and an explicitly allowlisted Home Assistant MQTT client can each raise the interrupt; media pauses, the camera overlay shows, and dismissing resumes media. Duplicate delivery of one event does not create duplicate interrupts. The camera area shows a refreshed still image, never goes blank once an image has appeared, and meets the doorbell targets in section 10 that apply to v1 on the reference hardware (the laptop for v1; the Pi 5 per section 13). A doorbell during wipe mode ends wipe mode. An unanswered doorbell interrupt becomes a notice with its time and last image after the timeout, and media stays paused until resumed.
+- The doorbell scenario works end to end through both configured ingress paths: a Home Assistant event received over WebSocket and an explicitly allowlisted Home Assistant MQTT client can each raise the interrupt; media pauses, the camera overlay shows, and dismissing resumes media. Duplicate delivery of one event does not create duplicate interrupts. The camera area shows a refreshed still image, never goes blank once an image has appeared, and meets the doorbell targets in section 10 that apply to v1 on the reference hardware (the laptop for v1; the Pi 5 per section 13). A doorbell during wipe mode ends wipe mode. An unanswered doorbell interrupt becomes a notice with its time and last image after the downgrade time, ends after the interrupt timeout into the notification center with an unseen badge, and media stays paused until resumed.
 - A timer started on the display, including with two taps from the dock, is visible and reportable over MQTT and survives a restart.
 - Every v1 command marked `mqtt` in the exposure table can be invoked over MQTT; UI-only operations and direct drawing cannot. Protected provider actions remain pending until on-device confirmation.
 - A recipe closed or replaced mid-cook reopens at the same step while its timers are running, including after a restart; a video reopens at its playback position within the day.

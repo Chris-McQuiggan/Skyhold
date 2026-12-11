@@ -26,12 +26,18 @@ const emit = defineEmits<{
 	rearranged: [];
 	settings: [tab: SettingsTab];
 	wifi: [];
+	notifications: [];
 }>();
-const { t } = useI18n();
+const { t, n } = useI18n();
 const invoke = useInvoke();
 const placement = usePlacement();
 const problems = useProblems();
 const wifi = useCoreState<WifiState>("settings.wifi", null);
+// Notifications that timed out unseen (ADR-038): the same count as the badge on Apps.
+const notifications = useCoreState<{ unseen: number }>(
+	"notifications.history",
+	{ unseen: 0 },
+);
 // Every app that is set up, pinned or not, so nothing left out of the dock is out of reach.
 const { apps, custom, move, reset } = useAppOrder();
 const appName = useAppName();
@@ -196,6 +202,16 @@ const openSettings = () =>
 		<template v-else #actions>
 			<SkyButton icon="square" :label="t('settings.wipe')" @click="wipe" />
 			<SkyButton
+				icon="bell"
+				data-apps="notifications"
+				@click="emit('notifications')"
+			>
+				{{ t("notifications.center.title") }}
+				<span v-if="notifications.unseen" class="apps__badge">{{
+					n(notifications.unseen)
+				}}</span>
+			</SkyButton>
+			<SkyButton
 				v-if="wifi"
 				icon="wifi"
 				:label="t('wifi.title')"
@@ -344,5 +360,15 @@ const openSettings = () =>
 	border-radius: 999px;
 	background: var(--sky-warning-bg);
 	color: var(--sky-warning-text);
+}
+.apps__badge {
+	margin-inline-start: var(--sky-space-1);
+	min-inline-size: 28px;
+	padding-inline: 6px;
+	border-radius: 999px;
+	background: var(--sky-shared);
+	color: var(--sky-shared-text);
+	font-size: var(--sky-text-small);
+	font-weight: var(--sky-weight-bold);
 }
 </style>

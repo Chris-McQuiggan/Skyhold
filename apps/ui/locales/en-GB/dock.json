@@ -3,11 +3,11 @@
 	"home": "Home",
 	"timer": "Timer",
 	"resume": "Resume",
-	"missed": "Missed",
 	"apps": "Apps",
 	"open": "open",
 	"willResume": "will resume",
 	"prompt": "Where should {name} open? Tap a target",
 	"secondsLeft": "{seconds} s",
-	"editing": "Editing the layout"
+	"editing": "Editing the layout",
+	"unseen": "{count} notification not seen | {count} notifications not seen"
 }

@@ -1,0 +1,87 @@
+/**
+ * How long notifications show before they time out into the notification center (design 4.4,
+ * ADR-038), from the `notifications` section of config.jsonc. Administrator only: the panel's own
+ * settings do not show them. Applied to the core's notification policy at start and on each save.
+ *
+ * Each timeout names its own unit: `"30s"`, `"10m"` or `"2h"`, from 1 second to 24 hours, or
+ * false to never time out.
+ */
+import {
+	DEFAULT_NOTIFICATION_POLICY,
+	type JsonSchema,
+	type Urgency,
+} from "@skyhold/core";
+import type { NotificationsSection, TimeoutSetting } from "./config-types";
+
+/** The longest a timeout may be: 24 hours. */
+export const MAX_TIMEOUT_MS = 24 * 60 * 60_000;
+
+const UNIT_MS = { s: 1_000, m: 60_000, h: 60 * 60_000 } as const;
+const DURATION = /^([1-9][0-9]{0,4})([smh])$/;
+
+const timeout: JsonSchema = {
+	anyOf: [{ const: false }, { type: "string", pattern: DURATION.source }],
+};
+
+export const NOTIFICATIONS_SCHEMA: JsonSchema = {
+	type: "object",
+	additionalProperties: false,
+	properties: {
+		timeouts: {
+			type: "object",
+			additionalProperties: false,
+			properties: {
+				info: timeout,
+				notice: timeout,
+				alarm: timeout,
+				interrupt: timeout,
+			},
+		},
+	},
+};
+
+const URGENCIES: readonly Urgency[] = ["info", "notice", "alarm", "interrupt"];
+
+/** `"10m"` → 600 000; null for a value that is not a duration. */
+export function durationMs(value: string): number | null {
+	const m = DURATION.exec(value);
+	return m ? Number(m[1]) * UNIT_MS[m[2] as keyof typeof UNIT_MS] : null;
+}
+
+/** A reason the timeouts cannot be used, once the schema has passed: one is over 24 hours. */
+export function notificationTimeoutsProblem(
+	section?: NotificationsSection,
+): string | undefined {
+	const over = URGENCIES.filter((u) => {
+		const value = section?.timeouts?.[u];
+		return (
+			typeof value === "string" && (durationMs(value) ?? 0) > MAX_TIMEOUT_MS
+		);
+	});
+	return over.length
+		? `notifications.timeouts: ${over.join(", ")} longer than 24 hours`
+		: undefined;
+}
+
+/**
+ * The core's default timeouts for a `notifications` section (absent: the defaults): each urgency
+ * as the administrator set it, in any order, null for one set to never (false), or its default
+ * where it is left out.
+ */
+export function notificationTimeoutsFrom(
+	section?: NotificationsSection,
+): Record<Urgency, number | null> {
+	const d = DEFAULT_NOTIFICATION_POLICY.defaultTimeoutMs;
+	const ms = (urgency: Urgency) => {
+		const value: TimeoutSetting | undefined = section?.timeouts?.[urgency];
+		if (value === undefined) return d[urgency];
+		if (value === false) return null;
+		return durationMs(value) ?? d[urgency];
+	};
+	return {
+		info: ms("info"),
+		notice: ms("notice"),
+		alarm: ms("alarm"),
+		interrupt: ms("interrupt"),
+	};
+}

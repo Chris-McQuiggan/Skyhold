@@ -181,6 +181,31 @@
 		"newInstanceId": "Instance id (lower-case letters, digits and -)",
 		"badInstanceId": "Choose an unused instance id of lower-case letters, digits and -.",
 		"badJson": "The settings of {instance} are not valid JSON.",
+		"notifications": {
+			"title": "Notification timeouts",
+			"intro": "How long a notification shows on the panel before it times out into the notification center, or never. These are not on the panel's own settings, and apply to notifications raised after they are saved. A sender may still set its own timeout for one notification.",
+			"info": "Info",
+			"notice": "Notice",
+			"alarm": "Alarm",
+			"interrupt": "Interrupt, such as the doorbell (counted from the ring)",
+			"default": "Default: {time}",
+			"order": "By default the more severe a notification, the longer it shows, but any order is allowed.",
+			"badValue": "Each notification timeout must be a whole number from 1 second to 24 hours.",
+			"after": "After a set time",
+			"never": "Never time out",
+			"amount": "Time",
+			"unit": "Unit",
+			"units": {
+				"s": "{n} second | {n} seconds",
+				"m": "{n} minute | {n} minutes",
+				"h": "{n} hour | {n} hours"
+			},
+			"unitNames": {
+				"s": "Seconds",
+				"m": "Minutes",
+				"h": "Hours"
+			}
+		},
 		"power": "Display power",
 		"powerIntro": "When the panel dims and turns off with nobody around. These are not on the panel's own settings, and apply as soon as they are saved. A touch on a dimmed or dark panel always wakes it.",
 		"powerOff": "Turn the display off",

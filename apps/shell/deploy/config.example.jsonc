@@ -59,6 +59,19 @@
 	// 	"dimBrightness": 30, // percent
 	// },
 
+	// How long notifications show before they time out into the notification center (ADR-038).
+	// Each a number with its unit: s (seconds), m (minutes) or h (hours), from 1s to 24h, or false
+	// to never time out. Any order is used as set. Easiest to set on the admin remote.
+	// "notifications": {
+	// 	"timeouts": {
+	// 		"info": "5s",
+	// 		"notice": "5m",
+	// 		"alarm": "10m",
+	// 		// Counted from the ring: the doorbell becomes a notice after 2 minutes and ends here.
+	// 		"interrupt": "10m",
+	// 	},
+	// },
+
 	// Guest Wi-Fi (design 7.4): shown on the panel as a QR code to join with, under Apps. Easiest to
 	// set on the admin remote's Wi-Fi page. The password goes in the credential store, or in
 	// secrets.env as SKYHOLD_WIFI_PASSWORD, and never here.

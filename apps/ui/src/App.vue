@@ -39,7 +39,7 @@ import CastAudio from "./widgets/cast/CastAudio.vue";
 import HubAudio from "./widgets/hub/HubAudio.vue";
 import DimOverlay from "./overlay/DimOverlay.vue";
 import ThemeDecor from "./overlay/ThemeDecor.vue";
-import MissedList from "./overlay/MissedList.vue";
+import NotificationCenter from "./overlay/NotificationCenter.vue";
 import NotificationLayer from "./overlay/NotificationLayer.vue";
 import SetupWizard from "./setup/SetupWizard.vue";
 import TimerSheet from "./overlay/TimerSheet.vue";
@@ -92,7 +92,7 @@ const timerUi: TimerUi = {
 	},
 };
 provide(TIMER_UI, timerUi);
-const missedOpen = ref(false);
+const centerOpen = ref(false);
 
 // Started in safe mode (design 9): the health screen shows, with the way out of it.
 const safeMode = useCoreState<{ active: boolean }>("health.safeMode", {
@@ -293,15 +293,15 @@ watchEffect(() => {
 				"
 				@manage-timer="timerUi.manage"
 				@timer-list="timerUi.list"
-				@missed="missedOpen = true"
 			/>
-			<MissedList :open="missedOpen" @close="missedOpen = false" />
+			<NotificationCenter :open="centerOpen" @close="centerOpen = false" />
 			<AppsPanel
 				v-model:rearranging="rearrangingApps"
 				:open="appsOpen"
 				@rearranged="((settingsTab = 'dock'), (settingsOpen = true))"
 				@close="appsOpen = false"
 				@wifi="((appsOpen = false), (wifiOpen = true))"
+				@notifications="((appsOpen = false), (centerOpen = true))"
 				@settings="(tab) => ((settingsTab = tab), (settingsOpen = true))"
 			/>
 			<SettingsDialog

@@ -70,7 +70,10 @@ describe("media and interrupts (design 4.4)", () => {
 		const p = core.notifications.presented();
 		expect(p.interrupt?.id).toBe(second.id);
 		expect(p.notices).toEqual([]);
-		expect(core.state.get("notifications.missed").items).toHaveLength(1);
+		expect(core.state.get("notifications.history")).toMatchObject({
+			items: [{ id: first.id, ended: "replaced", unattended: true }],
+			unseen: 1,
+		});
 		await vi.advanceTimersByTimeAsync(1_000);
 		expect(core.notifications.presented().notices[0]?.id).toBe(second.id);
 	});

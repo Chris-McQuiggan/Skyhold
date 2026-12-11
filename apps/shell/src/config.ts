@@ -16,6 +16,10 @@ import {
 import { ADMIN_SCHEMA, adminProblems } from "./admin/config";
 import type { HostConfig } from "./config-types";
 import { DISPLAY_POWER_SCHEMA } from "./display-power";
+import {
+	NOTIFICATIONS_SCHEMA,
+	notificationTimeoutsProblem,
+} from "./notification-timeouts";
 
 export type { HostConfig };
 
@@ -47,6 +51,7 @@ export const HOST_CONFIG_SCHEMA: JsonSchema = {
 			},
 		},
 		displayPower: DISPLAY_POWER_SCHEMA,
+		notifications: NOTIFICATIONS_SCHEMA,
 		wifi: {
 			type: "object",
 			additionalProperties: false,
@@ -220,7 +225,10 @@ export function loadHostConfig(
 				};
 			}
 			const result = validate(HOST_CONFIG_SCHEMA, parsed);
-			const topics = result.ok && mqttProblem(parsed as HostConfig);
+			const topics =
+				result.ok &&
+				(mqttProblem(parsed as HostConfig) ??
+					notificationTimeoutsProblem((parsed as HostConfig).notifications));
 			if (topics) problem = `${name} ignored: ${topics}`;
 			else if (result.ok) config = parsed as HostConfig;
 			else
@@ -301,6 +309,8 @@ export function configProblems(parsed: unknown): string[] {
 					`plugins[${i}].settings.${name} looks like a secret: set it on the Credentials page instead`,
 				);
 	});
+	const timeouts = notificationTimeoutsProblem(config.notifications);
+	if (timeouts) out.push(timeouts);
 	if (config.wifi && Buffer.byteLength(config.wifi.ssid, "utf8") > 32)
 		out.push("wifi.ssid is longer than 32 bytes");
 	const ids = new Set<string>();

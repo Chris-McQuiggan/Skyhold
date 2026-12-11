@@ -27,6 +27,7 @@ import { SettingsService, type Settings } from "./services/settings";
 import {
 	DEFAULT_NOTIFICATION_POLICY,
 	NotificationService,
+	type NotificationHistoryDocument,
 	type NotificationPolicy,
 } from "./services/notifications";
 import {
@@ -172,6 +173,20 @@ const HUB_PLAYER_DOC: DocumentType<HubPlayerDocument> = {
 		!!v &&
 		typeof v === "object" &&
 		Array.isArray((v as HubPlayerDocument).queue),
+};
+
+/**
+ * The notification center's history (ADR-038). It is about recent days, so like `AUDIO_DOC` it is
+ * left out of `DOCUMENT_VERSIONS` and of backups.
+ */
+const NOTIFICATIONS_DOC: DocumentType<NotificationHistoryDocument> = {
+	key: "notification-history",
+	version: 1,
+	migrations: {},
+	isValid: (v): v is NotificationHistoryDocument =>
+		!!v &&
+		typeof v === "object" &&
+		Array.isArray((v as NotificationHistoryDocument).items),
 };
 
 const TIMERS_DOC: DocumentType<TimersDocument> = {
@@ -571,6 +586,7 @@ export class Core {
 			(v) => "hash" in v && this.pin.restore(v as PinDocument),
 		);
 		this.load(AUDIO_DOC, (v) => this.audioOutput.restore(v));
+		this.load(NOTIFICATIONS_DOC, (v) => this.notifications.restore(v));
 		// Timers that finished before a restart still need their alarm.
 		for (const t of this.timers.list())
 			if (t.state === "finished") this.raiseTimerAlarm(t.id, t.label);
@@ -581,6 +597,9 @@ export class Core {
 			this.persist(NOW_PLAYING_DOC, v),
 		);
 		this.audioOutput.setPersistence((v) => this.persist(AUDIO_DOC, v));
+		this.notifications.setPersistence((v) =>
+			this.persist(NOTIFICATIONS_DOC, v),
+		);
 		this.settings.setPersistence((v) => this.persist(SETTINGS_DOC, v));
 		this.widgets.setPersistence((v) => this.persist(WIDGETS_DOC, v));
 		this.photos.setPersistence((v) => this.persist(PHOTOS_DOC, v));
