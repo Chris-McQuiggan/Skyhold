@@ -26,7 +26,6 @@ import type { NowPlaying } from "@skyhold/core";
 const emit = defineEmits<{
 	apps: [];
 	timer: [];
-	missed: [];
 	manageTimer: [timerId: string];
 	timerList: [];
 }>();
@@ -58,7 +57,9 @@ const layoutShowsTimers = computed(() =>
 );
 const problems = useProblems();
 const problemCount = computed(() => problems.value.length);
-const missed = useCoreState<{ unseen: number }>("notifications.missed", {
+// Notifications that timed out unseen: their count shows on Apps, where the notification center
+// opens (ADR-038).
+const unseen = useCoreState<{ unseen: number }>("notifications.history", {
 	unseen: 0,
 });
 const resume = useCoreState<{ templateId: string } | null>(
@@ -162,18 +163,6 @@ const placingName = computed(() => {
 				}}</span>
 			</button>
 			<button
-				v-if="missed.unseen > 0"
-				type="button"
-				class="dock__item"
-				data-dock="missed"
-				@click="emit('missed')"
-			>
-				<SkyIcon name="bell" /><span class="dock__label">{{
-					t("dock.missed")
-				}}</span>
-				<span class="dock__badge">{{ n(missed.unseen) }}</span>
-			</button>
-			<button
 				v-for="app in pinned"
 				:key="app.id"
 				type="button"
@@ -217,8 +206,17 @@ const placingName = computed(() => {
 					t("dock.apps")
 				}}</span>
 				<span
+					v-if="unseen.unseen > 0"
+					class="dock__badge"
+					data-dock="unseen"
+					role="img"
+					:aria-label="t('dock.unseen', { count: unseen.unseen })"
+					>{{ n(unseen.unseen) }}</span
+				>
+				<span
 					v-if="problemCount"
 					class="dock__badge dock__badge--warning"
+					:class="{ 'dock__badge--start': unseen.unseen > 0 }"
 					role="img"
 					:aria-label="t('settings.problems', { count: problemCount })"
 					>!</span
@@ -367,6 +365,9 @@ const placingName = computed(() => {
 	color: var(--sky-shared-text);
 	font-size: var(--sky-text-small);
 	font-weight: var(--sky-weight-bold);
+}
+.dock__badge--start {
+	inset-inline: 8px auto;
 }
 .dock__badge--warning {
 	background: var(--sky-danger);

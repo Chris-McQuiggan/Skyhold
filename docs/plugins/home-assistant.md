@@ -232,7 +232,9 @@ configured on both routes, both must use the same notification `key` so the core
 - **Ring:** the plugin requests the first camera's still from `/api/camera_proxy/<entity>` and
   `notify.raise` at the same time, and logs both timings. The interrupt carries
   `content: { kind: "camera", ref: "<instance>/<camera>" }`, `pauseMedia`, `resumeOnDismiss` and
-  a 2-minute downgrade.
+  a 2-minute downgrade. It ends at the interrupt timeout the administrator sets (default 10
+  minutes from the ring) and stays in the notification center
+  ([ADR-038](../adr/ADR-038-notification-timeouts-and-center.md)).
 - **`camera.stream`:** each camera with its availability, a still ref served through the media
   path (fresh on each request, reused for 0.8 s), and the stream type Home Assistant reports
   (`frontend_stream_type`). The interrupt overlay fetches the still about once a second and

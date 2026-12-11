@@ -37,7 +37,9 @@ import type { HostConfig } from "../config-types";
 export type {
 	DisplayPowerSection,
 	HostConfig,
+	NotificationsSection,
 	PluginEntry,
+	TimeoutSetting,
 } from "../config-types";
 
 // ---- Shapes ---------------------------------------------------------------------------------

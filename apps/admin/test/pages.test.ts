@@ -1597,6 +1597,91 @@ describe("display power on the Configuration page (design 4.7)", () => {
 	});
 });
 
+describe("notification timeouts on the Configuration page (ADR-038)", () => {
+	beforeEach(() => {
+		results["config.read"] = {
+			text: "{}",
+			revision: "r1",
+			config: { notifications: { timeouts: { notice: "3m" } } },
+			problems: [],
+			env: {},
+			envUrls: {},
+			plugins: [],
+		};
+		results["config.history"] = [];
+		results["config.update"] = {
+			changed: ["notifications.timeouts.alarm"],
+			applied: ["notification timeouts"],
+			restartRequired: [],
+		};
+	});
+	const save = (w: ReturnType<typeof mount>) =>
+		w
+			.get("[data-save-bar]")
+			.findAll("button")
+			.find((b) => b.text() === "Save changes")!
+			.trigger("click");
+
+	it("shows the saved and default timeouts, and saves only what is set", async () => {
+		const w = mount(ConfigPage, { global: { plugins: [i18n] } });
+		await flushPromises();
+		const section = w.get("[data-notification-timeouts]");
+		const row = (key: string) => section.get(`[data-timeout="${key}"]`);
+		const value = (key: string, sel: string) =>
+			(row(key).get(sel).element as HTMLInputElement).value;
+		expect(value("notice", "select")).toBe("after");
+		expect(value("notice", "[data-amount]")).toBe("3");
+		expect(value("notice", "[data-unit]")).toBe("m");
+		expect(value("alarm", "select")).toBe("default");
+		expect(row("alarm").text()).toContain("Default: 10 minutes");
+		expect(row("info").text()).toContain("Default: 5 seconds");
+		expect(row("alarm").find("[data-amount]").exists()).toBe(false);
+		await row("alarm").get("select").setValue("after");
+		await row("alarm").get("[data-amount]").setValue("2");
+		await row("alarm").get("[data-unit]").setValue("h");
+		await row("notice").get("select").setValue("default");
+		expect(w.get("[data-save-bar]").text()).toContain("Notification timeouts");
+		await save(w);
+		await flushPromises();
+		expect((sent("config.update") as { config: unknown }).config).toEqual({
+			notifications: { timeouts: { alarm: "2h" } },
+		});
+	});
+
+	it("sets each severity in its own unit, or never, in any order", async () => {
+		const w = mount(ConfigPage, { global: { plugins: [i18n] } });
+		await flushPromises();
+		const row = (key: string) => w.get(`[data-timeout="${key}"]`);
+		await row("notice").get("select").setValue("never");
+		await row("interrupt").get("select").setValue("after");
+		await row("interrupt").get("[data-amount]").setValue("90");
+		await row("interrupt").get("[data-unit]").setValue("s");
+		await row("info").get("select").setValue("after");
+		await row("info").get("[data-amount]").setValue("24");
+		await row("info").get("[data-unit]").setValue("h");
+		await save(w);
+		await flushPromises();
+		expect((sent("config.update") as { config: unknown }).config).toEqual({
+			notifications: {
+				timeouts: { notice: false, interrupt: "90s", info: "24h" },
+			},
+		});
+	});
+
+	it("refuses a timeout over 24 hours", async () => {
+		const w = mount(ConfigPage, { global: { plugins: [i18n] } });
+		await flushPromises();
+		const row = w.get('[data-timeout="alarm"]');
+		await row.get("select").setValue("after");
+		await row.get("[data-amount]").setValue("25");
+		await row.get("[data-unit]").setValue("h");
+		await save(w);
+		await flushPromises();
+		expect(sent("config.update")).toBeUndefined();
+		expect(w.text()).toContain("from 1 second to 24 hours");
+	});
+});
+
 describe("leaving a page with unsaved changes", () => {
 	it("asks first, and stays or leaves as chosen", async () => {
 		results["config.read"] = {

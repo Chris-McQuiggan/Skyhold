@@ -3,9 +3,20 @@
 	"lastPicture": "The last picture from the camera",
 	"coreSlow": "Skyhold is running slowly",
 	"dismiss": "Dismiss",
-	"missed": "Missed",
-	"missedNone": "Nothing missed",
 	"waiting": "{count} more waiting | {count} more waiting",
 	"at": "{title} · {time}",
-	"cameraLoading": "Camera loading…"
+	"cameraLoading": "Camera loading…",
+	"center": {
+		"title": "Notifications",
+		"none": "No notifications",
+		"now": "Showing now",
+		"earlier": "Earlier",
+		"archive": "Archive",
+		"archiveAll": "Archive all",
+		"timedOut": "Timed out",
+		"unanswered": "Not answered",
+		"dismissed": "Dismissed",
+		"done": "Done",
+		"dayTime": "{day}, {time}"
+	}
 }

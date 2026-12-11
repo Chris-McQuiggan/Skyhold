@@ -21,6 +21,27 @@ export interface DisplayPowerSection {
 	dimBrightness?: number;
 }
 
+/**
+ * A timeout with its unit: a whole number followed by `s` (seconds), `m` (minutes) or `h` (hours),
+ * such as `"30s"`, `"10m"` or `"2h"`, from 1 second to 24 hours; or false to never time out.
+ */
+export type TimeoutSetting = string | false;
+
+/** The `notifications` section (ADR-038). */
+export interface NotificationsSection {
+	/**
+	 * How long each urgency shows before it times out into the notification center, in any order.
+	 * A field left out uses its default: 5s, 5m, 10m and 10m.
+	 */
+	timeouts?: {
+		info?: TimeoutSetting;
+		notice?: TimeoutSetting;
+		alarm?: TimeoutSetting;
+		/** Counted from the ring, through an interrupt's downgrade to a notice. */
+		interrupt?: TimeoutSetting;
+	};
+}
+
 export interface AdminSection {
 	enabled?: boolean;
 	port?: number;
@@ -58,6 +79,8 @@ export interface HostConfig {
 	};
 	/** When the display dims and turns off, and what counts as activity (design 4.7). */
 	displayPower?: DisplayPowerSection;
+	/** How long notifications show by urgency (design 4.4, ADR-038). */
+	notifications?: NotificationsSection;
 	/**
 	 * The guest Wi-Fi network the panel shows as a QR code (design 7.4). Its password is a
 	 * credential (`hub:wifi` / `password`), never here.

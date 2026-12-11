@@ -1,7 +1,7 @@
 /**
  * A short confirmation as a toast, through the notification system (design 4.4): an `info`
  * notification raised from the UI channel. It shows in the notification layer and times out; it
- * never goes to the missed list, because the person at the screen just caused it. A `key`
+ * never goes to the notification center, because the person at the screen just caused it. A `key`
  * replaces the previous toast with the same key instead of stacking.
  */
 import { useInvoke } from "./bridge/useCore";

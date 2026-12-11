@@ -78,6 +78,7 @@ import { mediaRequestOf, toWebResponse } from "./media";
 import { soundFileOf, watchSounds } from "./sounds";
 import { clearSiteData, startWebViews } from "./web-views";
 import { idlePolicyFrom } from "./display-power";
+import { notificationTimeoutsFrom } from "./notification-timeouts";
 import { copyInWorker } from "./snapshot-copy";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -358,6 +359,10 @@ async function main(): Promise<void> {
 		},
 		// When the display dims and turns off (design 4.7): administrator settings only.
 		idlePolicy: idlePolicyFrom(config.displayPower),
+		// How long notifications show (ADR-038): administrator settings only.
+		notificationPolicy: {
+			defaultTimeoutMs: notificationTimeoutsFrom(config.notifications),
+		},
 		// First-time setup on a new appliance; SKYHOLD_SETUP=1 tries it in a window.
 		offerSetup: kiosk || process.env.SKYHOLD_SETUP === "1",
 		...(config.webViews ? { webViewCap: config.webViews } : {}),
@@ -527,6 +532,7 @@ async function main(): Promise<void> {
 			if (displayPowerChanged)
 				void core.idle.setPolicy(idlePolicyFrom(next.displayPower));
 			core.notifications.setPolicy({
+				defaultTimeoutMs: notificationTimeoutsFrom(next.notifications),
 				mqttAlarmAllowlist: (next.mqtt?.alarmAllowlist ?? []).map(
 					(user) => `mqtt:${user}`,
 				),

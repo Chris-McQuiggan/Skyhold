@@ -357,6 +357,11 @@ Notifications ([ADR-036](../adr/ADR-036-sound-categories.md)). That includes:
   when the panel dims and turns off, and whether presence, touch or both count as activity. Only
   the administrator sets these; the panel's settings do not show them. A save applies them at
   once;
+- **notification timeouts** (`notifications.timeouts`,
+  [ADR-038](../adr/ADR-038-notification-timeouts-and-center.md)): how long info, notice, alarm
+  and interrupt notifications show before they time out into the panel's notification center.
+  Each is its default (5 seconds, 5, 10 and 10 minutes), a number with a unit chosen from
+  seconds, minutes and hours (saved as `"30s"`, `"10m"` or `"2h"`) up to 24 hours, or never. Any order is accepted and used as set. Only the administrator sets these. A save applies them at once to notifications raised after it;
 - **apps**: the configured widgets the panel's dock and Apps show, with their names, icons and
   sources ([ADR-029](../adr/ADR-029-configured-widgets-and-source-mapping.md)).
   They are core settings (`settings.core.widgets`), not `config.jsonc`, and are set up

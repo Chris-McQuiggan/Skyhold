@@ -24,6 +24,7 @@ import { messagesFor } from "../pluginText";
 import ConfigSection from "./ConfigSection.vue";
 import ConnectionPanel from "./ConnectionPanel.vue";
 import DisplayPowerFields from "./DisplayPowerFields.vue";
+import NotificationTimeoutFields from "./NotificationTimeoutFields.vue";
 import InstanceAccess from "./InstanceAccess.vue";
 import InstanceLevel from "./InstanceLevel.vue";
 import InstanceMemory from "./InstanceMemory.vue";
@@ -358,6 +359,23 @@ const powerChanged = computed(
 				Object.keys(saved.value.config.displayPower ?? {}).sort(),
 			),
 );
+/** JSON with keys sorted at every level, keeping false (canon() leaves it out). */
+function sortedJson(value: unknown): string {
+	return JSON.stringify(value, (_key, v: unknown) =>
+		v && typeof v === "object" && !Array.isArray(v)
+			? Object.fromEntries(
+					Object.entries(v).sort(([a], [b]) => a.localeCompare(b)),
+				)
+			: v,
+	);
+}
+// False here means "never time out", so canon() cannot compare it.
+const notificationsChanged = computed(
+	() =>
+		!!saved.value &&
+		sortedJson(draft.value.notifications ?? {}) !==
+			sortedJson(saved.value.config.notifications ?? {}),
+);
 const adminChanged = computed(
 	() =>
 		!!saved.value &&
@@ -379,6 +397,7 @@ const formsChanged = computed(
 		mqttChanged.value ||
 		pluginsChanged.value ||
 		powerChanged.value ||
+		notificationsChanged.value ||
 		adminChanged.value,
 );
 /** Names of the sections with unsaved changes, for the save bar. */
@@ -388,6 +407,7 @@ const unsavedSections = computed(() =>
 		mqttChanged.value && t("config.mqtt"),
 		pluginsChanged.value && t("config.plugins"),
 		powerChanged.value && t("config.power"),
+		notificationsChanged.value && t("config.notifications.title"),
 		adminChanged.value && t("config.admin"),
 		displayChanged.value && t("config.display"),
 		rawChanged.value && t("config.raw"),
@@ -441,6 +461,14 @@ function assemble(): HostConfig {
 			)
 		)
 			throw new Error(t("config.powerBadBrightness"));
+	}
+	// The hub checks these too; this says so before the round trip.
+	const UNIT_S = { s: 1, m: 60, h: 3600 } as const;
+	for (const v of Object.values(next.notifications?.timeouts ?? {})) {
+		if (v === false) continue;
+		const m = /^([1-9][0-9]{0,4})([smh])$/.exec(v);
+		if (!m || Number(m[1]) * UNIT_S[m[2] as keyof typeof UNIT_S] > 86_400)
+			throw new Error(t("config.notifications.badValue"));
 	}
 	const allowFrom = adminAllowFrom.value
 		.split(",")
@@ -857,6 +885,15 @@ function addAllow() {
 			open
 		>
 			<DisplayPowerFields v-model="draft.displayPower" />
+		</ConfigSection>
+
+		<ConfigSection
+			:title="t('config.notifications.title')"
+			:changed="notificationsChanged"
+			data-notification-timeouts
+			open
+		>
+			<NotificationTimeoutFields v-model="draft.notifications" />
 		</ConfigSection>
 
 		<ConfigSection :title="t('config.admin')" :changed="adminChanged" open>

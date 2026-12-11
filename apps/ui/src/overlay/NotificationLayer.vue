@@ -234,15 +234,13 @@ const act = (n: ActiveNotification, actionId: string) =>
 					</div>
 				</div>
 				<time class="card__time">{{ time(n.raisedAt) }}</time>
+				<!-- Timer alarms have their own takeover, so every card dismisses the same way: a media
+				     stop square here read as "stop playback". -->
 				<SkyButton
 					variant="quiet"
-					:icon="n.urgency === 'alarm' ? 'stop' : 'close'"
+					icon="close"
 					icon-only
-					:label="
-						n.urgency === 'alarm'
-							? t('timers.stop')
-							: t('notifications.dismiss')
-					"
+					:label="t('notifications.dismiss')"
 					@click="dismiss(n)"
 				/>
 			</article>

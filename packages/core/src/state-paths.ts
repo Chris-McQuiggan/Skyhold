@@ -28,7 +28,7 @@ import type { IdleState } from "./services/idle";
 import type { CastSource, NowPlaying } from "./services/media-control";
 import type {
 	ActiveNotification,
-	MissedNotification,
+	NotificationHistory,
 	PresentedNotifications,
 } from "./services/notifications";
 import type { SlideshowState } from "./services/photos";
@@ -91,7 +91,7 @@ export interface StatePaths {
 	"health.safeMode": SafeModeState;
 	"notifications.active": ActiveNotification[];
 	"notifications.presented": PresentedNotifications;
-	"notifications.missed": { items: MissedNotification[]; unseen: number };
+	"notifications.history": NotificationHistory;
 	"notifications.confirmations": PendingConfirmation[];
 	"presence.idle": IdleState;
 	/** Absent without a fresh presence provider. */

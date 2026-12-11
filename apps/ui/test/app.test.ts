@@ -356,43 +356,93 @@ describe("notifications", () => {
 		core.stop();
 	});
 
-	it("puts self-dismissed toasts in the missed list behind a dock badge", async () => {
+	it("dismisses an alarm card with the same close button as any other card", async () => {
+		const { wrapper, core } = await mountApp();
+		await core.invoke(
+			"notify.raise",
+			{ urgency: "alarm", title: "Freezer door open" },
+			ui,
+		);
+		await settle();
+		const card = wrapper.get('article[role="alert"]');
+		expect(card.text()).toContain("Freezer door open");
+		await card.get('button[aria-label="Dismiss"]').trigger("click");
+		await settle();
+		expect(wrapper.find('article[role="alert"]').exists()).toBe(false);
+		core.stop();
+	});
+
+	it("lists timed-out notifications in the center, with a badge on Apps until it opens", async () => {
 		const { wrapper, core } = await mountApp({
 			notificationPolicy: {
 				defaultTimeoutMs: {
 					info: 1000,
-					notice: null,
+					notice: 300_000,
 					alarm: 600_000,
-					interrupt: null,
+					interrupt: 600_000,
 				},
 			},
 		});
-		// From outside (an automation over MQTT): missed if nobody sees it.
+		// From outside (an automation over MQTT): kept, and unseen if nobody sees it.
 		await core.invoke(
 			"notify.raise",
 			{ urgency: "info", title: "Washing done" },
 			{ channel: "mqtt", source: "mqtt" },
 		);
-		// From the screen: a confirmation of what someone just did, never missed.
+		// From the screen: a confirmation of what someone just did, never kept.
 		await core.invoke(
 			"notify.raise",
 			{ urgency: "info", title: "Added to the queue" },
 			ui,
+		);
+		await core.invoke(
+			"notify.raise",
+			{ urgency: "notice", title: "Bins tonight" },
+			{ channel: "mqtt", source: "mqtt" },
 		);
 		await settle();
 		expect(wrapper.text()).toContain("Washing done");
 		expect(wrapper.text()).toContain("Added to the queue");
 		await new Promise((r) => setTimeout(r, 1100));
 		await settle();
-		const badge = wrapper.get('[data-dock="missed"]');
-		expect(badge.text()).toContain("1");
-		await badge.trigger("click");
-		await settle();
-		expect(wrapper.get('[role="dialog"]').text()).toContain("Washing done");
-		expect(wrapper.get('[role="dialog"]').text()).not.toContain(
-			"Added to the queue",
-		);
 		expect(wrapper.find('[data-dock="missed"]').exists()).toBe(false);
+		expect(wrapper.get('[data-dock="unseen"]').text()).toBe("1");
+		await wrapper.get('[data-dock="apps"]').trigger("click");
+		await settle();
+		const button = wrapper.get('[data-apps="notifications"]');
+		expect(button.text()).toContain("1");
+		await button.trigger("click");
+		await settle();
+		const center = wrapper.get('[role="dialog"]');
+		expect(center.text()).toContain("Notifications");
+		expect(center.get('[data-center="active"]').text()).toContain(
+			"Bins tonight",
+		);
+		const ended = center.get('[data-center="ended"]');
+		expect(ended.text()).toContain("Washing done");
+		expect(ended.text()).toContain("Timed out");
+		expect(center.text()).not.toContain("Added to the queue");
+		// Opening the center marks it seen: the badges go, the entry stays until archived.
+		expect(wrapper.find('[data-dock="unseen"]').exists()).toBe(false);
+		await center
+			.get('[data-center="active"]')
+			.findAll("button")
+			.find((b) => b.text() === "Dismiss")!
+			.trigger("click");
+		await settle();
+		expect(
+			wrapper.findAll('[data-center="ended"]').map((e) => e.text()),
+		).toEqual([
+			expect.stringContaining("Dismissed"),
+			expect.stringContaining("Timed out"),
+		]);
+		expect(wrapper.find('[data-dock="unseen"]').exists()).toBe(false);
+		await wrapper.get('[data-center="ended"] button').trigger("click");
+		await settle();
+		expect(wrapper.findAll('[data-center="ended"]')).toHaveLength(1);
+		await wrapper.get('[data-center="archive-all"]').trigger("click");
+		await settle();
+		expect(wrapper.get('[role="dialog"]').text()).toContain("No notifications");
 		core.stop();
 	});
 });
