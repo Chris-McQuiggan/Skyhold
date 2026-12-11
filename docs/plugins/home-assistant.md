@@ -247,7 +247,8 @@ configured on both routes, both must use the same notification `key` so the core
   Reolink Fluent still can be 3840 by 2160, too heavy for thumbnails on a Pi 5.
 - **Failed stills:** when a fetch fails, the last still is served again only while it is younger
   than 10 s, so a frozen picture never passes as current.
-- **Unanswered:** the notice keeps the last picture the interrupt showed, in the renderer's memory.
+- **Unanswered:** the notice keeps the first picture the interrupt showed, taken as the bell rang,
+  in the renderer's memory.
 - **vx:** live video (WebRTC or HLS) and the upgrade between mapped entities.
 
 ## Camera compatibility

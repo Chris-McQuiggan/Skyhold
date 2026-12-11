@@ -29,8 +29,9 @@ Not covered by the checklist, and checked only with fakes or not at all:
 
 - **Notifications:** timeouts by urgency, the notification center and its badges
   ([ADR-038](adr/ADR-038-notification-timeouts-and-center.md)) are tested with fake
-  time and in the renderer's tests only. Checklist 8.7 to 8.8 (the unanswered doorbell) predate
-  them and should be run again on the hub.
+  time and in the renderer's tests only. Checklist 8.7 to 8.8 (the unanswered doorbell, whose
+  notice now keeps the first picture rather than the last) predate them and should be run again
+  on the hub.
 - **Providers:** Jellyfin against a real server; Home Assistant to-do lists; National Rail
   boards.
 - **Appliance:** plugin memory limits, which are starting figures until the hub's hourly peaks

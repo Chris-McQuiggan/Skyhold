@@ -42,14 +42,15 @@ const presented = useCoreState<PresentedNotifications>(
 );
 
 /**
- * The last picture of an interrupt's camera, kept while its unanswered notice shows (design 4.4).
- * It is held only here, in memory, and dropped with the notice.
+ * The first picture of an interrupt's camera, kept while its unanswered notice shows (design 4.4):
+ * taken as the bell rang, it is the one most likely to show who rang. Later stills are not kept.
+ * A ring after the notice appears is a new notification, with its own first picture. It is held
+ * only here, in memory, and dropped with the notice.
  */
 const pictures = shallowRef<Record<string, string>>({});
 function keepPicture(id: string, picture: Blob) {
-	const old = pictures.value[id];
+	if (pictures.value[id]) return;
 	pictures.value = { ...pictures.value, [id]: URL.createObjectURL(picture) };
-	if (old) URL.revokeObjectURL(old);
 }
 watch(presented, (p) => {
 	const active = new Set([p.interrupt, ...p.notices].map((n) => n?.id));
@@ -215,7 +216,7 @@ const act = (n: ActiveNotification, actionId: string) =>
 						v-if="pictures[n.id]"
 						class="card__picture"
 						:src="pictures[n.id]"
-						:alt="t('notifications.lastPicture')"
+						:alt="t('notifications.firstPicture')"
 					/>
 					<div v-if="n.actions?.length || resumable(n)" class="card__actions">
 						<SkyButton
