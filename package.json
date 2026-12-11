@@ -1,7 +1,7 @@
 {
 	"name": "skyhold",
 	"private": true,
-	"version": "0.9.1",
+	"version": "0.9.2",
 	"description": "Local-first, touch-driven household dashboard for a large shared display.",
 	"license": "AGPL-3.0-or-later",
 	"repository": {
