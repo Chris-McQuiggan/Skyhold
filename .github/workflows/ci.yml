@@ -4,7 +4,9 @@
 name: CI
 
 on:
+  # Feature branches run once a pull request is open, not on every push.
   push:
+    branches: [master]
   pull_request:
 
 jobs:
@@ -27,8 +29,9 @@ jobs:
       # container, so it runs on Forgejo runners without Docker too.
       - name: Mosquitto
         run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends mosquitto
-      - name: Unit and component tests
-        run: pnpm test
+      # Fails under 90% of lines (vitest.config.ts); the job summary shows each package.
+      - name: Unit and component tests, with coverage
+        run: pnpm test:coverage
         env:
           SKYHOLD_REQUIRE_MOSQUITTO: "1"
       - name: Build

@@ -1,0 +1,708 @@
+import { EventEmitter } from "node:events";
+import { StateTree, type Core, type WebView } from "@skyhold/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/** A fake Electron session and WebContentsView: records what the shell asks of them. */
+class FakeSession extends EventEmitter {
+	agent = "Mozilla/5.0 (X11; Linux x86_64) Chrome/156.0 Electron/45.2.3";
+	beforeSend?: (
+		details: { requestHeaders: Record<string, string> },
+		cb: (r: { requestHeaders?: Record<string, string> }) => void,
+	) => void;
+	permission?: (
+		wc: unknown,
+		permission: string,
+		cb: (ok: boolean) => void,
+	) => void;
+	permissionCheck?: (wc: unknown, permission: string) => boolean;
+	webRequest = {
+		onBeforeSendHeaders: (fn: FakeSession["beforeSend"]) => {
+			this.beforeSend = fn;
+		},
+	};
+	cookies = { flushStore: vi.fn(async () => {}) };
+	getUserAgent = () => this.agent;
+	setUserAgent = vi.fn();
+	setPermissionRequestHandler = (fn: FakeSession["permission"]) => {
+		this.permission = fn;
+	};
+	setPermissionCheckHandler = (fn: FakeSession["permissionCheck"]) => {
+		this.permissionCheck = fn;
+	};
+	clearData = vi.fn(async () => {});
+	clearAuthCache = vi.fn(async () => {});
+}
+
+class FakeContents extends EventEmitter {
+	destroyed = false;
+	crashed = false;
+	openHandler?: (d: { url: string }) => { action: string };
+	/** What the isolated world answers, by the script it is given. */
+	answer: (code: string, gesture?: boolean) => unknown = () => undefined;
+	scripts: string[] = [];
+	history = {
+		back: false,
+		forward: false,
+		canGoBack: () => this.history.back,
+		canGoForward: () => this.history.forward,
+		goBack: vi.fn(),
+		goForward: vi.fn(),
+	};
+	get navigationHistory() {
+		return this.history;
+	}
+	isDestroyed = () => this.destroyed;
+	isCrashed = () => this.crashed;
+	loadURL = vi.fn(async (_url: string) => {});
+	reload = vi.fn();
+	close = vi.fn(() => {
+		this.destroyed = true;
+	});
+	setZoomFactor = vi.fn();
+	setAudioMuted = vi.fn();
+	insertCSS = vi.fn(async () => "");
+	insertText = vi.fn(async () => {});
+	sendInputEvent = vi.fn();
+	setWindowOpenHandler = (fn: FakeContents["openHandler"]) => {
+		this.openHandler = fn;
+	};
+	executeJavaScriptInIsolatedWorld = vi.fn(
+		async (_world: number, s: Array<{ code: string }>, gesture?: boolean) => {
+			this.scripts.push(s[0]!.code);
+			return this.answer(s[0]!.code, gesture);
+		},
+	);
+}
+
+class FakeView {
+	static made: FakeView[] = [];
+	webContents = new FakeContents();
+	visible = true;
+	bounds?: { x: number; y: number; width: number; height: number };
+	constructor(public options: { webPreferences: Record<string, unknown> }) {
+		FakeView.made.push(this);
+	}
+	setBackgroundColor = vi.fn();
+	setVisible = (v: boolean) => {
+		this.visible = v;
+	};
+	setBounds = (b: FakeView["bounds"]) => {
+		this.bounds = b;
+	};
+}
+
+const sessions = new Map<string, FakeSession>();
+vi.mock("electron", () => ({
+	session: {
+		fromPartition: (p: string) => {
+			let s = sessions.get(p);
+			if (!s) sessions.set(p, (s = new FakeSession()));
+			return s;
+		},
+	},
+	WebContentsView: FakeView,
+}));
+
+const { startWebViews, clearSiteData } = await import("../src/web-views");
+
+const frame = { x: 10.4, y: 20.6, width: 800, height: 600, zoom: 1 };
+const spec = (over: Partial<WebView> = {}): WebView => ({
+	widgetId: "w1",
+	type: "web:media:tv",
+	instanceId: "media",
+	partition: "persist:media",
+	url: "https://tv.example/start",
+	generation: 1,
+	scope: { kind: "domain", host: "tv.example" },
+	media: true,
+	zoom: 1,
+	frame,
+	...over,
+});
+
+function harness() {
+	const state = new StateTree();
+	const reports: Array<[string, Record<string, unknown>]> = [];
+	const log = {
+		child: () => log,
+		info: vi.fn(),
+		warn: vi.fn(),
+	};
+	const web = {
+		onType: (() => {}) as Core["web"]["onType"],
+		report: (id: string, patch: Record<string, unknown>) =>
+			reports.push([id, patch]),
+		startOver: vi.fn(),
+	};
+	const idle = { touch: vi.fn(async () => {}) };
+	const core = { state, log, web, idle } as unknown as Core;
+	const window = {
+		contentView: {
+			addChildView: vi.fn(),
+			removeChildView: vi.fn(),
+		},
+		setFullScreen: vi.fn(),
+	};
+	const setViews = (...views: WebView[]) =>
+		state.set(
+			"widgets.web",
+			Object.fromEntries(views.map((v) => [v.widgetId, v])),
+		);
+	const patches = (id = "w1") =>
+		reports.filter(([w]) => w === id).map(([, p]) => p);
+	return { state, core, web, idle, log, window, setViews, reports, patches };
+}
+
+let h: ReturnType<typeof harness>;
+let stop: () => void;
+const start = (kiosk = false, capPreload?: string) => {
+	stop = startWebViews({
+		core: h.core,
+		window: h.window as never,
+		kiosk,
+		capPreload,
+	}).stop;
+};
+const view = (i = 0) => FakeView.made[i]!;
+const wc = (i = 0) => view(i).webContents;
+
+beforeEach(() => {
+	vi.useFakeTimers();
+	FakeView.made = [];
+	sessions.clear();
+	h = harness();
+});
+afterEach(() => {
+	stop?.();
+	vi.useRealTimers();
+});
+
+describe("web widget views", () => {
+	it("makes one sandboxed view per web widget, sized to its frame and loading its page", async () => {
+		h.setViews(spec());
+		start();
+		expect(FakeView.made).toHaveLength(1);
+		const prefs = view().options.webPreferences;
+		expect(prefs).toMatchObject({
+			partition: "persist:media",
+			sandbox: true,
+			contextIsolation: true,
+			nodeIntegration: false,
+			backgroundThrottling: false,
+		});
+		expect(prefs.preload).toBeUndefined();
+		expect(h.window.contentView.addChildView).toHaveBeenCalledWith(view());
+		expect(view().bounds).toEqual({ x: 10, y: 21, width: 800, height: 600 });
+		expect(view().visible).toBe(true);
+		expect(wc().loadURL).toHaveBeenCalledWith("https://tv.example/start");
+		expect(h.patches()[0]).toEqual({ crashed: false, loading: true });
+		// A second sync with the same view keeps it.
+		h.setViews(spec());
+		expect(FakeView.made).toHaveLength(1);
+	});
+
+	it("gives a capped declaration the cap preload, and only then", () => {
+		h.setViews(spec({ maxVideoHeight: 720 }), spec({ widgetId: "w2" }));
+		start(false, "/app/web-preload.js");
+		expect(view(0).options.webPreferences).toMatchObject({
+			preload: "/app/web-preload.js",
+			additionalArguments: ["--sky-max-video-height=720"],
+		});
+		expect(view(1).options.webPreferences.preload).toBeUndefined();
+	});
+
+	it("denies every permission but fullscreen, and refuses downloads", () => {
+		h.setViews(spec());
+		start();
+		const ses = sessions.get("persist:media")!;
+		const answers: Record<string, boolean> = {};
+		for (const p of ["media", "geolocation", "notifications", "fullscreen"])
+			ses.permission!(null, p, (ok) => (answers[p] = ok));
+		expect(answers).toEqual({
+			media: false,
+			geolocation: false,
+			notifications: false,
+			fullscreen: true,
+		});
+		expect(ses.permissionCheck!(null, "camera")).toBe(false);
+		expect(ses.permissionCheck!(null, "fullscreen")).toBe(true);
+		const download = { preventDefault: vi.fn() };
+		ses.emit("will-download", download);
+		expect(download.preventDefault).toHaveBeenCalled();
+	});
+
+	it("tells a mobile instance's pages they are on an Android phone", () => {
+		h.setViews(spec({ mobile: true }));
+		start();
+		const ses = sessions.get("persist:media")!;
+		expect(ses.setUserAgent).toHaveBeenLastCalledWith(
+			expect.stringContaining("Android"),
+		);
+		let sent: Record<string, string> | undefined;
+		ses.beforeSend!(
+			{
+				requestHeaders: {
+					"sec-ch-ua-mobile": "?0",
+					"sec-ch-ua-platform": '"Linux"',
+					Accept: "*/*",
+				},
+			},
+			(r) => (sent = r.requestHeaders),
+		);
+		expect(sent).toEqual({
+			Accept: "*/*",
+			"Sec-CH-UA-Mobile": "?1",
+			"Sec-CH-UA-Platform": '"Android"',
+		});
+	});
+
+	it("leaves a desktop instance's requests as they are", () => {
+		h.setViews(spec());
+		start();
+		const ses = sessions.get("persist:media")!;
+		expect(ses.setUserAgent).toHaveBeenLastCalledWith(ses.agent);
+		let result: unknown;
+		ses.beforeSend!({ requestHeaders: { A: "b" } }, (r) => (result = r));
+		expect(result).toEqual({});
+	});
+
+	it("cancels and reports navigation out of scope, and refuses pop-ups", () => {
+		h.setViews(spec());
+		start();
+		const out = { url: "https://evil.example/x", preventDefault: vi.fn() };
+		wc().emit("will-navigate", out);
+		expect(out.preventDefault).toHaveBeenCalled();
+		const inScope = { url: "https://tv.example/a", preventDefault: vi.fn() };
+		wc().emit("will-navigate", inScope);
+		expect(inScope.preventDefault).not.toHaveBeenCalled();
+		// Redirects and frame navigations are guarded in the main frame only.
+		const redirect = {
+			url: "javascript:alert(1)",
+			isMainFrame: true,
+			preventDefault: vi.fn(),
+		};
+		wc().emit("will-redirect", redirect);
+		expect(redirect.preventDefault).toHaveBeenCalled();
+		const sub = {
+			url: "https://ads.example/",
+			isMainFrame: false,
+			preventDefault: vi.fn(),
+		};
+		wc().emit("will-frame-navigate", sub);
+		expect(sub.preventDefault).not.toHaveBeenCalled();
+		wc().emit("will-frame-navigate", { ...sub, isMainFrame: true });
+		expect(wc().openHandler!({ url: "https://tv.example/popup" }).action).toBe(
+			"deny",
+		);
+		const blocked = h
+			.patches()
+			.flatMap((p) =>
+				p.blocked ? [(p.blocked as { host: string }).host] : [],
+			);
+		expect(blocked).toEqual([
+			"evil.example",
+			"javascript:alert(1)",
+			"ads.example",
+			"tv.example",
+		]);
+		expect(h.log.info).toHaveBeenCalledWith(
+			"Blocked a web widget navigation",
+			expect.objectContaining({ host: "evil.example" }),
+		);
+	});
+
+	it("reports the page's address, history, title, loading and failures", () => {
+		h.setViews(spec());
+		start();
+		wc().history.back = true;
+		wc().emit("did-navigate", {}, "https://tv.example/show/1");
+		wc().emit("did-navigate-in-page", {}, "https://tv.example/show/1#t", true);
+		wc().emit("did-navigate-in-page", {}, "https://tv.example/sub", false);
+		// An out-of-scope address is never reported as the page's.
+		wc().emit("did-navigate", {}, "https://elsewhere.example/");
+		wc().emit("page-title-updated", {}, "x".repeat(300));
+		wc().emit("did-start-loading");
+		wc().emit("did-stop-loading");
+		wc().emit("did-fail-load", {}, -3, "", "", true);
+		wc().emit("did-fail-load", {}, -105, "", "", false);
+		wc().emit("did-fail-load", {}, -105, "", "", true);
+		wc().emit("render-process-gone", {}, { reason: "crashed" });
+		expect(h.patches().slice(1)).toEqual([
+			{ failed: false },
+			{
+				url: "https://tv.example/show/1",
+				canGoBack: true,
+				canGoForward: false,
+			},
+			{
+				url: "https://tv.example/show/1#t",
+				canGoBack: true,
+				canGoForward: false,
+			},
+			{ failed: false },
+			{ title: "x".repeat(200) },
+			{ loading: true },
+			{ loading: false },
+			{ failed: true, loading: false },
+			{ crashed: true, audible: false },
+		]);
+	});
+
+	it("counts presses and keys in a page as touch, at most every few seconds", () => {
+		h.setViews(spec());
+		start();
+		wc().emit("input-event", {}, { type: "mouseMove" });
+		expect(h.idle.touch).not.toHaveBeenCalled();
+		wc().emit("input-event", {}, { type: "touchStart" });
+		wc().emit("input-event", {}, { type: "keyDown" });
+		expect(h.idle.touch).toHaveBeenCalledTimes(1);
+		vi.advanceTimersByTime(5_000);
+		wc().emit("input-event", {}, { type: "mouseDown" });
+		expect(h.idle.touch).toHaveBeenCalledTimes(2);
+	});
+
+	it("installs the cursor and press scripts and the volume guard on each document", async () => {
+		h.setViews(spec());
+		start();
+		wc().emit("dom-ready");
+		await vi.advanceTimersByTimeAsync(0);
+		expect(wc().insertCSS).toHaveBeenCalled();
+		// The cursor and press scripts, then the volume guard with the ceiling.
+		const { PRESS_SCRIPT, volumeGuardScript } =
+			await import("../src/web-views");
+		expect(
+			wc().executeJavaScriptInIsolatedWorld.mock.calls[0]![1],
+		).toContainEqual({
+			code: PRESS_SCRIPT,
+		});
+		expect(wc().scripts[1]).toBe(volumeGuardScript(1));
+	});
+
+	it("keeps HTML fullscreen inside the view, and the windowed shell windowed", () => {
+		h.setViews(spec());
+		start();
+		view().bounds = undefined;
+		wc().emit("enter-html-full-screen");
+		expect(view().bounds).toEqual({ x: 10, y: 21, width: 800, height: 600 });
+		vi.runOnlyPendingTimers();
+		expect(h.window.setFullScreen).toHaveBeenCalledWith(false);
+	});
+
+	it("does not leave kiosk fullscreen for a page's fullscreen", () => {
+		h.setViews(spec());
+		start(true);
+		wc().emit("enter-html-full-screen");
+		vi.runOnlyPendingTimers();
+		expect(h.window.setFullScreen).not.toHaveBeenCalled();
+	});
+
+	it("hides a view with no frame, and shows it again when it has one", () => {
+		h.setViews(spec({ frame: null }));
+		start();
+		expect(view().visible).toBe(false);
+		h.setViews(spec());
+		expect(view().visible).toBe(true);
+		h.setViews(spec({ frame: { ...frame, width: 0 } }));
+		expect(view().visible).toBe(false);
+	});
+
+	it("zooms out to keep a page at least its declared width", () => {
+		h.setViews(spec({ minWidth: 1600, zoom: 1 }));
+		start();
+		expect(wc().setZoomFactor).toHaveBeenLastCalledWith(0.5);
+	});
+
+	it("removes a view the core drops, and closes its page", () => {
+		h.setViews(spec());
+		start();
+		h.setViews();
+		expect(h.window.contentView.removeChildView).toHaveBeenCalledWith(view());
+		expect(wc().close).toHaveBeenCalled();
+	});
+
+	it("reloads for a new generation, and makes a fresh view after a crash", () => {
+		h.setViews(spec());
+		start();
+		h.setViews(spec({ generation: 2 }));
+		expect(FakeView.made).toHaveLength(1);
+		expect(wc().loadURL).toHaveBeenCalledTimes(2);
+		wc().crashed = true;
+		h.setViews(spec({ generation: 3 }));
+		expect(FakeView.made).toHaveLength(2);
+		expect(wc(1).loadURL).toHaveBeenCalledTimes(1);
+		// A view whose page was destroyed is made again.
+		wc(1).destroyed = true;
+		h.setViews(spec({ generation: 3, url: "https://tv.example/again" }));
+		expect(FakeView.made).toHaveLength(3);
+	});
+
+	it("runs back, forward and reload once each", () => {
+		h.setViews(spec());
+		start();
+		wc().history.back = true;
+		h.setViews(spec({ nav: { seq: 1, action: "back" } }));
+		h.setViews(spec({ nav: { seq: 1, action: "back" } }));
+		expect(wc().history.goBack).toHaveBeenCalledTimes(1);
+		h.setViews(spec({ nav: { seq: 2, action: "forward" } }));
+		expect(wc().history.goForward).not.toHaveBeenCalled();
+		wc().history.forward = true;
+		h.setViews(spec({ nav: { seq: 3, action: "forward" } }));
+		expect(wc().history.goForward).toHaveBeenCalledTimes(1);
+		h.setViews(spec({ nav: { seq: 4, action: "reload" } }));
+		expect(wc().reload).toHaveBeenCalledTimes(1);
+	});
+
+	describe("media bridge", () => {
+		it("pauses and plays through the bridge, as a gesture for play", async () => {
+			h.setViews(spec());
+			start();
+			wc().answer = () => true;
+			h.setViews(spec({ control: { seq: 1, action: "pause" } }));
+			await vi.advanceTimersByTimeAsync(0);
+			h.setViews(spec({ control: { seq: 2, action: "play" } }));
+			await vi.advanceTimersByTimeAsync(0);
+			const calls = wc().executeJavaScriptInIsolatedWorld.mock.calls;
+			expect(calls.map((c) => c[2])).toEqual([false, true]);
+			expect(wc().setAudioMuted).not.toHaveBeenCalled();
+		});
+
+		it("mutes a page it cannot pause, and unmutes it on play", async () => {
+			h.setViews(spec());
+			start();
+			wc().answer = () => false;
+			h.setViews(spec({ control: { seq: 1, action: "pause" } }));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(wc().setAudioMuted).toHaveBeenLastCalledWith(true);
+			h.setViews(spec({ control: { seq: 2, action: "play" } }));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(wc().setAudioMuted).toHaveBeenLastCalledWith(false);
+		});
+
+		it("mutes a page without the media bridge instead of pausing it", async () => {
+			h.setViews(spec({ media: false }));
+			start();
+			h.setViews(spec({ media: false, control: { seq: 1, action: "pause" } }));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(wc().executeJavaScriptInIsolatedWorld).not.toHaveBeenCalled();
+			expect(wc().setAudioMuted).toHaveBeenLastCalledWith(true);
+			// Seeking needs the bridge.
+			h.setViews(
+				spec({ media: false, control: { seq: 2, action: "seek", seconds: 4 } }),
+			);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(wc().executeJavaScriptInIsolatedWorld).not.toHaveBeenCalled();
+		});
+
+		it("treats a bridge failure as not reached", async () => {
+			h.setViews(spec());
+			start();
+			wc().answer = () => {
+				throw new Error("navigated");
+			};
+			h.setViews(spec({ control: { seq: 1, action: "pause" } }));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(wc().setAudioMuted).toHaveBeenLastCalledWith(true);
+		});
+
+		it("seeks, then reads the page's state again", async () => {
+			h.setViews(spec());
+			start();
+			wc().answer = (code) =>
+				code.includes("currentTime") && !code.includes("seek")
+					? { media: "playing", title: "Show", position: 12.7, video: true }
+					: undefined;
+			h.setViews(spec({ control: { seq: 1, action: "seek", relative: 10 } }));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(wc().executeJavaScriptInIsolatedWorld).toHaveBeenCalledTimes(2);
+		});
+
+		it("polls a media page's state and reports what it finds", async () => {
+			h.setViews(spec());
+			start();
+			wc().answer = () => ({
+				media: "playing",
+				title: "Show",
+				artist: "Channel",
+				position: 12.7,
+				video: true,
+			});
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(h.patches()).toContainEqual({
+				media: "playing",
+				title: "Show",
+				artist: "Channel",
+				video: true,
+				position: 12,
+			});
+			wc().answer = () => ({ position: -1 });
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(h.patches().at(-1)).toEqual({});
+			// A crashed or failing page reads nothing.
+			const before = h.reports.length;
+			wc().answer = () => {
+				throw new Error("between documents");
+			};
+			await vi.advanceTimersByTimeAsync(3000);
+			wc().crashed = true;
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(h.reports.length).toBe(before);
+		});
+	});
+
+	describe("volume bridge", () => {
+		it("holds a page's sound to the ceiling once it plays, and reports how", async () => {
+			h.state.set("settings.audio", { volumes: { media: 100 } } as never);
+			h.setViews(spec());
+			start();
+			wc().answer = () => ({ elements: 1, gain: 1, volume: 0 });
+			wc().emit("audio-state-changed", { audible: true });
+			await vi.advanceTimersByTimeAsync(0);
+			expect(h.patches()).toContainEqual({ audible: true });
+			expect(h.patches()).toContainEqual({ soundControl: "level" });
+			wc().answer = () => ({ elements: 2, gain: 1, volume: 0.5 });
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(h.patches().at(-1)).toEqual({ soundControl: "element" });
+			// Silence stops the checks.
+			wc().emit("audio-state-changed", { audible: false });
+			const count = wc().executeJavaScriptInIsolatedWorld.mock.calls.length;
+			await vi.advanceTimersByTimeAsync(9000);
+			const volumeCalls = wc()
+				.executeJavaScriptInIsolatedWorld.mock.calls.slice(count)
+				.filter((c) => c[2] === true);
+			expect(volumeCalls).toHaveLength(0);
+		});
+
+		it("mutes a page whose sound it cannot reach", async () => {
+			h.setViews(spec());
+			start();
+			wc().answer = () => ({ elements: 0, gain: 0, volume: 0 });
+			wc().emit("audio-state-changed", { audible: true });
+			await vi.advanceTimersByTimeAsync(0);
+			expect(wc().setAudioMuted).toHaveBeenLastCalledWith(true);
+			expect(h.patches()).toContainEqual({ soundControl: "muted" });
+			// It keeps checking while muted, and unmutes once it reaches the sound.
+			wc().emit("audio-state-changed", { audible: false });
+			wc().answer = () => ({ elements: 1, gain: 1, volume: 0 });
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(wc().setAudioMuted).toHaveBeenLastCalledWith(false);
+		});
+
+		it("treats a failed volume script as unreachable", async () => {
+			h.setViews(spec());
+			start();
+			wc().answer = () => {
+				throw new Error("gone");
+			};
+			wc().emit("audio-state-changed", { audible: true });
+			await vi.advanceTimersByTimeAsync(0);
+			expect(h.patches()).toContainEqual({ soundControl: "muted" });
+		});
+
+		it("follows the Media volume and level adjustments", async () => {
+			h.setViews(spec());
+			start();
+			wc().answer = () => ({ elements: 1, gain: 1, volume: 0 });
+			wc().emit("audio-state-changed", { audible: true });
+			await vi.advanceTimersByTimeAsync(0);
+			const before = wc().executeJavaScriptInIsolatedWorld.mock.calls.length;
+			h.state.set("settings.audio", { volumes: { media: 40 } } as never);
+			await vi.advanceTimersByTimeAsync(0);
+			h.state.set("plugins.instances", { media: { level: 50 } } as never);
+			await vi.advanceTimersByTimeAsync(0);
+			// Each change sends the guard a new ceiling and holds the sound again.
+			expect(
+				wc().executeJavaScriptInIsolatedWorld.mock.calls.length - before,
+			).toBe(4);
+		});
+	});
+
+	describe("typing", () => {
+		it("reports typing when a pressed field has focus, and stops when it loses it", async () => {
+			h.setViews(spec());
+			start();
+			wc().answer = () => ({ editable: true, changed: true, pressed: true });
+			await vi.advanceTimersByTimeAsync(400);
+			const typing = h.patches().find((p) => "typing" in p);
+			expect(typing?.typing).toEqual(expect.any(Number));
+			// Unchanged focus reports nothing new.
+			const count = h.reports.length;
+			wc().answer = () => ({ editable: true, changed: false, pressed: false });
+			await vi.advanceTimersByTimeAsync(400);
+			expect(h.reports.length).toBe(count);
+			wc().answer = () => ({ editable: false, changed: true, pressed: false });
+			await vi.advanceTimersByTimeAsync(400);
+			expect(h.patches().at(-1)).toEqual({ typing: null });
+		});
+
+		it("ignores focus the page moved by itself, long after a press", async () => {
+			h.setViews(spec());
+			start();
+			wc().answer = () => ({ editable: true, changed: true, pressed: false });
+			await vi.advanceTimersByTimeAsync(400);
+			expect(h.patches().some((p) => "typing" in p)).toBe(false);
+			// Soon after a press in the page, it counts.
+			wc().emit("input-event", {}, { type: "touchStart" });
+			await vi.advanceTimersByTimeAsync(400);
+			expect(h.patches().some((p) => "typing" in p)).toBe(true);
+		});
+
+		it("does not check a hidden page", async () => {
+			h.setViews(spec({ frame: null }));
+			start();
+			await vi.advanceTimersByTimeAsync(1200);
+			expect(wc().executeJavaScriptInIsolatedWorld).not.toHaveBeenCalled();
+		});
+
+		it("brings the field back into sight when the keyboard shrinks the frame", async () => {
+			h.setViews(spec());
+			start();
+			wc().answer = () => ({ editable: true, changed: true, pressed: true });
+			await vi.advanceTimersByTimeAsync(400);
+			const before = wc().executeJavaScriptInIsolatedWorld.mock.calls.length;
+			h.setViews(spec({ frame: { ...frame, height: 300 } }));
+			expect(wc().executeJavaScriptInIsolatedWorld.mock.calls.length).toBe(
+				before + 1,
+			);
+		});
+
+		it("types text and keys into the page, never anywhere else", () => {
+			h.setViews(spec());
+			start();
+			h.web.onType("w1", { text: "hello" });
+			expect(wc().insertText).toHaveBeenCalledWith("hello");
+			h.web.onType("w1", { key: "Enter" });
+			expect(wc().sendInputEvent.mock.calls.map((c) => c[0])).toEqual([
+				{ type: "keyDown", keyCode: "Enter" },
+				{ type: "char", keyCode: "\r" },
+				{ type: "keyUp", keyCode: "Enter" },
+			]);
+			h.web.onType("w1", { key: "Backspace" });
+			expect(wc().sendInputEvent).toHaveBeenCalledTimes(5);
+			h.web.onType("nope", { text: "x" });
+			wc().crashed = true;
+			h.web.onType("w1", { text: "x" });
+			expect(wc().insertText).toHaveBeenCalledTimes(1);
+		});
+	});
+
+	it("stops: removes every view and stops following the state", () => {
+		h.setViews(spec(), spec({ widgetId: "w2" }));
+		start();
+		stop();
+		expect(h.window.contentView.removeChildView).toHaveBeenCalledTimes(2);
+		h.setViews(spec({ widgetId: "w3" }));
+		expect(FakeView.made).toHaveLength(2);
+	});
+});
+
+describe("clearing a web widget instance's site data", () => {
+	it("empties its partition and starts its widgets over", async () => {
+		const { core, web } = harness();
+		await clearSiteData(core, "media");
+		const ses = sessions.get("persist:media")!;
+		expect(ses.clearData).toHaveBeenCalled();
+		expect(ses.clearAuthCache).toHaveBeenCalled();
+		expect(ses.cookies.flushStore).toHaveBeenCalled();
+		expect(web.startOver).toHaveBeenCalledWith("media");
+	});
+});

@@ -236,7 +236,11 @@ test("the Jellyfin plugin feeds the Watch widget's guide and plays through the m
 			{ timeout: 15_000 },
 		);
 		await watch.getByRole("tab", { name: "Films" }).click();
-		await watch.getByRole("button", { name: /The Lighthouse Keeper/ }).click();
+		// The continue-watching strip loads on its own and may list the same film: pick the poster.
+		await watch
+			.locator(".watch__posters")
+			.getByRole("button", { name: /The Lighthouse Keeper/ })
+			.click();
 		// Playback of the fake's bytes fails at once, which clears the video's address again, so
 		// record every address it gets rather than catching the one it has.
 		const addresses = await page.evaluateHandle(() => {

@@ -309,7 +309,7 @@ const errorText = computed(() => {
 					@input="mediaVolume.onInput"
 				/>
 				<SkyButton
-					icon="close"
+					icon="stop"
 					:size="kids ? 'large' : 'normal'"
 					:label="t('widgets.watchView.stop')"
 					data-watch="stop"

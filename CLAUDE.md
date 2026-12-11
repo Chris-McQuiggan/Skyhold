@@ -7,25 +7,26 @@ v1 is built and in hardware qualification: see [the status page](docs/status.md)
 
 ## Commands
 
-| Command                              | Purpose                                                                                   |
-| ------------------------------------ | ----------------------------------------------------------------------------------------- |
-| `scripts/setup-dev.sh`               | Debian/WSL setup: Electron libraries, pinned pnpm, `pnpm install`; `--check` reports only |
-| `pnpm install`                       | Install the pinned tooling (pnpm version from `packageManager`) and Electron              |
-| `pnpm dev`                           | Build the renderer and shell, then start the windowed shell (dev-stub)                    |
-| `pnpm dev:ui`                        | Renderer in a browser with an in-page core (ADR-016); no Electron needed                  |
-| `pnpm --filter @skyhold/admin dev`   | Admin remote GUI with hot reload; forwards `/api` to a running hub (docs/environment.md)  |
-| `pnpm build`                         | Build `apps/ui` (Vite) and `apps/shell` (esbuild)                                         |
-| `pnpm typecheck`                     | `tsc`/`vue-tsc` in every package; must pass before finishing                              |
-| `pnpm test`                          | Every Vitest project (core, sdk, ui-kit, ui, shell); must pass                            |
-| `pnpm test:e2e`                      | Playwright Electron smoke suite; run `pnpm build` first; needs a display                  |
-| `pnpm package:deb`                   | Build `dist-deb/skyhold_<version>_<arch>.deb` after `pnpm build` (ADR-026)                |
-| `sudo scripts/test-package.sh <deb>` | Install the package on a booted Debian 13 (CI does this): fresh, upgrade, source, remove  |
-| `pnpm format`                        | markdownlint, then format all supported files with Prettier                               |
-| `pnpm lint`                          | markdownlint, ESLint, Prettier check and dependency check; must pass                      |
-| `pnpm lint:md`                       | markdownlint only                                                                         |
-| `pnpm deps:report`                   | Regenerate `LICENSES.json` and check it against the dependency register                   |
-| `pnpm deps:check`                    | Fail if the register is incomplete or `LICENSES.json` is stale                            |
-| `pnpm deps:summary`                  | Print the commercial/open-source review table from the register                           |
+| Command                              | Purpose                                                                                                    |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `scripts/setup-dev.sh`               | Debian/WSL setup: Electron libraries, pinned pnpm, `pnpm install`; `--check` reports only                  |
+| `pnpm install`                       | Install the pinned tooling (pnpm version from `packageManager`) and Electron                               |
+| `pnpm dev`                           | Build the renderer and shell, then start the windowed shell (dev-stub)                                     |
+| `pnpm dev:ui`                        | Renderer in a browser with an in-page core (ADR-016); no Electron needed                                   |
+| `pnpm --filter @skyhold/admin dev`   | Admin remote GUI with hot reload; forwards `/api` to a running hub (docs/environment.md)                   |
+| `pnpm build`                         | Build `apps/ui` (Vite) and `apps/shell` (esbuild)                                                          |
+| `pnpm typecheck`                     | `tsc`/`vue-tsc` in every package; must pass before finishing                                               |
+| `pnpm test`                          | Every Vitest project (core, sdk, ui-kit, ui, shell); must pass                                             |
+| `pnpm test:coverage`                 | The same run with V8 coverage: summary per package, HTML in `coverage/`; fails under 90% of lines (CI too) |
+| `pnpm test:e2e`                      | Playwright Electron smoke suite; run `pnpm build` first; needs a display                                   |
+| `pnpm package:deb`                   | Build `dist-deb/skyhold_<version>_<arch>.deb` after `pnpm build` (ADR-026)                                 |
+| `sudo scripts/test-package.sh <deb>` | Install the package on a booted Debian 13 (CI does this): fresh, upgrade, source, remove                   |
+| `pnpm format`                        | markdownlint, then format all supported files with Prettier                                                |
+| `pnpm lint`                          | markdownlint, ESLint, Prettier check and dependency check; must pass                                       |
+| `pnpm lint:md`                       | markdownlint only                                                                                          |
+| `pnpm deps:report`                   | Regenerate `LICENSES.json` and check it against the dependency register                                    |
+| `pnpm deps:check`                    | Fail if the register is incomplete or `LICENSES.json` is stale                                             |
+| `pnpm deps:summary`                  | Print the commercial/open-source review table from the register                                            |
 
 After editing any Markdown, YAML, JSON, TypeScript or Vue file, run `pnpm format` and then
 `pnpm lint`, and fix any findings before reporting the work as done. After code changes also run
