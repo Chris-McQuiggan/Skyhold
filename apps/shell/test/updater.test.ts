@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DOCUMENT_VERSIONS } from "@skyhold/core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLinuxKiosk } from "../src/platform/linux-kiosk";
 import type { HelperClient } from "../src/system/helper-client";
 import {
@@ -257,6 +257,129 @@ describe("updater (ADR-026)", () => {
 		await u.refreshHelper();
 		expect(u.status()).toMatchObject({ canRollback: false });
 		expect(u.status().rollbackBlocked).toMatch(/cannot read today's data/);
+	});
+
+	it("rolls back through the helper, and blocks it when the old package names no data", async () => {
+		mkdirSync(join(dir, "0.9.0"));
+		writeFileSync(join(dir, "0.9.0", "skyhold_0.9.0_amd64.deb"), "old");
+		const { helper, calls } = fakeHelper({ previous: "0.9.0" });
+		const u = make(github({ version: "1.0.0" }).fetch, helper, {
+			controlField: async () => null,
+		});
+		await u.check();
+		expect(u.status().rollbackBlocked).toMatch(/does not say which data/);
+		await u.rollback();
+		expect(calls).toContainEqual(["update.rollback", {}]);
+		expect(u.status().busy).toBe(false);
+		await expect(make(github().fetch, null).rollback()).rejects.toThrow(
+			/helper/,
+		);
+	});
+
+	it("will not install before an update is downloaded and verified", async () => {
+		const u = make(github().fetch, fakeHelper().helper);
+		await expect(u.install()).rejects.toThrow(/No verified update/);
+	});
+
+	it("logs a helper whose state cannot be read, and carries on", async () => {
+		const warnings: string[] = [];
+		const helper: HelperClient = {
+			path: "/run/test",
+			call: async () => {
+				throw new Error("not running");
+			},
+		};
+		const u = make(github({ version: "1.0.0" }).fetch, helper, {
+			log: { info: () => {}, warn: (m) => void warnings.push(m) },
+		});
+		expect(await u.check()).toMatchObject({ available: false });
+		expect(warnings).toContain(
+			"Could not read the system helper's update state",
+		);
+	});
+
+	it("ignores drafts and pre-releases, and names GitHub's other failures", async () => {
+		const draft = (async () =>
+			Response.json({ tag_name: "v9.0.0", draft: true })) as typeof fetch;
+		expect(await make(draft, null).check()).toMatchObject({ available: false });
+		const rc = (async () =>
+			Response.json({
+				tag_name: "v9.0.0-rc1",
+				prerelease: true,
+			})) as typeof fetch;
+		expect(await make(rc, null).check()).toMatchObject({ available: false });
+		const broken = await make(github({ status: 500 }).fetch, null).check();
+		expect(broken.problem).toBe("GitHub answered HTTP 500");
+		// A 404 with a token is a repository without releases, not a problem.
+		const none = await make(github({ status: 404 }).fetch, null).check();
+		expect(none).toMatchObject({ available: false });
+		expect(none.problem).toBeUndefined();
+	});
+
+	it("refuses a release it cannot use on this hub", async () => {
+		expect(
+			(await make(github().fetch, null, { arch: null }).check()).problem,
+		).toMatch(/not built for this architecture/);
+		expect(
+			(await make(github().fetch, null, { publicKey: () => null }).check())
+				.problem,
+		).toMatch(/public key is not installed/);
+		const missing = (async (input: string | URL) =>
+			String(input).endsWith("/latest")
+				? Response.json({ tag_name: "v1.2.0", assets: [] })
+				: new Response("", { status: 404 })) as typeof fetch;
+		expect((await make(missing, null).check()).problem).toMatch(
+			/has no skyhold_1.2.0_amd64.deb/,
+		);
+	});
+
+	it("reports a download that fails or is redirected nowhere", async () => {
+		const assets = [
+			{ id: 1, name: "skyhold_1.2.0_amd64.deb" },
+			{ id: 2, name: "SHA256SUMS" },
+			{ id: 3, name: "SHA256SUMS.sig" },
+		];
+		const nowhere = (async (input: string | URL) =>
+			String(input).endsWith("/latest")
+				? Response.json({ tag_name: "v1.2.0", assets })
+				: new Response(null, { status: 302 })) as typeof fetch;
+		expect((await make(nowhere, null).check()).problem).toBe(
+			"GitHub redirected without a location",
+		);
+		const failing = (async (input: string | URL) =>
+			String(input).endsWith("/latest")
+				? Response.json({ tag_name: "v1.2.0", assets })
+				: new Response("", { status: 503 })) as typeof fetch;
+		expect((await make(failing, null).check()).problem).toBe(
+			"Downloading a release file failed (HTTP 503)",
+		);
+	});
+
+	it("checks daily and installs in the quiet hour", async () => {
+		vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
+		try {
+			const { helper, calls } = fakeHelper();
+			let now = new Date(2026, 11, 11, 3, 0).getTime();
+			const u = make(github().fetch, helper, { now: () => now });
+			const stop = u.schedule(3);
+			await vi.advanceTimersByTimeAsync(60_000);
+			// The first tick checks; the download finishes before the next one installs.
+			await vi.waitFor(() => expect(u.status().canInstall).toBe(true));
+			await vi.advanceTimersByTimeAsync(15 * 60_000);
+			await vi.waitFor(() =>
+				expect(calls.some(([op]) => op === "update.install")).toBe(true),
+			);
+			const checks = calls.filter(([op]) => op === "update.status").length;
+			now += 60 * 60_000;
+			await vi.advanceTimersByTimeAsync(15 * 60_000);
+			// No second check within a day.
+			expect(calls.filter(([op]) => op === "update.status").length).toBe(
+				checks,
+			);
+			stop();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("says when the earlier version's package is not on the hub", async () => {

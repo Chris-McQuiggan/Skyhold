@@ -58,8 +58,10 @@ Constraints:
   [`forge-release.mjs`](../../scripts/forge-release.mjs), which speaks both forges' APIs. Runner
   labels default to GitHub's and come from the repository variables `RUNNER_AMD64` and
   `RUNNER_ARM64` when set.
-- On every push and pull request (amd64): install with a frozen lockfile, lint, typecheck,
-  Vitest, licence report check, and the Electron smoke suite under a virtual display.
+- On every pull request and every push to `master` (amd64; feature branches run once a pull
+  request is open): install with a frozen lockfile, lint, typecheck, Vitest with coverage (at
+  least 90% of lines, reported per package in the job summary), licence report check, and the Electron smoke
+  suite under a virtual display.
 - Only on demand or for a release (arm64, to save included minutes): build and package for arm64.
 - Hardware checklists are run by a person, not CI, and recorded in the spike and qualification
   documents. Package installation is tested on a booted Debian 13 in CI

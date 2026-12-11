@@ -20,6 +20,7 @@
 		"typecheck": "pnpm -r --if-present typecheck",
 		"test": "vitest run",
 		"test:watch": "vitest",
+		"test:coverage": "vitest run --coverage; status=$?; node scripts/coverage-summary.mjs; exit $status",
 		"test:e2e": "pnpm --filter @skyhold/shell test:e2e",
 		"format": "prettier --write . && markdownlint-cli2 && prettier --write .",
 		"format:check": "prettier --check .",
@@ -34,6 +35,7 @@
 	},
 	"devDependencies": {
 		"@eslint/js": "10.0.1",
+		"@vitest/coverage-v8": "5.1.0",
 		"esbuild": "0.28.2",
 		"eslint": "10.14.0",
 		"eslint-plugin-vue": "10.12.0",

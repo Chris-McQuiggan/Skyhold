@@ -47,8 +47,10 @@ const episode = (n: number, played: boolean): VideoItem => ({
 	playable: true,
 });
 
+type FakeOptions = { kids?: boolean; allowed?: boolean; recordings?: boolean };
+
 function fakeVideo(
-	options: { kids?: boolean; allowed?: boolean },
+	options: FakeOptions,
 	progress: MediaProgressParams[],
 ): PluginDefinition {
 	const half = Math.floor(Date.now() / 1_800_000) * 1_800_000;
@@ -107,10 +109,34 @@ function fakeVideo(
 				};
 			},
 			"tv.guide": () => ({
-				rows: [{ channelId: "c1", programmes: [programme] }],
+				rows: [
+					{ channelId: "c1", programmes: [programme] },
+					{
+						channelId: "c2",
+						programmes: [
+							{ ...programme, id: "p2", channelId: "c2", title: "Cartoons" },
+						],
+					},
+				],
 			}),
 			"tv.programme": () => ({ programme }),
-			"tv.recordings": () => ({ timers: [], series: [] }),
+			"tv.recordings": () =>
+				options.recordings
+					? {
+							timers: [
+								{
+									id: "dev/t1",
+									programmeId: "p1",
+									channelId: "c1",
+									title: "Quiz Night",
+									start: programme.start,
+									end: programme.end,
+									state: "scheduled" as const,
+								},
+							],
+							series: [{ id: "dev/sr1", title: "Puppy Days" }],
+						}
+					: { timers: [], series: [] },
 			"tv.playback": () => ({
 				ref: "live",
 				seek: "none",
@@ -126,6 +152,9 @@ function fakeVideo(
 				libraries: [
 					{ id: "films", name: "Films", kind: "films" },
 					{ id: "shows", name: "Shows", kind: "series" },
+					...(options.recordings
+						? [{ id: "rec", name: "Recordings", kind: "recordings" as const }]
+						: []),
 				],
 				presentation: options.kids ? "kids" : "standard",
 				features: { search: !options.kids, record: !options.kids },
@@ -141,7 +170,15 @@ function fakeVideo(
 			ctx.publish("tv.live", {
 				version: 1,
 				available: true,
-				channels: [{ id: "c1", number: "1", name: "One", now: programme }],
+				channels: [
+					{ id: "c1", number: "1", name: "One", now: programme },
+					{
+						id: "c2",
+						number: "2",
+						name: "Two",
+						now: { ...programme, id: "p2", channelId: "c2", title: "Cartoons" },
+					},
+				],
 				features: { record: !options.kids },
 				updatedAt: "x",
 			});
@@ -149,7 +186,7 @@ function fakeVideo(
 	};
 }
 
-async function mount(options: { kids?: boolean; allowed?: boolean } = {}) {
+async function mount(options: FakeOptions = {}) {
 	await import("../src/widgets/watch/WatchWidget.vue");
 	const progress: MediaProgressParams[] = [];
 	const app = await mountApp({
@@ -295,6 +332,261 @@ describe("the Watch widget", () => {
 		await np.get('button[aria-label="Pause"]').trigger("click");
 		await settle();
 		expect(core.state.get("media.video")!.desired).toBe("paused");
+		core.stop();
+	});
+});
+
+/** Let the widget's queries and the core's commands finish. */
+const wait = async (rounds = 5) => {
+	for (let i = 0; i < rounds; i++) {
+		await new Promise((r) => setTimeout(r, 20));
+		await settle();
+	}
+};
+const tab = async (
+	frame: () => ReturnType<Awaited<ReturnType<typeof mount>>["frame"]>,
+	name: string,
+) => {
+	await frame()
+		.findAll('[role="tab"]')
+		.find((b) => b.text() === name)!
+		.trigger("click");
+	await wait(2);
+};
+
+describe("the Watch widget, browsing and playing", () => {
+	it("opens a series, plays an episode and offers the next one when it ends", async () => {
+		const { frame, core } = await mount();
+		await tab(frame, "Series");
+		await buttonByText(frame() as never, "Puppy Days").trigger("click");
+		await wait();
+		const item = frame().get("[data-watch-item]");
+		expect(item.text()).toContain("Episode 1");
+		expect(item.text()).toContain("Episode 2");
+		// An episode in the list plays at once.
+		await buttonByText(frame() as never, "Episode 1").trigger("click");
+		await wait();
+		expect(core.state.get("media.video")).toMatchObject({
+			title: "Episode 1",
+			detail: expect.stringContaining("Puppy Days"),
+		});
+		// The episode ends: the next one counts down, and can be played at once.
+		const video = frame().get("video").element as HTMLVideoElement;
+		video.dispatchEvent(new Event("ended"));
+		await wait();
+		expect(frame().get("[data-watch-player]").text()).toContain("Episode 2");
+		await buttonByText(frame() as never, "Play now").trigger("click");
+		await wait();
+		expect(core.state.get("media.video")).toMatchObject({ title: "Episode 2" });
+		core.stop();
+	});
+
+	it("opens a series' next episode and plays it", async () => {
+		const { frame, core } = await mount();
+		await tab(frame, "Series");
+		await buttonByText(frame() as never, "Puppy Days").trigger("click");
+		await wait();
+		await buttonByText(frame() as never, "Next episode").trigger("click");
+		await wait();
+		expect(frame().get("[data-watch-item]").text()).toContain("Episode 2");
+		await frame().get('[data-watch="play"]').trigger("click");
+		await wait();
+		expect(core.state.get("media.video")).toMatchObject({ title: "Episode 2" });
+		core.stop();
+	});
+
+	it("lets the countdown to the next episode be cancelled", async () => {
+		const { frame, core } = await mount();
+		await tab(frame, "Series");
+		await buttonByText(frame() as never, "Puppy Days").trigger("click");
+		await wait();
+		await buttonByText(frame() as never, "Episode 1").trigger("click");
+		await wait();
+		(frame().get("video").element as HTMLVideoElement).dispatchEvent(
+			new Event("ended"),
+		);
+		await wait();
+		await buttonByText(
+			frame().get("[data-watch-player]") as never,
+			"Cancel",
+		).trigger("click");
+		await wait(2);
+		expect(frame().get("[data-watch-player]").text()).not.toContain("Play now");
+		core.stop();
+	});
+
+	it("watches live TV from the guide, changes channel and stops for the guide", async () => {
+		const { frame, core } = await mount();
+		await buttonByText(frame() as never, "News at Now").trigger("click");
+		await wait(3);
+		await buttonByText(
+			frame().get("[data-watch-programme]") as never,
+			"Watch",
+		).trigger("click");
+		await wait();
+		expect(core.state.get("media.video")).toMatchObject({
+			live: true,
+			title: "One",
+			detail: "News at Now",
+		});
+		const player = () => frame().get("[data-watch-player]");
+		await player().get('button[aria-label="Next channel"]').trigger("click");
+		await wait();
+		expect(core.state.get("media.video")).toMatchObject({ title: "Two" });
+		await player()
+			.get('button[aria-label="Previous channel"]')
+			.trigger("click");
+		await wait();
+		expect(core.state.get("media.video")).toMatchObject({ title: "One" });
+		await buttonByText(player() as never, "Guide").trigger("click");
+		await wait();
+		expect(frame().find("[data-watch-player]").exists()).toBe(false);
+		expect(core.state.get("media.video")?.desired ?? "stopped").toBe("stopped");
+		core.stop();
+	});
+
+	it("says a recording could not be set when the source refuses", async () => {
+		const { frame, core, wrapper } = await mount();
+		await buttonByText(frame() as never, "News at Now").trigger("click");
+		await wait(3);
+		await frame().get('[data-watch="record"]').trigger("click");
+		await wait();
+		expect(wrapper.text()).toContain("Jellyfin did not accept that");
+		await buttonByText(frame() as never, "Record series").trigger("click");
+		await wait();
+		await buttonByText(frame() as never, "Back").trigger("click");
+		await wait(2);
+		expect(frame().find("[data-watch-programme]").exists()).toBe(false);
+		core.stop();
+	});
+
+	it("lists recordings and series recordings, each with Cancel", async () => {
+		const { frame, core } = await mount({ recordings: true });
+		await tab(frame, "Recordings");
+		expect(frame().text()).toContain("Quiz Night");
+		expect(frame().text()).toContain("Puppy Days");
+		const cancels = frame()
+			.findAll("button")
+			.filter((b) => b.text() === "Cancel");
+		expect(cancels).toHaveLength(2);
+		await cancels[0]!.trigger("click");
+		await cancels[1]!.trigger("click");
+		await wait();
+		expect(frame().text()).toContain("Quiz Night");
+		core.stop();
+	});
+
+	it("searches, filters by genre, and stops playback", async () => {
+		const { frame, core } = await mount();
+		await tab(frame, "Films");
+		await buttonByText(frame() as never, "Family").trigger("click");
+		await wait();
+		await buttonByText(frame() as never, "All").trigger("click");
+		await wait();
+		await tab(frame, "Search");
+		await frame().get('input[type="search"]').setValue("lighthouse");
+		await frame().get("form").trigger("submit");
+		await wait();
+		await frame()
+			.get(".watch__posters")
+			.findAll("button")
+			.find((b) => b.text().includes("The Lighthouse Keeper"))!
+			.trigger("click");
+		await wait();
+		await buttonByText(frame() as never, "Start from the beginning").trigger(
+			"click",
+		);
+		await wait();
+		expect(core.state.get("media.video")).toMatchObject({
+			title: "The Lighthouse Keeper",
+		});
+		// Audio and subtitle choices replay from where it is.
+		await buttonByText(
+			frame().get("[data-watch-player]") as never,
+			"Audio",
+		).trigger("click");
+		await wait(2);
+		await buttonByText(frame() as never, "Français").trigger("click");
+		await wait();
+		await buttonByText(
+			frame().get("[data-watch-player]") as never,
+			"Subtitles",
+		).trigger("click");
+		await wait(2);
+		await buttonByText(frame() as never, "Off").trigger("click");
+		await wait();
+		await frame().get('[data-watch="stop"]').trigger("click");
+		await wait();
+		expect(core.state.get("media.video")?.desired ?? "stopped").toBe("stopped");
+		expect(frame().find("[data-watch-player]").exists()).toBe(false);
+		core.stop();
+	});
+
+	it("offers Try again after a playback error", async () => {
+		const { frame, core } = await mount();
+		await tab(frame, "Films");
+		await buttonByText(frame() as never, "The Lighthouse Keeper").trigger(
+			"click",
+		);
+		await wait();
+		await frame().get('[data-watch="resume"]').trigger("click");
+		await wait();
+		(frame().get("video").element as HTMLVideoElement).dispatchEvent(
+			new Event("error"),
+		);
+		await wait();
+		expect(frame().find("[data-watch-error]").exists()).toBe(true);
+		await buttonByText(frame() as never, "Try again").trigger("click");
+		await wait();
+		expect(core.state.get("media.video")).toMatchObject({
+			title: "The Lighthouse Keeper",
+			state: expect.not.stringMatching(/^error$/),
+		});
+		core.stop();
+	});
+
+	it("keeps watching, opens a series and watches TV in the kids presentation", async () => {
+		const { frame, core } = await mount({ kids: true });
+		await buttonByText(frame() as never, "Puppy Days").trigger("click");
+		await wait();
+		expect(frame().text()).toContain("Episode 2");
+		await buttonByText(frame() as never, "Back").trigger("click");
+		await wait();
+		await buttonByText(frame() as never, "On TV now").trigger("click");
+		await wait(2);
+		expect(frame().text()).toContain("Cartoons");
+		await buttonByText(frame() as never, "Back").trigger("click");
+		await wait(2);
+		await buttonByText(frame() as never, "Keep watching").trigger("click");
+		await wait();
+		expect(core.state.get("media.video")?.desired).toBe("playing");
+		core.stop();
+	});
+
+	it("offers to carry on with what was playing when it comes back", async () => {
+		const { frame, core } = await mount();
+		const widgetId = frame().attributes("data-widget-id")!;
+		await core.invoke(
+			"widget.snapshot",
+			{
+				widgetId,
+				snapshot: {
+					tab: "films",
+					playing: {
+						id: "dev/f1",
+						positionSec: 60,
+						title: "The Lighthouse Keeper",
+					},
+				},
+			},
+			{ channel: "ui", source: "ui" },
+		);
+		await wait();
+		await buttonByText(frame() as never, "Carry on").trigger("click");
+		await wait();
+		expect(core.state.get("media.video")).toMatchObject({
+			title: "The Lighthouse Keeper",
+		});
 		core.stop();
 	});
 });
