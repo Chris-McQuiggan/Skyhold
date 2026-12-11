@@ -45,7 +45,7 @@ function fakeDoorbell(): PluginDefinition {
 }
 
 describe("doorbell interrupt", () => {
-	it("shows the camera's still from the media path", async () => {
+	it("shows the camera's still, and keeps the first one on the unanswered notice", async () => {
 		const fetched: string[] = [];
 		vi.stubGlobal("fetch", async (url: string) => {
 			fetched.push(url);
@@ -53,10 +53,16 @@ describe("doorbell interrupt", () => {
 				headers: { "content-type": "image/png" },
 			});
 		});
+		// Each still fetched gets its own URL, numbered in the order the camera gave them.
+		const numbers = new WeakMap<object, number>();
+		let seen = 0;
 		vi.stubGlobal(
 			"URL",
 			Object.assign(URL, {
-				createObjectURL: () => "blob:still",
+				createObjectURL: (blob: object) => {
+					if (!numbers.has(blob)) numbers.set(blob, ++seen);
+					return `blob:still-${numbers.get(blob)}`;
+				},
 				revokeObjectURL: () => {},
 			}),
 		);
@@ -78,9 +84,9 @@ describe("doorbell interrupt", () => {
 		await new Promise((r) => setTimeout(r, 100));
 		await settle();
 		const camera = wrapper.get(".interrupt__camera");
-		expect(camera.get("img").attributes("src")).toBe("blob:still");
+		expect(camera.get("img").attributes("src")).toBe("blob:still-1");
 		expect(fetched[0]).toBe("/_media/ha/camera.door:still");
-		// Unanswered, it becomes a notice with that picture.
+		// Unanswered, it becomes a notice with the first picture, though the camera refreshed.
 		await core.invoke(
 			"notify.raise",
 			{
@@ -91,18 +97,21 @@ describe("doorbell interrupt", () => {
 				interruptPolicy: {
 					pauseMedia: true,
 					resumeOnDismiss: true,
-					downgradeAfterMs: 1_000,
+					downgradeAfterMs: 2_500,
 				},
 			},
 			{ channel: "ui", source: "ui" },
 		);
 		await new Promise((r) => setTimeout(r, 0));
-		for (let i = 0; i < 60 && !wrapper.find(".card__picture").exists(); i++) {
+		for (let i = 0; i < 100 && !wrapper.find(".card__picture").exists(); i++) {
 			await new Promise((r) => setTimeout(r, 50));
 			await settle();
 		}
 		expect(wrapper.find(".interrupt").exists()).toBe(false);
-		expect(wrapper.get(".card__picture").attributes("src")).toBe("blob:still");
+		expect(seen).toBeGreaterThan(1);
+		expect(wrapper.get(".card__picture").attributes("src")).toBe(
+			"blob:still-1",
+		);
 		// Nothing was playing, so there is nothing to resume.
 		expect(wrapper.find("[data-notice-resume]").exists()).toBe(false);
 		core.notifications.dismissKey("doorbell");

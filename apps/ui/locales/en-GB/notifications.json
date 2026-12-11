@@ -1,6 +1,6 @@
 {
 	"resume": "Resume",
-	"lastPicture": "The last picture from the camera",
+	"firstPicture": "The camera's picture from when it rang",
 	"coreSlow": "Skyhold is running slowly",
 	"dismiss": "Dismiss",
 	"waiting": "{count} more waiting | {count} more waiting",

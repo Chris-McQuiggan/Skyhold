@@ -367,7 +367,9 @@ motion is set. Nothing flashes faster than three times a second.
 
 **Unanswered interrupts.** An interrupt that nobody dismisses is downgraded after
 `downgradeAfterMs` (doorbell default: 2 minutes) to a notice that records the time and keeps the
-last camera image shown (for example “Doorbell 14:03”). The image is held in memory only and is
+first camera image shown, taken as the bell rang, so it shows who rang (for example “Doorbell
+14:03”). A ring after the notice appears is a new interrupt with its own first image. The image
+is held in memory only and is
 not persisted. Media paused by the interrupt stays paused, because someone may have gone to the
 door; the notice offers a **Resume** action while it shows. It still ends when the interrupt's
 timeout runs out (the doorbell: 10 minutes after the ring); media stays paused, and Now playing
@@ -1148,7 +1150,7 @@ Results are in [`spikes/`](spikes/README.md).
 - Every dismiss and stop control for notifications, alarms and timers, and the dock, is within the shared reach zone for the recorded mounting height.
 - A cloth wiped across the panel in wipe mode does not end it.
 - Forcing any plugin instance or web-widget runtime to fail leaves the rest of the system running and shows a recoverable state.
-- The doorbell scenario works end to end through both configured ingress paths: a Home Assistant event received over WebSocket and an explicitly allowlisted Home Assistant MQTT client can each raise the interrupt; media pauses, the camera overlay shows, and dismissing resumes media. Duplicate delivery of one event does not create duplicate interrupts. The camera area shows a refreshed still image, never goes blank once an image has appeared, and meets the doorbell targets in section 10 that apply to v1 on the reference hardware (the laptop for v1; the Pi 5 per section 13). A doorbell during wipe mode ends wipe mode. An unanswered doorbell interrupt becomes a notice with its time and last image after the downgrade time, ends after the interrupt timeout into the notification center with an unseen badge, and media stays paused until resumed.
+- The doorbell scenario works end to end through both configured ingress paths: a Home Assistant event received over WebSocket and an explicitly allowlisted Home Assistant MQTT client can each raise the interrupt; media pauses, the camera overlay shows, and dismissing resumes media. Duplicate delivery of one event does not create duplicate interrupts. The camera area shows a refreshed still image, never goes blank once an image has appeared, and meets the doorbell targets in section 10 that apply to v1 on the reference hardware (the laptop for v1; the Pi 5 per section 13). A doorbell during wipe mode ends wipe mode. An unanswered doorbell interrupt becomes a notice with its time and first image after the downgrade time, ends after the interrupt timeout into the notification center with an unseen badge, and media stays paused until resumed.
 - A timer started on the display, including with two taps from the dock, is visible and reportable over MQTT and survives a restart.
 - Every v1 command marked `mqtt` in the exposure table can be invoked over MQTT; UI-only operations and direct drawing cannot. Protected provider actions remain pending until on-device confirmation.
 - A recipe closed or replaced mid-cook reopens at the same step while its timers are running, including after a restart; a video reopens at its playback position within the day.
