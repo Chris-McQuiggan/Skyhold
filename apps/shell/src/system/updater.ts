@@ -208,6 +208,8 @@ export class Updater implements UpdateController {
 		this.set({ busy: true, problem: undefined });
 		// Know the kept earlier version first, so the clean-up after a download keeps it.
 		await this.refreshHelper();
+		// The stage a failure is logged under: checking GitHub, or fetching what it found.
+		let stage: "check" | "download" = "check";
 		try {
 			const release = await this.latest();
 			const newer =
@@ -222,10 +224,16 @@ export class Updater implements UpdateController {
 				downloaded: false,
 				canInstall: false,
 			});
-			if (newer) await this.download(release);
+			if (newer) {
+				stage = "download";
+				await this.download(release);
+			}
 		} catch (error) {
 			const message = (error as Error).message;
-			this.d.log.warn("Update check failed", { error: message });
+			this.d.log.warn(
+				stage === "check" ? "Update check failed" : "Update download failed",
+				{ error: message },
+			);
 			this.set({ checkedAt: this.now(), problem: message });
 		} finally {
 			this.set({ busy: false });
@@ -301,7 +309,9 @@ export class Updater implements UpdateController {
 			throw new Error("Packages are not built for this architecture");
 		const publicKeyPem = this.d.publicKey();
 		if (!publicKeyPem)
-			throw new Error("The release public key is not installed");
+			throw new Error(
+				`Skyhold ${release.version} is available, but this hub cannot verify it, so it is not downloaded: the release signing key that comes with the installed package is missing. When running from source, set SKYHOLD_RELEASE_KEY to a copy of the key.`,
+			);
 		const file = packageName(release.version, this.d.arch);
 		const names = [file, "SHA256SUMS", "SHA256SUMS.sig"];
 		for (const n of names)

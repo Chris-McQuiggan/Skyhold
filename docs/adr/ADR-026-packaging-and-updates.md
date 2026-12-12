@@ -86,7 +86,8 @@ configuration is `updates.repository`, `updates.check` and `updates.quietHour` i
    the source, a release must be signed with the key this hub was installed with, so a hub
    follows a fork only after that fork's package has been installed once.
 2. **Check** once a day and on demand: the latest release (drafts and pre-releases excluded),
-   reported with its notes. A failed check never blocks the hub.
+   reported with its notes. A failed check never blocks the hub. Run from source (`pnpm dev`),
+   the shell checks only on demand unless `updates.check` is `true`.
 3. **Download** the package for this architecture with the sums and signature into
    `/var/lib/skyhold/updates`, and verify both; asset downloads follow GitHub's redirect without
    the token.
