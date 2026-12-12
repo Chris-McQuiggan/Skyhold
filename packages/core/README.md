@@ -557,13 +557,64 @@ for) and receives `queryResult` (`ok` with `result`, or an `error` with a `code`
 served to the `ui` channel only. The renderer's widget host adds the widget id
 (`useCapabilityQuery`); widget code does not choose it (ADR-029).
 
+## Untrusted plugin data
+
+Plugin data is untrusted input ([ADR-041](../../docs/adr/ADR-041-plugin-data-is-untrusted.md)).
+`state.update` data goes through `acceptCapabilityData` (`@skyhold/sdk`), which projects it
+through the capability's spec in `CAPABILITY_SPECS`; query results, after the size limit, through
+the definition's `resultSpecs`. The spec is the only validator. Projection
+([`project.ts`](../sdk/src/project.ts) in the SDK) checks every value (types, formats, number
+ranges with `num`, `count` and `exactly`, list bounds with `list`, patterns with `matching`, and
+cross-field rules with `refine`), keeps only the fields the spec names, and normalises each string
+by its declared format. A required field that is missing, or `null` where its type has none, is
+refused.
+
+Checked formats are never altered. Any value that fails its check (a checked string that is too
+long or holds a control character, a number out of range, a list over its bound) is dropped when
+its field is optional (`opt(…)` in the spec, for every `?` field of the
+interface), with everything inside it, and logged as "Dropped invalid optional capability fields"
+or "… query result fields" with the paths, never the values. A required one refuses the update
+or result.
+
+| Format          | Used for                                    | Check                                                         |
+| --------------- | ------------------------------------------- | ------------------------------------------------------------- |
+| `id`            | Opaque ids                                  | Not empty, at most 500                                        |
+| `cursor`        | Paging tokens                               | Not empty, at most 500                                        |
+| `ref`           | Media refs (ADR-019)                        | `MediaRef` pattern                                            |
+| `verbatim`      | Names sent back as filters (genres, places) | At most 500                                                   |
+| `instant`       | Times (`updatedAt`, starts and ends)        | ISO 8601 date-time with `Z` or an offset (`Temporal.Instant`) |
+| `dateTime`      | A photo's `takenAt`                         | ISO 8601 date-time, offset optional                           |
+| `date`          | Meal plan dates                             | `2026-11-23` (`Temporal.PlainDate`)                           |
+| `dateOrInstant` | Calendar event bounds, forecast times       | A `date` or an `instant`                                      |
+| `yearMonth`     | The photo timeline                          | `2026-11`                                                     |
+| `colour`        | Transit line colours                        | `#rrggbb`                                                     |
+| `language`      | Audio and subtitle tracks                   | A BCP 47 tag (`en-GB`, `eng`)                                 |
+| `timeZone`      | A photo's time zone                         | A name `Intl` accepts                                         |
+| `oneOf(…)`      | Every enum field                            | One of the field's own values, checked against its type       |
+
+Display text is normalised and cut, never refused:
+
+| Format     | Used for                             | Treatment                                                          |
+| ---------- | ------------------------------------ | ------------------------------------------------------------------ |
+| `text`     | Names, titles, labels                | NFC, one line, control characters removed, cut at its bound (1000) |
+| `lines`    | Descriptions, details, notes         | As `text`, keeping line breaks and tabs (20 000)                   |
+| `markdown` | Recipe steps, notes and descriptions | As `lines`; the consumer parses it, reducing any HTML to text      |
+
+A refused update leaves the last good data in place, marked `stale`, and is logged as "Rejected
+capability data". The instance's health item (`plugin:<instanceId>`) is then `degraded` on the
+panel, with a reason naming the capability, until that capability's next update is accepted; the
+plugin's own `ok` health does not clear it (`CapabilityStore.refusedCapabilities`). A refused
+result is `invalid-result`. Specs are typed against the SDK interfaces, so a field
+without a spec does not compile. Health reasons, log messages, timer suggestion labels and probe
+and lookup text are normalised as `text` too; lookup ids as `id`.
+
 ## Capability queries and media
 
 `QueryService` ([`src/plugins/queries.ts`](src/plugins/queries.ts),
 [ADR-020](../../docs/adr/ADR-020-capability-queries.md)) checks a query against the capability's
 definition in `CAPABILITY_QUERIES` (`@skyhold/sdk`), routes it to the provider consumers see
-(or another running instance that declared the query in `hello`), and checks and size-limits the
-result. Every id and cursor consumers see, in state and results, is `<instanceId>/<id>`; the
+(or another running instance that declared the query in `hello`), and size-limits the result,
+then checks and projects it through its spec. Every id and cursor consumers see, in state and results, is `<instanceId>/<id>`; the
 service strips the prefix from ids in parameters and routes the query to that instance, and
 refuses unprefixed ids or ids from two instances. Limits: 10 s, 4 in flight per instance, 4 MiB
 of JSON. Error codes: `unknown-query`,

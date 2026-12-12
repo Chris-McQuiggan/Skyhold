@@ -9,7 +9,12 @@ import {
 	type SpokenDetail,
 	type SpokenItem,
 	type SpokenLibraryState,
+	project,
+	SPOKEN_RESULT_SPECS,
 } from "../src";
+
+const result = (name: keyof typeof SPOKEN_RESULT_SPECS, value: unknown) =>
+	project(SPOKEN_RESULT_SPECS[name], value);
 
 const cover = (id: string) => ({
 	small: `${id}:small`,
@@ -57,11 +62,15 @@ describe("spoken.library", () => {
 			"bad position",
 		);
 		expect(checkSpokenResult("spoken.resume", { positionSec: 3 })).toBeNull();
-		expect(checkSpokenResult("spoken.resume", {})).toBe("bad position");
-		expect(checkSpokenResult("spoken.progress", {})).toBeNull();
-		expect(checkSpokenResult("spoken.progress", { syncedSec: -1 })).toBe(
-			"bad syncedSec",
+		expect(checkSpokenResult("spoken.resume", {})).toBe(
+			"/positionSec: missing",
 		);
+		expect(checkSpokenResult("spoken.progress", {})).toBeNull();
+		expect(result("spoken.progress", { syncedSec: -1 })).toEqual({
+			ok: true,
+			value: {},
+			dropped: ["/syncedSec"],
+		});
 	});
 
 	it("checks spoken.history", () => {
@@ -70,14 +79,23 @@ describe("spoken.library", () => {
 			checkSpokenResult("spoken.history", { entries });
 		expect(checkSpokenQuery("spoken.history", {})).toBe("needs id");
 		expect(check(entry, { ...entry, reason: "jump", here: true })).toBeNull();
-		for (const bad of [
-			{ at: "never" },
-			{ fromSec: -1 },
-			{ reason: "because" },
-			{ device: 3 },
-		])
-			expect(check({ ...entry, ...bad })).toBe("bad entry");
-		expect(check(...Array(61).fill(entry))).toBe("bad entries");
+		expect(check({ ...entry, at: "never" })).toBe(
+			"/entries/0/at: not a valid instant",
+		);
+		expect(check({ ...entry, fromSec: -1 })).toBe(
+			"/entries/0/fromSec: out of range",
+		);
+		expect(
+			result("spoken.history", {
+				entries: [{ ...entry, reason: "because", device: 3 }],
+			}),
+		).toMatchObject({
+			ok: true,
+			dropped: ["/entries/0/device", "/entries/0/reason"],
+		});
+		expect(check(...Array(61).fill(entry))).toBe(
+			"/entries: more than 60 entries",
+		);
 	});
 
 	it("is a query capability with checked state", () => {
@@ -86,14 +104,14 @@ describe("spoken.library", () => {
 		);
 		expect(checkCapabilityData("spoken.library", state)).toBeNull();
 		expect(checkCapabilityData("spoken.library", { ...state, owner: 3 })).toBe(
-			"needs an owner",
+			"/owner: expected text",
 		);
 		expect(
 			checkCapabilityData("spoken.library", {
 				...state,
 				categories: ["track"],
 			}),
-		).toBe("bad categories");
+		).toBe("/categories/0: not one of the allowed values");
 	});
 
 	it("checks query parameters", () => {
@@ -136,7 +154,7 @@ describe("spoken.library", () => {
 			checkSpokenResult("spoken.home", {
 				shelves: [{ kind: "favourites", items: [] }],
 			}),
-		).toBe("bad shelf");
+		).toBe("/shelves/0/kind: not one of the allowed values");
 		const detail: SpokenDetail = {
 			...book,
 			chapters: [
@@ -149,16 +167,16 @@ describe("spoken.library", () => {
 			checkSpokenResult("spoken.item", { item: detail, children: [] }),
 		).toBeNull();
 		expect(
-			checkSpokenResult("spoken.item", {
+			result("spoken.item", {
 				item: { ...detail, chapters: [{ title: "x", startSec: 5, endSec: 1 }] },
 				children: [],
 			}),
-		).toBe("bad chapter");
+		).toMatchObject({ ok: true, dropped: ["/item/chapters"] });
 		expect(
-			checkSpokenResult("spoken.list", {
+			result("spoken.list", {
 				items: [{ ...book, progress: { positionSec: 1 } }],
 			}),
-		).toBe("bad progress");
+		).toMatchObject({ ok: true, dropped: ["/items/0/progress"] });
 		const play = {
 			tracks: [
 				{ ref: "t-1", startSec: 0, durationSec: 600 },
@@ -170,17 +188,18 @@ describe("spoken.library", () => {
 		};
 		expect(checkSpokenResult("spoken.play", play)).toBeNull();
 		expect(checkSpokenResult("spoken.play", { ...play, tracks: [] })).toBe(
-			"needs tracks",
+			"the value: needs tracks",
 		);
 		expect(
 			checkSpokenResult("spoken.play", {
 				...play,
 				tracks: [{ ref: "https://x/y", startSec: 0, durationSec: 1 }],
 			}),
-		).toBe("bad track");
-		expect(checkSpokenResult("spoken.play", { ...play, rate: 3 })).toBe(
-			"bad rate",
-		);
+		).toBe("/tracks/0/ref: not a valid ref");
+		expect(result("spoken.play", { ...play, rate: 3 })).toMatchObject({
+			ok: true,
+			dropped: ["/rate"],
+		});
 	});
 
 	it("prefixes ids and maps covers and track refs", () => {

@@ -3,6 +3,7 @@
  * forms so password managers can save and fill them (R9); every other path is the console.
  */
 import "@skyhold/ui-kit/tokens.css";
+import "@skyhold/ui-kit/isolate.css";
 import "./style.css";
 import { createApp } from "vue";
 import App from "./App.vue";

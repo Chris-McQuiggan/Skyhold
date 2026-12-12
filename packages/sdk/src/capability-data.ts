@@ -1,22 +1,38 @@
-import { checkListsState, type ListsState } from "./lists";
-import { checkPhotosState, type PhotosState } from "./photos";
-import { checkRecipesState, type RecipesState } from "./recipes";
+import { LISTS_STATE_SPEC, type ListsState } from "./lists";
+import { PHOTOS_STATE_SPEC, type PhotosState } from "./photos";
+import { RECIPES_STATE_SPEC, type RecipesState } from "./recipes";
 import {
-	checkTvLiveState,
-	checkVideoLibraryState,
+	TV_LIVE_STATE_SPEC,
+	VIDEO_LIBRARY_STATE_SPEC,
 	type TvLiveState,
 	type VideoLibraryState,
 } from "./video";
-import { checkSpokenLibraryState, type SpokenLibraryState } from "./spoken";
-import { checkCameraState, type CameraState } from "./camera";
-import { checkEntitiesState, type EntitiesState } from "./entities";
+import { SPOKEN_LIBRARY_STATE_SPEC, type SpokenLibraryState } from "./spoken";
+import { CAMERA_STATE_SPEC, type CameraState } from "./camera";
+import { ENTITIES_STATE_SPEC, type EntitiesState } from "./entities";
 import {
-	checkMediaLibraryState,
-	checkMediaPlayersState,
+	MEDIA_LIBRARY_STATE_SPEC,
+	MEDIA_PLAYERS_STATE_SPEC,
 	type MediaLibraryState,
 	type MediaPlayersState,
 } from "./media-capabilities";
-import { isNum, isObj, isStr } from "./check";
+import {
+	bool,
+	colour,
+	count,
+	dateOrInstant,
+	id,
+	instant,
+	lines,
+	list,
+	num,
+	oneOf,
+	opt,
+	project,
+	refine,
+	text,
+	type Spec,
+} from "./project";
 
 /**
  * Capability data shapes, version 1 (design 5.3). Providers send these in `state.update`; the
@@ -24,19 +40,21 @@ import { isNum, isObj, isStr } from "./check";
  * degrees Celsius (design 8: metric units).
  */
 
-export type WeatherCondition =
-	| "clear"
-	| "partly-cloudy"
-	| "cloudy"
-	| "fog"
-	| "rain"
-	| "heavy-rain"
-	| "snow"
-	| "sleet"
-	| "hail"
-	| "thunder"
-	| "wind"
-	| "unknown";
+export const WEATHER_CONDITIONS = [
+	"clear",
+	"partly-cloudy",
+	"cloudy",
+	"fog",
+	"rain",
+	"heavy-rain",
+	"snow",
+	"sleet",
+	"hail",
+	"thunder",
+	"wind",
+	"unknown",
+] as const;
+export type WeatherCondition = (typeof WEATHER_CONDITIONS)[number];
 
 export interface WeatherCurrent {
 	condition: WeatherCondition;
@@ -222,6 +240,19 @@ export interface TransitDepartures {
 }
 
 export const MAX_BOARDS = 20;
+
+/** Bounds on the capabilities defined in this file (ADR-041). */
+export const CAPABILITY_LIMITS = {
+	/** A week of hours. */
+	forecastHours: 168,
+	forecastDays: 31,
+	calendars: 100,
+	events: 2000,
+	destinations: 50,
+	transitLines: 100,
+	attribution: 10,
+	platforms: 50,
+} as const;
 export const MAX_BOARD_DEPARTURES = 20;
 
 export interface CapabilityDataMap {
@@ -244,114 +275,164 @@ export interface CapabilityDataMap {
 	entities: EntitiesState;
 }
 
-const isInstant = (v: unknown) => isStr(v) && !Number.isNaN(Date.parse(v));
-const isAttribution = (v: unknown) =>
-	v === undefined || (Array.isArray(v) && v.length <= 10 && v.every(isStr));
+// ---- Projection (ADR-041) -------------------------------------------------------------------
 
-function isDeparture(d: unknown): boolean {
-	return (
-		isObj(d) &&
-		isStr(d.id) &&
-		isStr(d.destination) &&
-		DEPARTURE_STATES.includes(d.state as DepartureState) &&
-		[d.scheduledAt, d.expectedAt].some((t) => t !== undefined) &&
-		[d.scheduledAt, d.expectedAt].every(
-			(t) => t === undefined || isInstant(t),
-		) &&
-		(d.colour === undefined ||
-			(isStr(d.colour) && /^#[0-9a-f]{6}$/i.test(d.colour)))
-	);
-}
+const condition = oneOf(WEATHER_CONDITIONS);
+const forecastEntry: Spec<WeatherForecastEntry> = {
+	// Daily entries may be a calendar date.
+	time: dateOrInstant(),
+	condition,
+	temperature: num(),
+	low: opt(num()),
+	precipitationProbability: opt(num({ min: 0, max: 100 })),
+};
+const attribution = list(text(), CAPABILITY_LIMITS.attribution);
+const departure = refine<Departure>(
+	{
+		id: id(),
+		destination: text(),
+		via: opt(text()),
+		line: opt(text()),
+		colour: opt(colour()),
+		platform: opt(text()),
+		scheduledAt: opt(instant()),
+		expectedAt: opt(instant()),
+		state: oneOf(DEPARTURE_STATES),
+		reason: opt(lines()),
+	},
+	(d) =>
+		d.scheduledAt === undefined && d.expectedAt === undefined
+			? "needs scheduledAt or expectedAt"
+			: null,
+);
 
-function isBoard(b: unknown): boolean {
-	return (
-		isObj(b) &&
-		isStr(b.id) &&
-		isStr(b.name) &&
-		Array.isArray(b.departures) &&
-		b.departures.length <= MAX_BOARD_DEPARTURES &&
-		b.departures.every(isDeparture) &&
-		(b.platforms === undefined ||
-			(Array.isArray(b.platforms) && b.platforms.every(isStr))) &&
-		(b.withoutPlatform === undefined || isNum(b.withoutPlatform)) &&
-		(b.problem === undefined ||
-			(BOARD_PROBLEMS as readonly unknown[]).includes(b.problem)) &&
-		(b.updatedAt === undefined || isInstant(b.updatedAt))
-	);
+/**
+ * The spec for each capability's state (ADR-041): the only validator of provider data. Every
+ * capability a provider may publish is here; any other is refused.
+ */
+export const CAPABILITY_SPECS: {
+	readonly [C in keyof CapabilityDataMap]: Spec<CapabilityDataMap[C]>;
+} = {
+	"weather.current": {
+		condition,
+		temperature: num(),
+		high: opt(num()),
+		low: opt(num()),
+		updatedAt: instant(),
+	},
+	"weather.forecast": {
+		hourly: list(forecastEntry, CAPABILITY_LIMITS.forecastHours),
+		daily: list(forecastEntry, CAPABILITY_LIMITS.forecastDays),
+		updatedAt: instant(),
+	},
+	"calendar.events": {
+		calendars: list({ id: id(), name: text() }, CAPABILITY_LIMITS.calendars),
+		events: list(
+			{
+				id: id(),
+				calendarId: id(),
+				title: text(),
+				start: dateOrInstant(),
+				end: dateOrInstant(),
+				allDay: bool,
+				location: opt(text()),
+				description: opt(lines()),
+			},
+			CAPABILITY_LIMITS.events,
+		),
+		rangeStart: dateOrInstant(),
+		rangeEnd: dateOrInstant(),
+		updatedAt: instant(),
+	},
+	presence: { occupied: bool, since: instant() },
+	"travel.time": {
+		destinations: list(
+			{
+				id: opt(id()),
+				name: text(),
+				minutes: num({ min: 0 }),
+				usualMinutes: opt(num({ min: 0 })),
+				updatedAt: instant(),
+			},
+			CAPABILITY_LIMITS.destinations,
+		),
+	},
+	"transit.status": {
+		lines: list(
+			{
+				id: id(),
+				name: text(),
+				status: oneOf(TRANSIT_SEVERITY),
+				colour: opt(colour()),
+				detail: opt(lines()),
+				scope: opt(oneOf({ operator: true })),
+				updatedAt: instant(),
+			},
+			CAPABILITY_LIMITS.transitLines,
+		),
+		attribution: opt(attribution),
+	},
+	"transit.departures": {
+		boards: list(
+			{
+				id: id(),
+				name: text(),
+				platforms: opt(list(id(), CAPABILITY_LIMITS.platforms)),
+				departures: list(departure, MAX_BOARD_DEPARTURES),
+				withoutPlatform: opt(count()),
+				problem: opt(oneOf(BOARD_PROBLEMS)),
+				updatedAt: opt(instant()),
+			},
+			MAX_BOARDS,
+		),
+		attribution: opt(attribution),
+	},
+	photos: PHOTOS_STATE_SPEC,
+	lists: LISTS_STATE_SPEC,
+	recipes: RECIPES_STATE_SPEC,
+	"media.library": MEDIA_LIBRARY_STATE_SPEC,
+	"media.players": MEDIA_PLAYERS_STATE_SPEC,
+	"video.library": VIDEO_LIBRARY_STATE_SPEC,
+	"tv.live": TV_LIVE_STATE_SPEC,
+	"spoken.library": SPOKEN_LIBRARY_STATE_SPEC,
+	"camera.stream": CAMERA_STATE_SPEC,
+	entities: ENTITIES_STATE_SPEC,
+};
+
+const specFor = (capability: string): unknown =>
+	Object.hasOwn(CAPABILITY_SPECS, capability)
+		? (CAPABILITY_SPECS as Record<string, unknown>)[capability]
+		: undefined;
+
+/**
+ * Check and project capability data from a provider onto its contract (ADR-041): unknown fields
+ * dropped, every value checked, strings normalised. The value to store with the paths of invalid
+ * optional values dropped from it, or the problem that refuses it. A capability without a spec is
+ * refused, never passed through unchecked.
+ */
+export function acceptCapabilityData(
+	capability: string,
+	data: unknown,
+):
+	| { ok: true; data: unknown; dropped: string[] }
+	| { ok: false; problem: string } {
+	const spec = specFor(capability);
+	if (spec === undefined)
+		return { ok: false, problem: `unknown capability ${capability}` };
+	const projected = project(spec, data);
+	return projected.ok
+		? { ok: true, data: projected.value, dropped: projected.dropped }
+		: { ok: false, problem: projected.error };
 }
 
 /**
- * Structural check of capability data from a provider. Returns an error message, or null if
- * the data is acceptable. Capabilities without a v1 shape yet are accepted as any JSON object.
+ * The problem that would refuse capability data from a provider, or null if it is accepted.
+ * Invalid optional values are not problems: the core drops them (`acceptCapabilityData`).
  */
 export function checkCapabilityData(
 	capability: string,
 	data: unknown,
 ): string | null {
-	if (!isObj(data)) return "data must be an object";
-	switch (capability) {
-		case "weather.current":
-			return isStr(data.condition) && isNum(data.temperature)
-				? null
-				: "needs condition and temperature";
-		case "weather.forecast":
-			return Array.isArray(data.hourly) && Array.isArray(data.daily)
-				? null
-				: "needs hourly and daily";
-		case "calendar.events":
-			return Array.isArray(data.calendars) &&
-				Array.isArray(data.events) &&
-				data.events.length <= 2000
-				? null
-				: "needs calendars and at most 2000 events";
-		case "presence":
-			return typeof data.occupied === "boolean" ? null : "needs occupied";
-		case "travel.time":
-			return Array.isArray(data.destinations) ? null : "needs destinations";
-		case "transit.status":
-			return Array.isArray(data.lines) &&
-				data.lines.length <= 100 &&
-				isAttribution(data.attribution) &&
-				data.lines.every(
-					(l) =>
-						isObj(l) &&
-						isStr(l.id) &&
-						isStr(l.name) &&
-						TRANSIT_SEVERITY.includes(l.status as TransitLineState) &&
-						(l.scope === undefined || l.scope === "operator") &&
-						(l.colour === undefined ||
-							(isStr(l.colour) && /^#[0-9a-f]{6}$/i.test(l.colour))),
-				)
-				? null
-				: "needs at most 100 lines with id, name, a known status and an optional #rrggbb colour";
-		case "transit.departures":
-			return Array.isArray(data.boards) &&
-				data.boards.length <= MAX_BOARDS &&
-				data.boards.every(isBoard) &&
-				isAttribution(data.attribution)
-				? null
-				: `needs at most ${MAX_BOARDS} boards, each with at most ${MAX_BOARD_DEPARTURES} timed departures`;
-		case "photos":
-			return checkPhotosState(data);
-		case "lists":
-			return checkListsState(data);
-		case "recipes":
-			return checkRecipesState(data);
-		case "media.library":
-			return checkMediaLibraryState(data);
-		case "media.players":
-			return checkMediaPlayersState(data);
-		case "video.library":
-			return checkVideoLibraryState(data);
-		case "tv.live":
-			return checkTvLiveState(data);
-		case "spoken.library":
-			return checkSpokenLibraryState(data);
-		case "camera.stream":
-			return checkCameraState(data);
-		case "entities":
-			return checkEntitiesState(data);
-		default:
-			return null;
-	}
+	const accepted = acceptCapabilityData(capability, data);
+	return accepted.ok ? null : accepted.problem;
 }

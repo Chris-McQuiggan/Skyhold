@@ -17,6 +17,7 @@ export * from "./probe";
 export * from "./cast";
 export * from "./manifest";
 export * from "./net";
+export * from "./project";
 export * from "./keepalive";
 export * from "./rest";
 export * from "./version";

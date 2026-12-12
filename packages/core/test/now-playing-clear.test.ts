@@ -149,7 +149,7 @@ describe("clearing paused media from Now playing", () => {
 									p("hub", { hub: true, state }),
 									p("room", { room: true }),
 								],
-								updatedAt: "x",
+								updatedAt: "2026-01-01T08:00:00Z",
 							});
 						publish("paused");
 					},

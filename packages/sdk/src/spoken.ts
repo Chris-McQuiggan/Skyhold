@@ -15,17 +15,34 @@
  * the provider instance (ADR-020). Covers and audio travel only as `MediaRef`s (ADR-019). Times
  * are ISO 8601 instants; durations and positions are seconds from the start of the item.
  */
-import type { MediaArtwork, MediaChapter } from "./media-capabilities";
-import { isMediaRef, type MediaRef } from "./media-ref";
 import {
-	checkEach,
-	isObj,
-	isStr,
-	type MapString,
-	type Obj,
-	optImageRefs,
-	optLimit,
-} from "./check";
+	MEDIA_ARTWORK_SPEC,
+	mediaChapterSpec,
+	type MediaArtwork,
+	type MediaChapter,
+} from "./media-capabilities";
+import {
+	bool,
+	check,
+	checkNamed,
+	count,
+	cursor,
+	exactly,
+	id,
+	instant,
+	lines,
+	list,
+	num,
+	oneOf,
+	opt,
+	ref,
+	refine,
+	text,
+	type ResultSpecs,
+	type Spec,
+} from "./project";
+import type { MediaRef } from "./media-ref";
+import { isObj, isStr, type MapString, type Obj, optLimit } from "./check";
 
 export const SPOKEN_SCHEMA_VERSION = 1;
 
@@ -240,6 +257,12 @@ export const SPOKEN_LIMITS = {
 	tracks: 1000,
 	searchText: 200,
 	descriptionChars: 20_000,
+	/** Paragraphs of a description. */
+	paragraphs: 1000,
+	/** Authors or narrators of one item. */
+	names: 50,
+	/** Series one item belongs to. */
+	series: 20,
 	/** Longest item: a week of audio. */
 	maxSec: 7 * 86_400,
 } as const;
@@ -254,107 +277,18 @@ const isSec = (v: unknown): v is number =>
 	v >= 0 &&
 	v <= SPOKEN_LIMITS.maxSec;
 const optSec = (v: unknown) => v === undefined || isSec(v);
-const optStr = (v: unknown, max = 1000) =>
-	v === undefined || (isStr(v) && v.length <= max);
-const optTime = (v: unknown) =>
-	v === undefined || (isStr(v) && !Number.isNaN(Date.parse(v)));
-const strings = (v: unknown) =>
-	v === undefined ||
-	(Array.isArray(v) &&
-		v.length <= 50 &&
-		v.every((s) => isStr(s) && s.length <= 500));
 
-function checkChapters(v: unknown): string | null {
-	if (v === undefined) return null;
-	if (!Array.isArray(v) || v.length > SPOKEN_LIMITS.chapters)
-		return `at most ${SPOKEN_LIMITS.chapters} chapters`;
-	for (const c of v)
-		if (
-			!isObj(c) ||
-			!isStr(c.title) ||
-			!isSec(c.startSec) ||
-			!isSec(c.endSec) ||
-			c.endSec < c.startSec
-		)
-			return "bad chapter";
-	return null;
-}
-
+/** Check one item against its spec (ADR-041): the problem that refuses it, or null. */
 export function checkSpokenItem(i: unknown): string | null {
-	if (!isObj(i)) return "item must be an object";
-	if (!isId(i.id)) return "item needs an id";
-	if (!SPOKEN_ITEM_KINDS.includes(i.kind as SpokenKind))
-		return "unknown item kind";
-	if (!isStr(i.title) || i.title.length > 1000) return "item needs a title";
-	if (!strings(i.authors) || !strings(i.narrators))
-		return "bad authors or narrators";
-	if (i.series !== undefined) {
-		if (!Array.isArray(i.series) || i.series.length > 20) return "bad series";
-		for (const s of i.series)
-			if (!isObj(s) || !isId(s.id) || !isStr(s.name) || !optStr(s.sequence, 50))
-				return "bad series";
-	}
-	if (
-		i.podcast !== undefined &&
-		!(isObj(i.podcast) && isId(i.podcast.id) && isStr(i.podcast.title))
-	)
-		return "bad podcast";
-	if (!optSec(i.durationSec)) return "bad duration";
-	if (!optImageRefs(i.cover)) return "bad cover refs";
-	if (!optTime(i.publishedAt) || !optTime(i.addedAt)) return "bad times";
-	if (i.progress !== undefined) {
-		const p = i.progress;
-		if (
-			!isObj(p) ||
-			!isSec(p.positionSec) ||
-			typeof p.finished !== "boolean" ||
-			!optTime(p.lastListenedAt)
-		)
-			return "bad progress";
-	}
-	if (
-		i.count !== undefined &&
-		!(Number.isInteger(i.count) && (i.count as number) >= 0)
-	)
-		return "bad count";
-	if (typeof i.playable !== "boolean") return "needs playable";
-	return null;
+	return check(SPOKEN_ITEM_SPEC, i);
 }
 
-function checkDetail(i: unknown): string | null {
-	const problem = checkSpokenItem(i);
-	if (problem) return problem;
-	const d = i as Obj;
-	const chapters = checkChapters(d.chapters);
-	if (chapters) return chapters;
-	if (d.description !== undefined) {
-		if (
-			!Array.isArray(d.description) ||
-			!d.description.every(isStr) ||
-			d.description.join("").length > SPOKEN_LIMITS.descriptionChars
-		)
-			return "bad description";
-	}
-	return null;
-}
-
-const checkItems = (v: unknown, max: number) =>
-	checkEach(v, max, checkSpokenItem);
-
+/**
+ * Check spoken library state against its spec (ADR-041): the problem that refuses it, or null.
+ * Invalid optional values are not problems: the core drops them.
+ */
 export function checkSpokenLibraryState(data: unknown): string | null {
-	if (!isObj(data)) return "data must be an object";
-	if (data.version !== SPOKEN_SCHEMA_VERSION) return "unsupported version";
-	if (!isStr(data.owner) || data.owner.length > 200) return "needs an owner";
-	if (
-		!Array.isArray(data.categories) ||
-		!data.categories.every((c) =>
-			SPOKEN_CATEGORIES.includes(c as SpokenCategory),
-		)
-	)
-		return "bad categories";
-	if (!isObj(data.features) || typeof data.features.search !== "boolean")
-		return "bad features";
-	return isStr(data.updatedAt) ? null : "needs updatedAt";
+	return check(SPOKEN_LIBRARY_STATE_SPEC, data);
 }
 
 export function checkSpokenQuery(name: string, params: unknown): string | null {
@@ -415,107 +349,15 @@ export function checkSpokenQuery(name: string, params: unknown): string | null {
 	}
 }
 
+/**
+ * Check a provider's query result against its spec (ADR-041): the problem that refuses it, or
+ * null. Invalid optional values are not problems: the core drops them.
+ */
 export function checkSpokenResult(
 	name: string,
 	result: unknown,
 ): string | null {
-	if (!isObj(result)) return "result must be an object";
-	switch (name) {
-		case "spoken.home": {
-			if (
-				!Array.isArray(result.shelves) ||
-				result.shelves.length > SPOKEN_LIMITS.shelves
-			)
-				return "bad shelves";
-			for (const s of result.shelves) {
-				if (
-					!isObj(s) ||
-					!SPOKEN_SHELF_KINDS.includes(s.kind as SpokenShelfKind)
-				)
-					return "bad shelf";
-				const p = checkItems(s.items, SPOKEN_LIMITS.page);
-				if (p) return p;
-			}
-			return null;
-		}
-		case "spoken.list":
-			if (result.next !== undefined && !isId(result.next)) return "bad next";
-			if (
-				result.total !== undefined &&
-				!(Number.isInteger(result.total) && (result.total as number) >= 0)
-			)
-				return "bad total";
-			return checkItems(result.items, SPOKEN_LIMITS.page);
-		case "spoken.item":
-			if (!optStr(result.owner, 200)) return "bad owner";
-			return (
-				checkDetail(result.item) ??
-				checkItems(result.children, SPOKEN_LIMITS.children)
-			);
-		case "spoken.search":
-			return checkItems(result.items, SPOKEN_LIMITS.page);
-		case "spoken.play": {
-			if (
-				!Array.isArray(result.tracks) ||
-				result.tracks.length === 0 ||
-				result.tracks.length > SPOKEN_LIMITS.tracks
-			)
-				return "needs tracks";
-			for (const t of result.tracks)
-				if (
-					!isObj(t) ||
-					!isMediaRef(t.ref) ||
-					!isSec(t.startSec) ||
-					!isSec(t.durationSec)
-				)
-					return "bad track";
-			const chapters = checkChapters(result.chapters);
-			if (chapters) return chapters;
-			if (!isSec(result.durationSec) || !isSec(result.startSec))
-				return "bad times";
-			if (!optSec(result.serverPositionSec)) return "bad serverPositionSec";
-			if (
-				result.rate !== undefined &&
-				!(
-					typeof result.rate === "number" &&
-					result.rate >= 0.75 &&
-					result.rate <= 2
-				)
-			)
-				return "bad rate";
-			return null;
-		}
-		case "spoken.history":
-			if (
-				!Array.isArray(result.entries) ||
-				result.entries.length > SPOKEN_LIMITS.history
-			)
-				return "bad entries";
-			for (const e of result.entries)
-				if (
-					!isObj(e) ||
-					!isStr(e.at) ||
-					!optTime(e.at) ||
-					!isSec(e.fromSec) ||
-					!isSec(e.toSec) ||
-					!optStr(e.device, 100) ||
-					!optSec(e.listenedSec) ||
-					(e.here !== undefined && typeof e.here !== "boolean") ||
-					(e.reason !== undefined &&
-						!["jump", "elsewhere", "replaced", "restored", "cleared"].includes(
-							e.reason as string,
-						))
-				)
-					return "bad entry";
-			return null;
-		case "spoken.resume":
-			if (!isSec(result.positionSec)) return "bad position";
-			return optSec(result.syncedSec) ? null : "bad syncedSec";
-		case "spoken.progress":
-			return optSec(result.syncedSec) ? null : "bad syncedSec";
-		default:
-			return `unknown query ${name}`;
-	}
+	return checkNamed(SPOKEN_RESULT_SPECS, name, result, `unknown query ${name}`);
 }
 
 // ---- Id and ref mapping (ADR-019, ADR-020) --------------------------------------------------
@@ -593,3 +435,128 @@ export function mapSpokenRefs(
 		};
 	return mapResult(value, (i) => itemRefs(i, fn));
 }
+
+// ---- Projection (ADR-041) -------------------------------------------------------------------
+
+const category = oneOf({
+	audiobook: true,
+	author: true,
+	series: true,
+	podcast: true,
+});
+const sec = () => num({ min: 0, max: SPOKEN_LIMITS.maxSec });
+const names = () => list(text(500), SPOKEN_LIMITS.names);
+const chapters = () =>
+	list(mediaChapterSpec(SPOKEN_LIMITS.maxSec), SPOKEN_LIMITS.chapters);
+
+export const SPOKEN_ITEM_SPEC: Spec<SpokenItem> = {
+	id: id(),
+	kind: oneOf({
+		audiobook: true,
+		author: true,
+		series: true,
+		podcast: true,
+		episode: true,
+	}),
+	title: text(),
+	authors: opt(names()),
+	narrators: opt(names()),
+	series: opt(
+		list(
+			{ id: id(), name: text(), sequence: opt(text(50)) },
+			SPOKEN_LIMITS.series,
+		),
+	),
+	podcast: opt({ id: id(), title: text() }),
+	durationSec: opt(sec()),
+	cover: opt(MEDIA_ARTWORK_SPEC),
+	publishedAt: opt(instant()),
+	addedAt: opt(instant()),
+	progress: opt({
+		positionSec: sec(),
+		finished: bool,
+		lastListenedAt: opt(instant()),
+	}),
+	count: opt(count()),
+	playable: bool,
+};
+const items = (max: number) => list(SPOKEN_ITEM_SPEC, max);
+
+export const SPOKEN_LIBRARY_STATE_SPEC: Spec<SpokenLibraryState> = {
+	version: exactly(SPOKEN_SCHEMA_VERSION),
+	owner: text(200),
+	categories: list(category, 4),
+	features: { search: bool },
+	updatedAt: instant(),
+};
+
+export const SPOKEN_RESULT_SPECS: ResultSpecs<SpokenQueries> = {
+	"spoken.home": {
+		shelves: list(
+			{ kind: oneOf(SPOKEN_SHELF_KINDS), items: items(SPOKEN_LIMITS.page) },
+			SPOKEN_LIMITS.shelves,
+		),
+	},
+	"spoken.list": {
+		items: items(SPOKEN_LIMITS.page),
+		next: opt(cursor()),
+		total: opt(count()),
+	},
+	"spoken.item": {
+		item: {
+			...SPOKEN_ITEM_SPEC,
+			chapters: opt(chapters()),
+			description: opt(
+				refine<string[]>(
+					list(lines(SPOKEN_LIMITS.descriptionChars), SPOKEN_LIMITS.paragraphs),
+					(d) =>
+						d.join("").length <= SPOKEN_LIMITS.descriptionChars
+							? null
+							: "description is too long",
+				),
+			),
+		},
+		children: items(SPOKEN_LIMITS.children),
+		owner: opt(text(200)),
+	},
+	"spoken.search": { items: items(SPOKEN_LIMITS.page) },
+	"spoken.play": refine<SpokenQueries["spoken.play"]["result"]>(
+		{
+			tracks: list(
+				{ ref: ref(), startSec: sec(), durationSec: sec() },
+				SPOKEN_LIMITS.tracks,
+			),
+			chapters: opt(chapters()),
+			durationSec: sec(),
+			startSec: sec(),
+			serverPositionSec: opt(sec()),
+			rate: opt(num({ min: 0.75, max: 2 })),
+		},
+		(p) => (p.tracks.length > 0 ? null : "needs tracks"),
+	),
+	"spoken.resume": { positionSec: sec(), syncedSec: opt(sec()) },
+	"spoken.history": {
+		entries: list(
+			{
+				at: instant(),
+				fromSec: sec(),
+				toSec: sec(),
+				device: opt(text(100)),
+				here: opt(bool),
+				listenedSec: opt(sec()),
+				reason: opt(
+					oneOf({
+						jump: true,
+						elsewhere: true,
+						replaced: true,
+						restored: true,
+						cleared: true,
+					}),
+				),
+			},
+			SPOKEN_LIMITS.history,
+		),
+		partial: opt(bool),
+	},
+	"spoken.progress": { syncedSec: opt(sec()) },
+};

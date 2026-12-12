@@ -71,7 +71,8 @@ describe("plugin host", () => {
 				() => ({
 					...weatherPlugin(),
 					start(ctx) {
-						report = (status) => ctx.health(status, "Detail", "admin");
+						report = (status) =>
+							ctx.health(status, "Detail\u0000\nmore", "admin");
 					},
 				}),
 				{ launches: 0 },
@@ -88,6 +89,62 @@ describe("plugin host", () => {
 			await vi.advanceTimersByTimeAsync(0);
 			expect(item()).toMatchObject({ status, visibility: "display" });
 		}
+		// One clean line, whatever the plugin sends (ADR-041).
+		expect(core.state.get("plugins.instances.wx")).toMatchObject({
+			reason: "Detail more",
+		});
+	});
+
+	it("shows refused data as a degraded instance with stale data until valid data arrives (ADR-041)", async () => {
+		let send: (data: unknown) => void = () => {};
+		let report: (status: "ok" | "degraded") => void = () => {};
+		const core = makeCore({
+			pluginLauncher: inProcess(
+				() => ({
+					...weatherPlugin(),
+					start(ctx) {
+						send = (data) => ctx.publish("weather.current", data);
+						report = (status) => ctx.health(status);
+					},
+				}),
+				{ launches: 0 },
+			),
+		});
+		core.plugins.add(config());
+		await vi.advanceTimersByTimeAsync(0);
+		const good = {
+			condition: "rain",
+			temperature: 12,
+			updatedAt: "2026-11-22T07:00:00Z",
+		};
+		const weather = () =>
+			core.state.get("plugins.capabilities.weather.current");
+		const item = () => core.state.get("health.items")["plugin:wx"];
+		send(good);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(weather()).toMatchObject({ stale: false });
+		expect(item()).toMatchObject({ status: "ok" });
+
+		send({ ...good, temperature: "hot" });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(weather()).toMatchObject({ stale: true, data: { temperature: 12 } });
+		expect(item()).toMatchObject({
+			status: "degraded",
+			visibility: "display",
+			reason: expect.stringContaining("weather.current"),
+		});
+		// The plugin saying it is well does not make refused data fresh.
+		report("ok");
+		await vi.advanceTimersByTimeAsync(0);
+		expect(weather()).toMatchObject({ stale: true });
+		expect(item()).toMatchObject({ status: "degraded" });
+
+		// An invalid optional value is dropped; the update is accepted.
+		send({ ...good, temperature: 9, high: "warm" });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(weather()).toMatchObject({ stale: false, data: { temperature: 9 } });
+		expect(weather()?.data).not.toHaveProperty("high");
+		expect(item()).toMatchObject({ status: "ok" });
 	});
 
 	it("starts an instance, receives capability data and makes elements visible", async () => {

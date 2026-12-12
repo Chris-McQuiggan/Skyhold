@@ -14,15 +14,25 @@
  */
 import type { MediaRef } from "./media-ref";
 import {
-	checkEach,
-	isNum,
-	isObj,
-	isStr,
-	type MapString,
-	optBool,
-	optImageRefs,
-	optLimit,
-} from "./check";
+	bool,
+	check,
+	checkNamed,
+	count,
+	cursor,
+	exactly,
+	id,
+	instant,
+	list,
+	num,
+	oneOf,
+	opt,
+	ref,
+	refine,
+	text,
+	type ResultSpecs,
+	type Spec,
+} from "./project";
+import { isObj, isStr, type MapString, optBool, optLimit } from "./check";
 
 export const MEDIA_SCHEMA_VERSION = 1;
 
@@ -231,6 +241,9 @@ export const MEDIA_QUERY_LIMITS = {
 	children: 2000,
 	players: 100,
 	searchText: 200,
+	/** Artists of one item, or members of one group. */
+	names: 50,
+	chapters: 1000,
 } as const;
 
 /** The commands a `media.players` provider receives, with its own ids (ADR-021). */
@@ -253,104 +266,26 @@ export const PLAYER_COMMANDS = [
 
 const isId = (v: unknown): v is string =>
 	isStr(v) && v.length > 0 && v.length <= 500;
-const optStr = (v: unknown) => v === undefined || isStr(v);
-const optNum = (v: unknown) => v === undefined || (isNum(v) && v >= 0);
-const strings = (v: unknown) =>
-	v === undefined || (Array.isArray(v) && v.length <= 50 && v.every(isStr));
 
+/** Check one item against its spec (ADR-041): the problem that refuses it, or null. */
 export function checkMediaItem(i: unknown): string | null {
-	if (!isObj(i)) return "item must be an object";
-	if (!isId(i.id)) return "item needs an id";
-	if (!MEDIA_KINDS.includes(i.kind as MediaKind)) return "unknown item kind";
-	if (!isStr(i.name)) return "item needs a name";
-	if (!strings(i.artists) || !optStr(i.album)) return "bad artists or album";
-	if (!optNum(i.durationSec)) return "bad duration";
-	if (!optImageRefs(i.artwork)) return "bad artwork refs";
-	if (typeof i.playable !== "boolean" || !optBool(i.favourite))
-		return "needs playable";
-	return null;
+	return check(MEDIA_ITEM_SPEC, i);
 }
 
-function checkPlayer(p: unknown): string | null {
-	if (!isObj(p)) return "player must be an object";
-	if (!isId(p.id) || !isStr(p.name)) return "player needs an id and a name";
-	if (!["speaker", "group", "hub"].includes(p.type as string))
-		return "bad player type";
-	if (typeof p.available !== "boolean") return "player needs available";
-	if (!["playing", "paused", "idle"].includes(p.state as string))
-		return "bad player state";
-	if (p.item !== undefined) {
-		const i = p.item;
-		if (!isObj(i) || !isStr(i.title)) return "item needs a title";
-		if (!strings(i.artists) || !optStr(i.album) || !optImageRefs(i.artwork))
-			return "bad now playing item";
-		if (!optNum(i.durationSec)) return "bad duration";
-	}
-	if (!optNum(p.positionSec) || !optNum(p.positionAt)) return "bad position";
-	if (
-		p.volume !== undefined &&
-		!(isNum(p.volume) && p.volume >= 0 && p.volume <= 100)
-	)
-		return "volume must be 0 to 100";
-	if (
-		!optBool(p.muted) ||
-		!optBool(p.shuffle) ||
-		!optBool(p.hub) ||
-		!optBool(p.room) ||
-		!optBool(p.ownSource)
-	)
-		return "bad flags";
-	if (
-		p.repeat !== undefined &&
-		!["off", "one", "all"].includes(p.repeat as string)
-	)
-		return "bad repeat";
-	if (
-		!strings(p.members) ||
-		!optStr(p.activeGroup) ||
-		!optStr(p.unavailableReason)
-	)
-		return "bad group fields";
-	if (!optNum(p.maxVolume)) return "bad maxVolume";
-	if (p.controls !== undefined) {
-		const c = p.controls;
-		if (
-			!isObj(c) ||
-			!optBool(c.next) ||
-			!optBool(c.previous) ||
-			!optBool(c.seek)
-		)
-			return "bad controls";
-	}
-	return null;
-}
-
+/**
+ * Check media library state against its spec (ADR-041): the problem that refuses it, or null.
+ * Invalid optional values are not problems: the core drops them.
+ */
 export function checkMediaLibraryState(data: unknown): string | null {
-	if (!isObj(data)) return "data must be an object";
-	if (data.version !== MEDIA_SCHEMA_VERSION) return "unsupported version";
-	if (
-		!Array.isArray(data.categories) ||
-		!data.categories.every((c) => MEDIA_KINDS.includes(c as MediaKind))
-	)
-		return "bad categories";
-	if (!isObj(data.features) || typeof data.features.searchSources !== "boolean")
-		return "bad features";
-	return isStr(data.updatedAt) ? null : "needs updatedAt";
+	return check(MEDIA_LIBRARY_STATE_SPEC, data);
 }
 
+/**
+ * Check media players state against its spec (ADR-041): the problem that refuses it, or null.
+ * Invalid optional values are not problems: the core drops them.
+ */
 export function checkMediaPlayersState(data: unknown): string | null {
-	if (!isObj(data)) return "data must be an object";
-	if (data.version !== MEDIA_SCHEMA_VERSION) return "unsupported version";
-	if (
-		!Array.isArray(data.players) ||
-		data.players.length > MEDIA_QUERY_LIMITS.players
-	)
-		return `at most ${MEDIA_QUERY_LIMITS.players} players`;
-	for (const p of data.players) {
-		const problem = checkPlayer(p);
-		if (problem) return problem;
-	}
-	return isStr(data.updatedAt) ? null : "needs updatedAt";
+	return check(MEDIA_PLAYERS_STATE_SPEC, data);
 }
 
 export function checkMediaQuery(name: string, params: unknown): string | null {
@@ -420,70 +355,12 @@ export function checkMediaQuery(name: string, params: unknown): string | null {
 	}
 }
 
-const checkItems = (v: unknown, max: number) =>
-	checkEach(v, max, checkMediaItem);
-
+/**
+ * Check a provider's query result against its spec (ADR-041): the problem that refuses it, or
+ * null. Invalid optional values are not problems: the core drops them.
+ */
 export function checkMediaResult(name: string, result: unknown): string | null {
-	if (!isObj(result)) return "result must be an object";
-	switch (name) {
-		case "media.list":
-			if (result.next !== undefined && !isId(result.next)) return "bad next";
-			return checkItems(result.items, MEDIA_QUERY_LIMITS.page);
-		case "media.item":
-			return (
-				checkMediaItem(result.item) ??
-				checkItems(result.children, MEDIA_QUERY_LIMITS.children)
-			);
-		case "media.search":
-		case "media.recent":
-			return checkItems(result.items, MEDIA_QUERY_LIMITS.page);
-		case "media.playback":
-			if (!isStr(result.ref) || !result.ref) return "needs ref";
-			if (result.seek !== "range" && result.seek !== "restart")
-				return "bad seek";
-			return optNum(result.durationSec) && optNum(result.startSec)
-				? null
-				: "bad times";
-		case "media.tracks": {
-			if (result.next !== undefined && !isId(result.next)) return "bad next";
-			const problem = checkItems(result.items, MEDIA_QUERY_LIMITS.children);
-			if (problem) return problem;
-			for (const i of result.items as Array<{ chapters?: unknown }>)
-				if (
-					i.chapters !== undefined &&
-					!(
-						Array.isArray(i.chapters) &&
-						i.chapters.length <= 1000 &&
-						i.chapters.every(
-							(c) =>
-								isObj(c) &&
-								isStr(c.title) &&
-								typeof c.startSec === "number" &&
-								typeof c.endSec === "number",
-						)
-					)
-				)
-					return "bad chapters";
-			return null;
-		}
-		case "media.queue": {
-			if (
-				!Array.isArray(result.entries) ||
-				result.entries.length > MEDIA_QUERY_LIMITS.page
-			)
-				return "bad entries";
-			for (const e of result.entries) {
-				if (!isObj(e) || !isId(e.id)) return "entry needs an id";
-				if (!optNum(e.index)) return "bad index";
-				const p = checkMediaItem(e.item);
-				if (p) return p;
-			}
-			if (result.next !== undefined && !isId(result.next)) return "bad next";
-			return optNum(result.currentIndex) ? null : "bad currentIndex";
-		}
-		default:
-			return `unknown query ${name}`;
-	}
+	return checkNamed(MEDIA_RESULT_SPECS, name, result, `unknown query ${name}`);
 }
 
 // ---- Id and ref mapping (ADR-019, ADR-020) --------------------------------------------------
@@ -617,3 +494,122 @@ export function effectivePlayer(
 		: undefined;
 	return group ?? player;
 }
+
+// ---- Projection (ADR-041) -------------------------------------------------------------------
+
+export const MEDIA_ARTWORK_SPEC: Spec<MediaArtwork> = {
+	small: ref(),
+	screen: ref(),
+	full: ref(),
+};
+/** A chapter: times in seconds from the start, at most `maxSec`, ending no earlier than it starts. */
+export const mediaChapterSpec = (maxSec?: number): Spec<MediaChapter> => {
+	const sec = () =>
+		num({ min: 0, ...(maxSec === undefined ? {} : { max: maxSec }) });
+	return refine<MediaChapter>(
+		{ title: text(), startSec: sec(), endSec: sec() },
+		(c) => (c.endSec >= c.startSec ? null : "ends before it starts"),
+	);
+};
+export const MEDIA_CHAPTER_SPEC = mediaChapterSpec();
+const kind = oneOf(MEDIA_KINDS);
+const sec = () => num({ min: 0 });
+const names = () => list(text(), MEDIA_QUERY_LIMITS.names);
+export const MEDIA_ITEM_SPEC: Spec<MediaItem> = {
+	id: id(),
+	kind,
+	name: text(),
+	artists: opt(names()),
+	album: opt(text()),
+	durationSec: opt(sec()),
+	artwork: opt(MEDIA_ARTWORK_SPEC),
+	playable: bool,
+	favourite: opt(bool),
+};
+const items = (max: number) => list(MEDIA_ITEM_SPEC, max);
+
+export const MEDIA_LIBRARY_STATE_SPEC: Spec<MediaLibraryState> = {
+	version: exactly(MEDIA_SCHEMA_VERSION),
+	categories: list(kind, MEDIA_KINDS.length),
+	features: { searchSources: bool },
+	updatedAt: instant(),
+};
+
+export const MEDIA_PLAYERS_STATE_SPEC: Spec<MediaPlayersState> = {
+	version: exactly(MEDIA_SCHEMA_VERSION),
+	players: list(
+		{
+			id: id(),
+			name: text(),
+			type: oneOf({ speaker: true, group: true, hub: true }),
+			available: bool,
+			unavailableReason: opt(text()),
+			state: oneOf({ playing: true, paused: true, idle: true }),
+			item: opt({
+				title: text(),
+				artists: opt(names()),
+				album: opt(text()),
+				artwork: opt(MEDIA_ARTWORK_SPEC),
+				durationSec: opt(sec()),
+			}),
+			positionSec: opt(sec()),
+			positionAt: opt(num({ min: 0 })),
+			volume: opt(num({ min: 0, max: 100 })),
+			muted: opt(bool),
+			shuffle: opt(bool),
+			repeat: opt(oneOf({ off: true, one: true, all: true })),
+			members: opt(list(id(), MEDIA_QUERY_LIMITS.names)),
+			activeGroup: opt(id()),
+			hub: opt(bool),
+			room: opt(bool),
+			maxVolume: opt(num({ min: 0, max: 100 })),
+			controls: opt({
+				next: opt(bool),
+				previous: opt(bool),
+				seek: opt(bool),
+			}),
+			ownSource: opt(bool),
+		},
+		MEDIA_QUERY_LIMITS.players,
+	),
+	updatedAt: instant(),
+};
+
+export const MEDIA_RESULT_SPECS: ResultSpecs<MediaQueries> = {
+	"media.list": {
+		items: items(MEDIA_QUERY_LIMITS.page),
+		next: opt(cursor()),
+		total: opt(count()),
+	},
+	"media.item": {
+		item: MEDIA_ITEM_SPEC,
+		children: items(MEDIA_QUERY_LIMITS.children),
+	},
+	"media.search": { items: items(MEDIA_QUERY_LIMITS.page) },
+	"media.recent": { items: items(MEDIA_QUERY_LIMITS.page) },
+	"media.playback": {
+		ref: ref(),
+		seek: oneOf({ range: true, restart: true }),
+		durationSec: opt(sec()),
+		startSec: opt(sec()),
+	},
+	"media.tracks": {
+		items: list(
+			{
+				...MEDIA_ITEM_SPEC,
+				chapters: opt(list(MEDIA_CHAPTER_SPEC, MEDIA_QUERY_LIMITS.chapters)),
+			},
+			MEDIA_QUERY_LIMITS.children,
+		),
+		next: opt(cursor()),
+	},
+	"media.queue": {
+		entries: list(
+			{ id: id(), item: MEDIA_ITEM_SPEC, index: opt(count()) },
+			MEDIA_QUERY_LIMITS.page,
+		),
+		currentIndex: opt(count()),
+		next: opt(cursor()),
+		total: opt(count()),
+	},
+};

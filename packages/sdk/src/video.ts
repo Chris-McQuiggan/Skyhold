@@ -13,17 +13,36 @@
  * Playback is the hub's own media session (`media.video`), never a provider player: the core
  * reports progress back to the item's provider as `media.progress` (ADR-030).
  */
-import type { MediaArtwork } from "./media-capabilities";
-import { isMediaRef } from "./media-ref";
+import { MEDIA_ARTWORK_SPEC, type MediaArtwork } from "./media-capabilities";
 import {
-	checkEach,
+	bool,
+	check,
+	checkNamed,
+	count,
+	cursor,
+	exactly,
+	id,
+	instant,
+	language,
+	list,
+	num,
+	refine,
+	lines,
+	oneOf,
+	opt,
+	ref,
+	text,
+	verbatim,
+	type ResultSpecs,
+	type Spec,
+} from "./project";
+import {
 	isNum,
 	isObj,
 	isStr,
 	type MapString,
 	type Obj,
 	optBool,
-	optImageRefs,
 	optLimit,
 } from "./check";
 
@@ -298,6 +317,11 @@ export const VIDEO_LIMITS = {
 	tracks: 100,
 	searchText: 200,
 	timers: 500,
+	libraries: 100,
+	/** Genres of one item. */
+	itemGenres: 50,
+	/** Genres in a library. */
+	genres: 500,
 } as const;
 
 // ---- Checks ----------------------------------------------------------------------------------
@@ -313,171 +337,25 @@ const optInt = (v: unknown) =>
 	v === undefined || (Number.isInteger(v) && (v as number) >= 0);
 const optId = (v: unknown) => v === undefined || isId(v);
 
+/** Check one item against its spec (ADR-041): the problem that refuses it, or null. */
 export function checkVideoItem(i: unknown): string | null {
-	if (!isObj(i)) return "item must be an object";
-	if (!isId(i.id)) return "item needs an id";
-	if (!VIDEO_KINDS.includes(i.kind as VideoKind)) return "unknown item kind";
-	if (!isStr(i.name) || i.name.length > 500) return "item needs a name";
-	if (!optId(i.seriesId) || !optId(i.seasonId)) return "bad series ids";
-	if (!optStr(i.seriesName, 500) || !optStr(i.rating, 50))
-		return "bad series name or rating";
-	if (!optStr(i.overview) || !optStr(i.airedAt, 40)) return "bad text";
-	if (
-		!optInt(i.seasonNumber) ||
-		!optInt(i.episodeNumber) ||
-		!optInt(i.year) ||
-		!optInt(i.unplayedCount)
-	)
-		return "bad numbers";
-	if (!optNum(i.runtimeSec) || !optNum(i.resumeSec)) return "bad times";
-	if (
-		i.genres !== undefined &&
-		!(Array.isArray(i.genres) && i.genres.length <= 50 && i.genres.every(isStr))
-	)
-		return "bad genres";
-	if (!optImageRefs(i.poster) || !optImageRefs(i.wide)) return "bad image refs";
-	if (typeof i.playable !== "boolean" || !optBool(i.played))
-		return "needs playable";
-	return null;
+	return check(VIDEO_ITEM_SPEC, i);
 }
 
-const checkItems = (v: unknown, max: number) =>
-	checkEach(v, max, checkVideoItem);
-
-function checkProgramme(p: unknown): string | null {
-	if (!isObj(p)) return "programme must be an object";
-	if (!isId(p.id) || !isId(p.channelId))
-		return "programme needs an id and a channel";
-	if (!isStr(p.title) || p.title.length > 500) return "programme needs a title";
-	if (!isInstant(p.start) || !isInstant(p.end))
-		return "programme needs start and end instants";
-	if (
-		!optStr(p.episodeTitle, 500) ||
-		!optStr(p.overview) ||
-		!optStr(p.rating, 50)
-	)
-		return "bad programme text";
-	if (!optImageRefs(p.image)) return "bad programme image";
-	if (!optId(p.timer) || !optId(p.seriesTimer)) return "bad timer ids";
-	if (p.flags !== undefined) {
-		const f = p.flags;
-		if (
-			!isObj(f) ||
-			!["film", "series", "news", "kids", "live", "repeat"].every((k) =>
-				optBool(f[k]),
-			)
-		)
-			return "bad programme flags";
-	}
-	return null;
-}
-
-function checkChannel(c: unknown): string | null {
-	if (!isObj(c)) return "channel must be an object";
-	if (!isId(c.id) || !isStr(c.name) || c.name.length > 200)
-		return "channel needs an id and a name";
-	if (!optStr(c.number, 20) || !optImageRefs(c.logo) || !optBool(c.favourite))
-		return "bad channel fields";
-	for (const k of ["now", "next"] as const)
-		if (c[k] !== undefined) {
-			const p = checkProgramme(c[k]);
-			if (p) return p;
-		}
-	return null;
-}
-
-function checkStream(r: Obj): string | null {
-	if (!isMediaRef(r.ref)) return "needs a ref";
-	if (!["range", "restart", "none"].includes(r.seek as string))
-		return "bad seek";
-	if (!optNum(r.durationSec) || !optNum(r.startSec)) return "bad times";
-	if (!optBool(r.live) || !optInt(r.audioTrack) || !optInt(r.subtitle))
-		return "bad stream fields";
-	if (
-		!Array.isArray(r.audioTracks) ||
-		r.audioTracks.length > VIDEO_LIMITS.tracks ||
-		!r.audioTracks.every(
-			(t) =>
-				isObj(t) &&
-				Number.isInteger(t.index) &&
-				isStr(t.label) &&
-				optStr(t.language, 35) &&
-				optBool(t.default),
-		)
-	)
-		return "bad audio tracks";
-	if (
-		!Array.isArray(r.textTracks) ||
-		r.textTracks.length > VIDEO_LIMITS.tracks ||
-		!r.textTracks.every(
-			(t) =>
-				isObj(t) &&
-				Number.isInteger(t.index) &&
-				["subtitles", "captions", "descriptions", "chapters"].includes(
-					t.kind as string,
-				) &&
-				isStr(t.label) &&
-				optStr(t.language, 35) &&
-				optBool(t.default) &&
-				(t.ref === undefined || isMediaRef(t.ref)),
-		)
-	)
-		return "bad text tracks";
-	return null;
-}
-
+/**
+ * Check video library state against its spec (ADR-041): the problem that refuses it, or null.
+ * Invalid optional values are not problems: the core drops them.
+ */
 export function checkVideoLibraryState(data: unknown): string | null {
-	if (!isObj(data)) return "data must be an object";
-	if (data.version !== VIDEO_SCHEMA_VERSION) return "unsupported version";
-	if (
-		!Array.isArray(data.libraries) ||
-		data.libraries.length > 100 ||
-		!data.libraries.every(
-			(l) =>
-				isObj(l) &&
-				isId(l.id) &&
-				isStr(l.name) &&
-				["films", "series", "recordings"].includes(l.kind as string) &&
-				optInt(l.count),
-		)
-	)
-		return "bad libraries";
-	if (data.presentation !== "standard" && data.presentation !== "kids")
-		return "bad presentation";
-	if (
-		!isObj(data.features) ||
-		typeof data.features.search !== "boolean" ||
-		typeof data.features.record !== "boolean"
-	)
-		return "bad features";
-	if (
-		!isObj(data.access) ||
-		typeof data.access.allowed !== "boolean" ||
-		!(
-			data.access.nextAllowedAt === undefined ||
-			isInstant(data.access.nextAllowedAt)
-		)
-	)
-		return "bad access";
-	return isStr(data.updatedAt) ? null : "needs updatedAt";
+	return check(VIDEO_LIBRARY_STATE_SPEC, data);
 }
 
+/**
+ * Check live TV state against its spec (ADR-041): the problem that refuses it, or null. Invalid
+ * optional values are not problems: the core drops them.
+ */
 export function checkTvLiveState(data: unknown): string | null {
-	if (!isObj(data)) return "data must be an object";
-	if (data.version !== VIDEO_SCHEMA_VERSION) return "unsupported version";
-	if (typeof data.available !== "boolean") return "needs available";
-	if (
-		!Array.isArray(data.channels) ||
-		data.channels.length > VIDEO_LIMITS.channels
-	)
-		return `at most ${VIDEO_LIMITS.channels} channels`;
-	for (const c of data.channels) {
-		const p = checkChannel(c);
-		if (p) return p;
-	}
-	if (!isObj(data.features) || typeof data.features.record !== "boolean")
-		return "bad features";
-	return isStr(data.updatedAt) ? null : "needs updatedAt";
+	return check(TV_LIVE_STATE_SPEC, data);
 }
 
 export function checkVideoQuery(name: string, params: unknown): string | null {
@@ -533,102 +411,12 @@ export function checkVideoQuery(name: string, params: unknown): string | null {
 	}
 }
 
+/**
+ * Check a provider's query result against its spec (ADR-041): the problem that refuses it, or
+ * null. Invalid optional values are not problems: the core drops them.
+ */
 export function checkVideoResult(name: string, result: unknown): string | null {
-	if (!isObj(result)) return "result must be an object";
-	switch (name) {
-		case "video.home":
-			for (const k of [
-				"continueWatching",
-				"nextUp",
-				"recentlyAdded",
-				"recentlyRecorded",
-			]) {
-				const p = checkItems(result[k], VIDEO_LIMITS.home);
-				if (p) return `${k}: ${p}`;
-			}
-			return null;
-		case "video.list":
-			if (!optId(result.next)) return "bad next";
-			if (
-				result.genres !== undefined &&
-				!(
-					Array.isArray(result.genres) &&
-					result.genres.length <= 500 &&
-					result.genres.every(isStr)
-				)
-			)
-				return "bad genres";
-			return checkItems(result.items, VIDEO_LIMITS.page);
-		case "video.item":
-			if (!optId(result.nextUp)) return "bad nextUp";
-			return (
-				checkVideoItem(result.item) ??
-				checkItems(result.children, VIDEO_LIMITS.children)
-			);
-		case "video.search":
-			return checkItems(result.items, VIDEO_LIMITS.page);
-		case "video.playback":
-		case "tv.playback":
-			return checkStream(result);
-		case "tv.guide": {
-			if (!optId(result.next) || !optStr(result.cachedAt, 40))
-				return "bad paging";
-			if (!Array.isArray(result.rows) || result.rows.length > VIDEO_LIMITS.page)
-				return "bad rows";
-			let count = 0;
-			for (const row of result.rows) {
-				if (
-					!isObj(row) ||
-					!isId(row.channelId) ||
-					!Array.isArray(row.programmes)
-				)
-					return "bad row";
-				count += row.programmes.length;
-				if (count > VIDEO_LIMITS.programmes) return "too many programmes";
-				for (const p of row.programmes) {
-					const problem = checkProgramme(p);
-					if (problem) return problem;
-				}
-			}
-			return null;
-		}
-		case "tv.programme":
-			return checkProgramme(result.programme);
-		case "tv.recordings":
-			if (
-				!Array.isArray(result.timers) ||
-				result.timers.length > VIDEO_LIMITS.timers ||
-				!result.timers.every(
-					(t) =>
-						isObj(t) &&
-						isId(t.id) &&
-						isId(t.channelId) &&
-						optId(t.programmeId) &&
-						isStr(t.title) &&
-						isInstant(t.start) &&
-						isInstant(t.end) &&
-						(t.state === "scheduled" || t.state === "recording") &&
-						optImageRefs(t.image),
-				)
-			)
-				return "bad timers";
-			if (
-				!Array.isArray(result.series) ||
-				result.series.length > VIDEO_LIMITS.timers ||
-				!result.series.every(
-					(s) =>
-						isObj(s) &&
-						isId(s.id) &&
-						isStr(s.title) &&
-						optId(s.channelId) &&
-						optImageRefs(s.image),
-				)
-			)
-				return "bad series recordings";
-			return null;
-		default:
-			return `unknown query ${name}`;
-	}
+	return checkNamed(VIDEO_RESULT_SPECS, name, result, `unknown query ${name}`);
 }
 
 // ---- Id and ref mapping (ADR-019, ADR-020) ---------------------------------------------------
@@ -845,3 +633,197 @@ export function mapVideoRefs(
 			return value;
 	}
 }
+
+// ---- Projection (ADR-041) -------------------------------------------------------------------
+
+const sec = () => num({ min: 0 });
+const genres = (max: number) => list(verbatim(), max);
+export const VIDEO_ITEM_SPEC: Spec<VideoItem> = {
+	id: id(),
+	kind: oneOf({
+		film: true,
+		series: true,
+		season: true,
+		episode: true,
+		recording: true,
+	}),
+	name: text(500),
+	seriesId: opt(id()),
+	seriesName: opt(text(500)),
+	seasonId: opt(id()),
+	seasonNumber: opt(count()),
+	episodeNumber: opt(count()),
+	year: opt(count()),
+	runtimeSec: opt(sec()),
+	rating: opt(text(50)),
+	overview: opt(lines(10_000)),
+	// Sent back as a filter (`video.list`), so never altered.
+	genres: opt(genres(VIDEO_LIMITS.itemGenres)),
+	poster: opt(MEDIA_ARTWORK_SPEC),
+	wide: opt(MEDIA_ARTWORK_SPEC),
+	resumeSec: opt(sec()),
+	played: opt(bool),
+	unplayedCount: opt(count()),
+	playable: bool,
+	airedAt: opt(instant()),
+};
+const items = (max: number) => list(VIDEO_ITEM_SPEC, max);
+const programme: Spec<Programme> = {
+	id: id(),
+	channelId: id(),
+	title: text(500),
+	episodeTitle: opt(text(500)),
+	start: instant(),
+	end: instant(),
+	overview: opt(lines(10_000)),
+	rating: opt(text(50)),
+	image: opt(MEDIA_ARTWORK_SPEC),
+	flags: opt({
+		film: opt(bool),
+		series: opt(bool),
+		news: opt(bool),
+		kids: opt(bool),
+		live: opt(bool),
+		repeat: opt(bool),
+	}),
+	timer: opt(id()),
+	seriesTimer: opt(id()),
+};
+const stream: Spec<VideoStream> = {
+	ref: ref(),
+	seek: oneOf({ range: true, restart: true, none: true }),
+	durationSec: opt(sec()),
+	startSec: opt(sec()),
+	live: opt(bool),
+	audioTracks: list(
+		{
+			index: num({ int: true }),
+			label: text(),
+			language: opt(language()),
+			default: opt(bool),
+		},
+		VIDEO_LIMITS.tracks,
+	),
+	audioTrack: opt(count()),
+	textTracks: list(
+		{
+			index: num({ int: true }),
+			kind: oneOf({
+				subtitles: true,
+				captions: true,
+				descriptions: true,
+				chapters: true,
+			}),
+			label: text(),
+			language: opt(language()),
+			default: opt(bool),
+			ref: opt(ref()),
+		},
+		VIDEO_LIMITS.tracks,
+	),
+	subtitle: opt(count()),
+};
+
+export const VIDEO_LIBRARY_STATE_SPEC: Spec<VideoLibraryState> = {
+	version: exactly(VIDEO_SCHEMA_VERSION),
+	libraries: list(
+		{
+			id: id(),
+			name: text(),
+			kind: oneOf({ films: true, series: true, recordings: true }),
+			count: opt(count()),
+		},
+		VIDEO_LIMITS.libraries,
+	),
+	presentation: oneOf({ standard: true, kids: true }),
+	features: { search: bool, record: bool },
+	access: { allowed: bool, nextAllowedAt: opt(instant()) },
+	updatedAt: instant(),
+};
+
+export const TV_LIVE_STATE_SPEC: Spec<TvLiveState> = {
+	version: exactly(VIDEO_SCHEMA_VERSION),
+	available: bool,
+	channels: list(
+		{
+			id: id(),
+			number: opt(text(20)),
+			name: text(200),
+			logo: opt(MEDIA_ARTWORK_SPEC),
+			favourite: opt(bool),
+			now: opt(programme),
+			next: opt(programme),
+		},
+		VIDEO_LIMITS.channels,
+	),
+	features: { record: bool },
+	updatedAt: instant(),
+};
+
+type Guide = VideoQueries["tv.guide"]["result"];
+
+export const VIDEO_RESULT_SPECS: ResultSpecs<VideoQueries> = {
+	"video.home": {
+		continueWatching: items(VIDEO_LIMITS.home),
+		nextUp: items(VIDEO_LIMITS.home),
+		recentlyAdded: items(VIDEO_LIMITS.home),
+		recentlyRecorded: items(VIDEO_LIMITS.home),
+	},
+	"video.list": {
+		items: items(VIDEO_LIMITS.page),
+		next: opt(cursor()),
+		total: opt(count()),
+		genres: opt(genres(VIDEO_LIMITS.genres)),
+	},
+	"video.item": {
+		item: VIDEO_ITEM_SPEC,
+		children: items(VIDEO_LIMITS.children),
+		nextUp: opt(id()),
+	},
+	"video.search": { items: items(VIDEO_LIMITS.page) },
+	"video.playback": stream,
+	"tv.guide": refine<Guide>(
+		{
+			rows: list(
+				{
+					channelId: id(),
+					programmes: list(programme, VIDEO_LIMITS.programmes),
+				},
+				VIDEO_LIMITS.page,
+			),
+			next: opt(cursor()),
+			cachedAt: opt(instant()),
+		},
+		(g) =>
+			g.rows.reduce((n, r) => n + r.programmes.length, 0) <=
+			VIDEO_LIMITS.programmes
+				? null
+				: "too many programmes",
+	),
+	"tv.programme": { programme },
+	"tv.recordings": {
+		timers: list(
+			{
+				id: id(),
+				channelId: id(),
+				programmeId: opt(id()),
+				title: text(),
+				start: instant(),
+				end: instant(),
+				state: oneOf({ scheduled: true, recording: true }),
+				image: opt(MEDIA_ARTWORK_SPEC),
+			},
+			VIDEO_LIMITS.timers,
+		),
+		series: list(
+			{
+				id: id(),
+				title: text(),
+				channelId: opt(id()),
+				image: opt(MEDIA_ARTWORK_SPEC),
+			},
+			VIDEO_LIMITS.timers,
+		),
+	},
+	"tv.playback": stream,
+};

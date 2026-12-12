@@ -108,7 +108,8 @@ function photosPlugin(
 				...asset("a1"),
 				people: [],
 				tags: [],
-				albums: [],
+				// A required field of the wrong type refuses the answer (ADR-041).
+				albums: "none",
 				rating: 42,
 			}),
 		},
@@ -158,6 +159,94 @@ async function body(res: {
 }
 
 describe("capability queries", () => {
+	it("passes on only the contract's fields, with text normalised (ADR-041)", async () => {
+		const { core, client } = await setup(
+			photosPlugin({
+				queries: {
+					"photos.list": () => ({
+						assets: [{ ...asset("a1"), exif: { secret: "x" } }],
+						debug: "dropped",
+					}),
+					"photos.get": () => ({
+						...asset("a1"),
+						people: [{ id: "p1", name: "Sam\u0000\nJones", tracking: 1 }],
+						tags: [],
+						albums: [],
+						description: "Line one\r\nLine two\u0007",
+					}),
+				},
+				start(ctx) {
+					ctx.publish("photos", {
+						...state,
+						sources: [
+							{ ...state.sources[0], name: "Sum\u0000mer", owner: "x" },
+						],
+						telemetry: true,
+					});
+				},
+			}),
+		);
+		const data = core.state.get("plugins.capabilities.photos") as {
+			data: Record<string, unknown>;
+		};
+		expect(data.data).not.toHaveProperty("telemetry");
+		expect(data.data.sources).toEqual([
+			{
+				id: "immich/al1",
+				kind: "album",
+				name: "Summer",
+				cover: "/_media/immich/a1:small",
+			},
+		]);
+		const list = client.query("photos", "photos.list", {});
+		await vi.advanceTimersByTimeAsync(0);
+		const listed = (await list) as {
+			ok: true;
+			result: Record<string, unknown>;
+		};
+		expect(listed.result).not.toHaveProperty("debug");
+		expect(listed.result.assets).toEqual([
+			expect.not.objectContaining({ exif: expect.anything() }),
+		]);
+		const get = client.query("photos", "photos.get", { id: "immich/a1" });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(await get).toMatchObject({
+			ok: true,
+			result: {
+				people: [{ id: "immich/p1", name: "Sam Jones" }],
+				description: "Line one\nLine two",
+			},
+		});
+		const got = (await get) as { ok: true; result: { people: object[] } };
+		expect(got.result.people[0]).not.toHaveProperty("tracking");
+	});
+
+	it("drops a bad optional value, keeping the rest of the answer (ADR-041)", async () => {
+		const { client } = await setup(
+			photosPlugin({
+				queries: {
+					"photos.list": () => ({ assets: [] }),
+					"photos.get": () => ({
+						...asset("a1"),
+						timeZone: "Mars/Olympus",
+						people: [{ id: "p1", name: "Sam", face: "https://x.example/f" }],
+						tags: [],
+						albums: [],
+					}),
+				},
+			}),
+		);
+		const get = client.query("photos", "photos.get", { id: "immich/a1" });
+		await vi.advanceTimersByTimeAsync(0);
+		const got = (await get) as {
+			ok: true;
+			result: { timeZone?: string; people: Array<Record<string, unknown>> };
+		};
+		expect(got.ok).toBe(true);
+		expect(got.result).not.toHaveProperty("timeZone");
+		expect(got.result.people).toEqual([{ id: "immich/p1", name: "Sam" }]);
+	});
+
 	it("records the queries and media an instance declares", async () => {
 		const { core } = await setup();
 		expect(core.state.get("plugins.instances.immich")).toMatchObject({

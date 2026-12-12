@@ -1,0 +1,31 @@
+/*
+ * Direction isolation for text from providers (ADR-041 section 5). An inline element's text is
+ * laid out as a unit, so right-to-left text in it, or a direction control the core has already
+ * confined to it, cannot reorder the interface text around it. Block-level elements already start
+ * their own bidi paragraph. Text spliced into a translated sentence has no element; the core's
+ * balancing (`balanceBidi`) keeps its controls from leaking there.
+ */
+:where(
+	span,
+	a,
+	b,
+	i,
+	em,
+	strong,
+	small,
+	mark,
+	q,
+	cite,
+	code,
+	time,
+	data,
+	abbr,
+	label,
+	output,
+	sub,
+	sup,
+	s,
+	u
+) {
+	unicode-bidi: isolate;
+}

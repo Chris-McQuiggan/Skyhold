@@ -15,8 +15,31 @@
  * `Temporal.PlainDateTime` respectively (ADR-007). `timeZone` is an IANA name when known.
  */
 
-import { isMediaRef, type MediaRef } from "./media-ref";
-import { isNum, isObj, isStr } from "./check";
+import type { MediaRef } from "./media-ref";
+import { isObj, isStr } from "./check";
+import {
+	bool,
+	check,
+	checkNamed,
+	count,
+	cursor,
+	dateTime,
+	exactly,
+	id,
+	instant,
+	lines,
+	list,
+	num,
+	oneOf,
+	opt,
+	ref,
+	text,
+	timeZone,
+	verbatim,
+	yearMonth,
+	type ResultSpecs,
+	type Spec,
+} from "./project";
 
 export const PHOTOS_SCHEMA_VERSION = 1;
 
@@ -243,16 +266,18 @@ export const PHOTOS_LIMITS = {
 	markers: 50000,
 	filterIds: 100,
 	textLength: 200,
+	/** Two hundred years of months. */
+	months: 2400,
+	places: 10000,
+	/** People, tags or albums on one asset. */
+	perAsset: 500,
+	focusBoxes: 100,
 } as const;
 
 // ---- Validation -----------------------------------------------------------------------------
 
 const optStr = (v: unknown) => v === undefined || isStr(v);
-const optNum = (v: unknown) => v === undefined || isNum(v);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const DATE_TIME =
-	/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/;
-const MONTH = /^\d{4}-\d{2}$/;
 const SOURCE_KINDS: readonly string[] = [
 	"album",
 	"folder",
@@ -263,59 +288,17 @@ const SOURCE_KINDS: readonly string[] = [
 ];
 const ASSET_KINDS: readonly string[] = ["image", "video"];
 
-function checkSource(s: unknown): string | null {
-	if (!isObj(s)) return "source must be an object";
-	if (!isStr(s.id) || !isStr(s.name)) return "source needs id and name";
-	if (!SOURCE_KINDS.includes(s.kind as string)) return "unknown source kind";
-	if (!optStr(s.parentId) || !optNum(s.count)) return "bad source fields";
-	if (s.cover !== undefined && !isMediaRef(s.cover)) return "bad cover ref";
-	return null;
-}
-
-/** Structural check of provider state. Returns an error message or null. */
+/**
+ * Check photos state against its spec (ADR-041): the problem that refuses it, or null. Invalid
+ * optional values are not problems: the core drops them.
+ */
 export function checkPhotosState(data: unknown): string | null {
-	if (!isObj(data)) return "data must be an object";
-	if (data.version !== PHOTOS_SCHEMA_VERSION) return "unsupported version";
-	if (!isObj(data.features)) return "needs features";
-	if (!Array.isArray(data.sources)) return "needs sources";
-	if (data.sources.length > PHOTOS_LIMITS.sources) return "too many sources";
-	for (const s of data.sources) {
-		const problem = checkSource(s);
-		if (problem) return problem;
-	}
-	return isStr(data.updatedAt) ? null : "needs updatedAt";
+	return check(PHOTOS_STATE_SPEC, data);
 }
 
-function checkBox(b: unknown): boolean {
-	if (!isObj(b)) return false;
-	const { x, y, width, height } = b;
-	return [x, y, width, height].every((n) => isNum(n) && n >= 0 && n <= 1);
-}
-
-/** Structural check of one asset. Returns an error message or null. */
+/** Check one asset against its spec (ADR-041): the problem that refuses it, or null. */
 export function checkPhotoAsset(a: unknown): string | null {
-	if (!isObj(a)) return "asset must be an object";
-	if (!isStr(a.id)) return "asset needs id";
-	if (!ASSET_KINDS.includes(a.kind as string)) return "unknown asset kind";
-	if (!isStr(a.takenAt) || !DATE_TIME.test(a.takenAt)) return "bad takenAt";
-	if (!isNum(a.width) || !isNum(a.height) || a.width <= 0 || a.height <= 0)
-		return "needs positive width and height";
-	const img = a.image;
-	if (
-		!isObj(img) ||
-		!isMediaRef(img.small) ||
-		!isMediaRef(img.screen) ||
-		!isMediaRef(img.full)
-	)
-		return "needs small, screen and full image refs";
-	for (const k of ["motion", "video"] as const)
-		if (a[k] !== undefined && !isMediaRef(a[k])) return `bad ${k} ref`;
-	if (
-		a.focus !== undefined &&
-		!(Array.isArray(a.focus) && a.focus.every(checkBox))
-	)
-		return "bad focus boxes";
-	return null;
+	return check(PHOTO_ASSET_SPEC, a);
 }
 
 function checkFilter(f: unknown): string | null {
@@ -383,89 +366,15 @@ export function checkPhotosQuery(name: string, params: unknown): string | null {
 	}
 }
 
-/** Check a provider's query result before consumers see it. */
+/**
+ * Check a provider's query result against its spec (ADR-041): the problem that refuses it, or
+ * null. Invalid optional values are not problems: the core drops them.
+ */
 export function checkPhotosResult(
 	name: string,
 	result: unknown,
 ): string | null {
-	if (!isObj(result)) return "result must be an object";
-	switch (name) {
-		case "photos.list": {
-			if (
-				!Array.isArray(result.assets) ||
-				result.assets.length > PHOTOS_LIMITS.page
-			)
-				return "bad assets";
-			for (const a of result.assets) {
-				const problem = checkPhotoAsset(a);
-				if (problem) return problem;
-			}
-			return optStr(result.nextCursor) ? null : "bad nextCursor";
-		}
-		case "photos.deck": {
-			const items = result.items;
-			if (!Array.isArray(items) || items.length > PHOTOS_LIMITS.deck)
-				return "bad items";
-			const ok = items.every(
-				(i) =>
-					isObj(i) &&
-					isStr(i.id) &&
-					ASSET_KINDS.includes(i.kind as string) &&
-					isNum(i.width) &&
-					isNum(i.height) &&
-					isStr(i.takenAt),
-			);
-			return ok && typeof result.truncated === "boolean" ? null : "bad items";
-		}
-		case "photos.get": {
-			const problem = checkPhotoAsset(result);
-			if (problem) return problem;
-			if (
-				!Array.isArray(result.people) ||
-				!Array.isArray(result.tags) ||
-				!Array.isArray(result.albums)
-			)
-				return "needs people, tags and albums";
-			if (
-				result.rating !== undefined &&
-				!(isNum(result.rating) && result.rating >= 1 && result.rating <= 5)
-			)
-				return "bad rating";
-			return null;
-		}
-		case "photos.timeline":
-			return Array.isArray(result.months) &&
-				result.months.every(
-					(m) =>
-						isObj(m) && isStr(m.month) && MONTH.test(m.month) && isNum(m.count),
-				)
-				? null
-				: "bad months";
-		case "photos.places":
-			return Array.isArray(result.places) &&
-				result.places.every(
-					(p) => isObj(p) && isStr(p.country) && isNum(p.count),
-				)
-				? null
-				: "bad places";
-		case "photos.markers": {
-			const m = result.markers;
-			if (!Array.isArray(m) || m.length > PHOTOS_LIMITS.markers)
-				return "bad markers";
-			const ok = m.every(
-				(x) =>
-					isObj(x) &&
-					isStr(x.id) &&
-					isNum(x.latitude) &&
-					Math.abs(x.latitude) <= 90 &&
-					isNum(x.longitude) &&
-					Math.abs(x.longitude) <= 180,
-			);
-			return ok && typeof result.truncated === "boolean" ? null : "bad markers";
-		}
-		default:
-			return "unknown photos query";
-	}
+	return checkNamed(PHOTOS_RESULT_SPECS, name, result, "unknown photos query");
 }
 
 // ---- Media refs -----------------------------------------------------------------------------
@@ -619,3 +528,145 @@ export function mapPhotosIds(
 			return value;
 	}
 }
+
+// ---- Projection (ADR-041) -------------------------------------------------------------------
+
+const unit = () => num({ min: 0, max: 1 });
+const box: Spec<PhotoBox> = {
+	x: unit(),
+	y: unit(),
+	width: unit(),
+	height: unit(),
+};
+const imageRefs: Spec<PhotoImageRefs> = {
+	small: ref(),
+	screen: ref(),
+	full: ref(),
+};
+const assetKind = oneOf({ image: true, video: true });
+const size = () => num({ min: 0, int: true });
+const latitude = () => num({ min: -90, max: 90 });
+const longitude = () => num({ min: -180, max: 180 });
+
+export const PHOTO_ASSET_SPEC: Spec<PhotoAsset> = {
+	id: id(),
+	kind: assetKind,
+	takenAt: dateTime(),
+	timeZone: opt(timeZone()),
+	width: num({ min: 1, int: true }),
+	height: num({ min: 1, int: true }),
+	image: imageRefs,
+	durationMs: opt(num({ min: 0 })),
+	motion: opt(ref()),
+	video: opt(ref()),
+	favourite: opt(bool),
+	focus: opt(list(box, PHOTOS_LIMITS.focusBoxes)),
+};
+
+export const PHOTOS_STATE_SPEC: Spec<PhotosState> = {
+	version: exactly(PHOTOS_SCHEMA_VERSION),
+	features: {
+		people: bool,
+		tags: bool,
+		folders: bool,
+		places: bool,
+		markers: bool,
+		textSearch: bool,
+		memories: bool,
+		video: bool,
+	},
+	sources: list(
+		{
+			id: id(),
+			kind: oneOf({
+				album: true,
+				folder: true,
+				person: true,
+				tag: true,
+				favourites: true,
+				memories: true,
+			}),
+			name: text(),
+			parentId: opt(id()),
+			count: opt(count()),
+			cover: opt(ref()),
+		},
+		PHOTOS_LIMITS.sources,
+	),
+	updatedAt: instant(),
+};
+
+export const PHOTOS_RESULT_SPECS: ResultSpecs<PhotosQueries> = {
+	"photos.list": {
+		assets: list(PHOTO_ASSET_SPEC, PHOTOS_LIMITS.page),
+		nextCursor: opt(cursor()),
+		total: opt(count()),
+	},
+	"photos.deck": {
+		items: list(
+			{
+				id: id(),
+				kind: assetKind,
+				width: size(),
+				height: size(),
+				takenAt: dateTime(),
+				motion: opt(bool),
+			},
+			PHOTOS_LIMITS.deck,
+		),
+		truncated: bool,
+	},
+	"photos.get": {
+		...PHOTO_ASSET_SPEC,
+		// Place names go back to the provider as a filter, so they are never altered.
+		place: opt({
+			city: opt(verbatim()),
+			region: opt(verbatim()),
+			country: opt(verbatim()),
+			latitude: opt(latitude()),
+			longitude: opt(longitude()),
+		}),
+		people: list(
+			{ id: id(), name: text(), face: opt(ref()), box: opt(box) },
+			PHOTOS_LIMITS.perAsset,
+		),
+		tags: list(
+			{ id: id(), name: text(), path: text() },
+			PHOTOS_LIMITS.perAsset,
+		),
+		albums: list({ id: id(), name: text() }, PHOTOS_LIMITS.perAsset),
+		description: opt(lines()),
+		rating: opt(num({ min: 1, max: 5 })),
+		camera: opt({
+			make: opt(text()),
+			model: opt(text()),
+			lens: opt(text()),
+			fNumber: opt(num({ min: 0 })),
+			exposureTime: opt(num({ min: 0 })),
+			iso: opt(num({ min: 0 })),
+			focalLength: opt(num({ min: 0 })),
+		}),
+	},
+	"photos.timeline": {
+		months: list({ month: yearMonth(), count: count() }, PHOTOS_LIMITS.months),
+	},
+	"photos.places": {
+		places: list(
+			{
+				country: verbatim(),
+				region: opt(verbatim()),
+				city: opt(verbatim()),
+				count: count(),
+				cover: opt(ref()),
+			},
+			PHOTOS_LIMITS.places,
+		),
+	},
+	"photos.markers": {
+		markers: list(
+			{ id: id(), latitude: latitude(), longitude: longitude() },
+			PHOTOS_LIMITS.markers,
+		),
+		truncated: bool,
+	},
+};

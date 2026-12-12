@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+	acceptCapabilityData,
 	CAPABILITY_QUERIES,
+	project,
+	VIDEO_RESULT_SPECS,
 	checkCapabilityData,
 	checkVideoQuery,
 	checkVideoResult,
@@ -81,11 +84,17 @@ describe("video.library and tv.live (D3)", () => {
 			checkCapabilityData("video.library", { ...library, presentation: "x" }),
 		).toMatch(/presentation/);
 		expect(
-			checkCapabilityData("tv.live", {
+			acceptCapabilityData("tv.live", {
 				...tv,
 				channels: [{ ...tv.channels[0], now: { ...programme, start: "soon" } }],
 			}),
-		).toMatch(/instants/);
+		).toMatchObject({ ok: true, dropped: ["/channels/0/now"] });
+		expect(
+			checkCapabilityData("tv.live", {
+				...tv,
+				channels: [{ ...tv.channels[0], name: undefined }],
+			}),
+		).toBe("/channels/0/name: missing");
 	});
 
 	it("checks query parameters", () => {
@@ -114,13 +123,13 @@ describe("video.library and tv.live (D3)", () => {
 		expect(checkVideoResult("video.playback", stream)).toBeNull();
 		expect(
 			checkVideoResult("video.playback", { ...stream, seek: "jump" }),
-		).toBe("bad seek");
+		).toBe("/seek: not one of the allowed values");
 		expect(
-			checkVideoResult("video.playback", {
+			project(VIDEO_RESULT_SPECS["video.playback"], {
 				...stream,
 				textTracks: [{ index: 1, kind: "subtitles", label: "x", ref: "a/b" }],
 			}),
-		).toBe("bad text tracks");
+		).toMatchObject({ ok: true, dropped: ["/textTracks/0/ref"] });
 		expect(
 			checkVideoResult("video.item", { item: episode, children: [] }),
 		).toBeNull();

@@ -11,7 +11,22 @@
  * (ADR-020).
  */
 
-import { isNum, isObj, isStr } from "./check";
+import { isObj } from "./check";
+import {
+	bool,
+	check,
+	exactly,
+	id,
+	instant,
+	lines,
+	list,
+	num,
+	oneOf,
+	refine,
+	opt,
+	text,
+	type Spec,
+} from "./project";
 
 export const LISTS_SCHEMA_VERSION = 1;
 
@@ -78,86 +93,12 @@ export interface ListCommandArgs {
 	"lists.remove": { list: string; item: string };
 }
 
-const isId = (v: unknown): v is string =>
-	isStr(v) && v.length > 0 && v.length <= 200;
-
-function checkItem(item: unknown, groups: Set<string>): string | null {
-	if (!isObj(item)) return "item must be an object";
-	if (!isId(item.id)) return "item needs an id";
-	if (!isStr(item.text) || item.text.length > LISTS_LIMITS.text * 5)
-		return "item needs text";
-	if (typeof item.checked !== "boolean") return "item needs checked";
-	if (!isNum(item.position)) return "item needs a position";
-	if (
-		item.group !== undefined &&
-		!(isStr(item.group) && groups.has(item.group))
-	)
-		return "item group must be one of the list's groups";
-	if (
-		item.sources !== undefined &&
-		!(
-			Array.isArray(item.sources) &&
-			item.sources.length <= LISTS_LIMITS.sourcesPerItem &&
-			item.sources.every(isStr)
-		)
-	)
-		return "item sources must be strings";
-	if (item.note !== undefined && !isStr(item.note))
-		return "item note must be a string";
-	return null;
-}
-
-function checkList(list: unknown): string | null {
-	if (!isObj(list)) return "list must be an object";
-	if (!isId(list.id)) return "list needs an id";
-	if (!isStr(list.name)) return "list needs a name";
-	if (list.kind !== "shopping" && list.kind !== "todo")
-		return "list kind must be shopping or todo";
-	if (list.readOnly !== undefined && typeof list.readOnly !== "boolean")
-		return "readOnly must be a boolean";
-	const groups = new Set<string>();
-	if (list.groups !== undefined) {
-		if (
-			!Array.isArray(list.groups) ||
-			list.groups.length > LISTS_LIMITS.groupsPerList
-		)
-			return `at most ${LISTS_LIMITS.groupsPerList} groups`;
-		for (const g of list.groups) {
-			if (!isObj(g) || !isId(g.id) || !isStr(g.name))
-				return "group needs an id and a name";
-			if (g.order !== undefined && !isNum(g.order))
-				return "group order must be a number";
-			groups.add(g.id);
-		}
-	}
-	if (
-		!Array.isArray(list.items) ||
-		list.items.length > LISTS_LIMITS.itemsPerList
-	)
-		return `list needs at most ${LISTS_LIMITS.itemsPerList} items`;
-	for (const item of list.items) {
-		const problem = checkItem(item, groups);
-		if (problem) return problem;
-	}
-	return null;
-}
-
+/**
+ * Check lists state against its spec (ADR-041): the problem that refuses it, or null. Invalid
+ * optional values are not problems: the core drops them.
+ */
 export function checkListsState(data: unknown): string | null {
-	if (!isObj(data)) return "data must be an object";
-	if (data.version !== LISTS_SCHEMA_VERSION)
-		return `version must be ${LISTS_SCHEMA_VERSION}`;
-	if (!Array.isArray(data.lists) || data.lists.length > LISTS_LIMITS.lists)
-		return `needs at most ${LISTS_LIMITS.lists} lists`;
-	const ids = new Set<string>();
-	for (const list of data.lists) {
-		const problem = checkList(list);
-		if (problem) return problem;
-		const id = (list as ShoppingList).id;
-		if (ids.has(id)) return "list ids must be unique";
-		ids.add(id);
-	}
-	if (!isStr(data.updatedAt)) return "needs updatedAt";
-	return null;
+	return check(LISTS_STATE_SPEC, data);
 }
 
 /** Pass every list, item and group id through `fn` (ADR-020 provider prefixes). */
@@ -209,3 +150,55 @@ export function sortListItems(list: ShoppingList): ListItem[] {
 		return a.position - b.position;
 	});
 }
+
+// ---- Projection (ADR-041) -------------------------------------------------------------------
+
+const LIST_ID_MAX = 200;
+
+const listSpec = refine<ShoppingList>(
+	{
+		id: id(LIST_ID_MAX),
+		name: text(),
+		kind: oneOf({ shopping: true, todo: true }),
+		readOnly: opt(bool),
+		groups: opt(
+			list(
+				{ id: id(LIST_ID_MAX), name: text(), order: opt(num()) },
+				LISTS_LIMITS.groupsPerList,
+			),
+		),
+		items: list(
+			{
+				id: id(LIST_ID_MAX),
+				text: text(LISTS_LIMITS.text * 5),
+				checked: bool,
+				position: num(),
+				group: opt(id(LIST_ID_MAX)),
+				sources: opt(list(text(), LISTS_LIMITS.sourcesPerItem)),
+				note: opt(lines()),
+			},
+			LISTS_LIMITS.itemsPerList,
+		),
+	},
+	(l, drop) => {
+		// An item's group must be one of the list's own; otherwise the item is shown ungrouped.
+		const groups = new Set((l.groups ?? []).map((g) => g.id));
+		l.items.forEach((item, i) => {
+			if (item.group !== undefined && !groups.has(item.group))
+				drop(`/items/${i}/group`);
+		});
+		return null;
+	},
+);
+
+export const LISTS_STATE_SPEC: Spec<ListsState> = refine<ListsState>(
+	{
+		version: exactly(LISTS_SCHEMA_VERSION),
+		lists: list(listSpec, LISTS_LIMITS.lists),
+		updatedAt: instant(),
+	},
+	(state) =>
+		new Set(state.lists.map((l) => l.id)).size === state.lists.length
+			? null
+			: "list ids must be unique",
+);

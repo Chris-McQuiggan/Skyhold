@@ -84,9 +84,13 @@ function fakeMedia(received: unknown[]): PluginDefinition {
 				version: 1,
 				categories: ["album", "track"],
 				features: { searchSources: true },
-				updatedAt: "x",
+				updatedAt: "2026-01-01T08:00:00Z",
 			});
-			ctx.publish("media.players", { version: 1, players, updatedAt: "x" });
+			ctx.publish("media.players", {
+				version: 1,
+				players,
+				updatedAt: "2026-01-01T08:00:00Z",
+			});
 		},
 	};
 }
@@ -327,11 +331,11 @@ describe("Tapping an audio cast", () => {
 					version: 1,
 					categories: ["album"],
 					features: { searchSources: false },
-					updatedAt: "x",
+					updatedAt: "2026-01-01T08:00:00Z",
 				});
 				ctx.publish("media.players", {
 					version: 1,
-					updatedAt: "x",
+					updatedAt: "2026-01-01T08:00:00Z",
 					players: [
 						{
 							id: "lounge",
@@ -462,7 +466,7 @@ describe("Music from a library without speakers (D6)", () => {
 					version: 1,
 					categories: ["album"],
 					features: { searchSources: false },
-					updatedAt: "x",
+					updatedAt: "2026-01-01T08:00:00Z",
 				});
 			},
 		};

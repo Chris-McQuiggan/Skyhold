@@ -7,6 +7,8 @@ import {
 	mapRecipesRefs,
 	type Recipe,
 	type RecipesState,
+	project,
+	RECIPES_RESULT_SPECS,
 } from "../src";
 
 const image = { small: "r1:small", screen: "r1:screen", full: "r1:full" };
@@ -71,7 +73,7 @@ describe("recipes schema", () => {
 		).toBeNull();
 	});
 
-	it("refuses an entry without a recipe or title, and bad steps", () => {
+	it("refuses an entry without a recipe or title, and drops a bad step duration", () => {
 		expect(
 			checkRecipesState({
 				...state,
@@ -79,11 +81,11 @@ describe("recipes schema", () => {
 			}),
 		).toMatch(/title/);
 		expect(
-			checkRecipesResult("recipes.get", {
+			project(RECIPES_RESULT_SPECS["recipes.get"], {
 				...recipe,
 				steps: [{ id: "s", text: "x", ingredients: [], durationSeconds: -1 }],
 			}),
-		).toMatch(/duration/);
+		).toMatchObject({ ok: true, dropped: ["/steps/0/durationSeconds"] });
 		expect(
 			checkRecipesState({
 				...state,

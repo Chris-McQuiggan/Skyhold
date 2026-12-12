@@ -5,7 +5,7 @@
  * (`timer.suggestion.accept`, UI-only). An offer is one origin and duration, so a step can offer
  * several timers; one accepted or dismissed is not offered again while the core runs.
  */
-import type { TimersSuggestParams } from "@skyhold/sdk";
+import { normaliseText, type TimersSuggestParams } from "@skyhold/sdk";
 import type { Clock } from "../clock";
 import { CommandError, type CommandRegistry } from "../commands/registry";
 import type { Logger } from "../log";
@@ -79,7 +79,7 @@ export class TimerSuggestions {
 				s.origin.step === origin.step &&
 				s.durationMs === durationMs,
 		);
-		const label = p.label.trim().slice(0, 40);
+		const label = normaliseText(p.label, "text", 40).trim();
 		if (existing) {
 			if (existing.status === "offered")
 				this.items.set(existing.id, { ...existing, label });

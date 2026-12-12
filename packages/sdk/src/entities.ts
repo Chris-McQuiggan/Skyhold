@@ -12,6 +12,24 @@
  */
 
 import { isObj } from "./check";
+import {
+	bool,
+	check,
+	exactly,
+	id,
+	instant,
+	list,
+	matching,
+	nullable,
+	num,
+	oneOf,
+	opt,
+	record,
+	refine,
+	scalar,
+	text,
+	type Spec,
+} from "./project";
 
 export type EntityAccess = "read" | "allowed" | "confirm";
 
@@ -66,6 +84,7 @@ export interface EntitiesState {
 export const ENTITY_LIMITS = {
 	entities: 2000,
 	actions: 30,
+	members: 200,
 	dataBytes: 2048,
 } as const;
 
@@ -78,79 +97,12 @@ export const CONFIRM_FLOOR_DOMAINS: readonly string[] = [
 
 const NAME = /^[a-z0-9_]{1,64}$/;
 
-const within = (v: unknown, min: number, max: number) =>
-	typeof v === "number" && v >= min && v <= max;
-
-function lightOk(l: unknown): boolean {
-	if (!isObj(l)) return false;
-	if (typeof l.dimmable !== "boolean" || typeof l.color !== "boolean")
-		return false;
-	if (l.brightness !== undefined && !within(l.brightness, 1, 100)) return false;
-	if (l.temperature !== undefined) {
-		const k = l.temperature;
-		if (
-			!isObj(k) ||
-			!within(k.min, 500, 20_000) ||
-			!within(k.max, k.min as number, 20_000) ||
-			(k.value !== undefined && !within(k.value, 500, 20_000))
-		)
-			return false;
-	}
-	if (l.shade === undefined) return true;
-	return (
-		isObj(l.shade) &&
-		within(l.shade.hue, 0, 360) &&
-		within(l.shade.saturation, 0, 100)
-	);
-}
-
+/**
+ * Check entities state against its spec (ADR-041): the problem that refuses it, or null. Invalid
+ * optional values are not problems: the core drops them.
+ */
 export function checkEntitiesState(data: unknown): string | null {
-	if (!isObj(data) || data.version !== 1) return "unsupported version";
-	if (
-		!Array.isArray(data.entities) ||
-		data.entities.length > ENTITY_LIMITS.entities
-	)
-		return `needs at most ${ENTITY_LIMITS.entities} entities`;
-	for (const e of data.entities) {
-		if (!isObj(e) || typeof e.id !== "string" || typeof e.name !== "string")
-			return "entity needs an id and a name";
-		if (typeof e.domain !== "string" || !NAME.test(e.domain))
-			return "bad domain";
-		if (typeof e.state !== "string") return "entity needs a state";
-		if (!["read", "allowed", "confirm"].includes(e.access as string))
-			return "bad access";
-		if (
-			!Array.isArray(e.actions) ||
-			e.actions.length > ENTITY_LIMITS.actions ||
-			!e.actions.every((a) => typeof a === "string" && NAME.test(a))
-		)
-			return "bad actions";
-		if (
-			e.pinActions !== undefined &&
-			!(
-				Array.isArray(e.pinActions) &&
-				e.pinActions.every((a) => typeof a === "string")
-			)
-		)
-			return "bad pinActions";
-		if (
-			e.members !== undefined &&
-			!(
-				Array.isArray(e.members) &&
-				e.members.length <= 200 &&
-				e.members.every((m) => typeof m === "string")
-			)
-		)
-			return "bad members";
-		if (e.light !== undefined && !lightOk(e.light)) return "bad light";
-		if (e.attributes !== undefined) {
-			if (!isObj(e.attributes)) return "bad attributes";
-			for (const v of Object.values(e.attributes))
-				if (v !== null && !["string", "number", "boolean"].includes(typeof v))
-					return "attributes must be plain values";
-		}
-	}
-	return typeof data.updatedAt === "string" ? null : "needs updatedAt";
+	return check(ENTITIES_STATE_SPEC, data);
 }
 
 export function mapEntityIds(
@@ -170,3 +122,43 @@ export function mapEntityIds(
 		})),
 	};
 }
+
+// ---- Projection (ADR-041) -------------------------------------------------------------------
+
+const kelvin = () => num({ min: 500, max: 20_000 });
+
+export const ENTITIES_STATE_SPEC: Spec<EntitiesState> = {
+	version: exactly(1),
+	entities: list(
+		{
+			id: id(),
+			name: text(),
+			domain: matching(NAME),
+			// Shown, never sent back: a provider's odd value is cleaned, not refused.
+			state: text(255),
+			attributes: opt(record(nullable(scalar()))),
+			area: opt(text()),
+			members: opt(list(id(), ENTITY_LIMITS.members)),
+			light: opt({
+				dimmable: bool,
+				brightness: opt(num({ min: 1, max: 100 })),
+				temperature: opt(
+					refine<NonNullable<LightInfo["temperature"]>>(
+						{ min: kelvin(), max: kelvin(), value: opt(kelvin()) },
+						(k) => (k.max >= k.min ? null : "max is below min"),
+					),
+				),
+				color: bool,
+				shade: opt({
+					hue: num({ min: 0, max: 360 }),
+					saturation: num({ min: 0, max: 100 }),
+				}),
+			}),
+			access: oneOf({ read: true, allowed: true, confirm: true }),
+			actions: list(matching(NAME), ENTITY_LIMITS.actions),
+			pinActions: opt(list(id(), ENTITY_LIMITS.actions)),
+		},
+		ENTITY_LIMITS.entities,
+	),
+	updatedAt: instant(),
+};

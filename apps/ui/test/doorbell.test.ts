@@ -28,7 +28,7 @@ function fakeDoorbell(): PluginDefinition {
 						still: "camera.door:still",
 					},
 				],
-				updatedAt: "x",
+				updatedAt: "2026-01-01T08:00:00Z",
 			});
 			setTimeout(
 				() =>

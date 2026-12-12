@@ -183,7 +183,7 @@ function fakeLights(received: unknown[]): PluginDefinition {
 			ctx.publish("entities", {
 				version: 1,
 				entities: ENTITIES,
-				updatedAt: "x",
+				updatedAt: "2026-01-01T08:00:00Z",
 			});
 		},
 	};

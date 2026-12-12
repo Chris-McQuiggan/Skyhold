@@ -93,7 +93,11 @@ describe("doorbell", () => {
 			},
 		]);
 		expect(
-			checkCameraState({ version: 1, cameras, updatedAt: "x" }),
+			checkCameraState({
+				version: 1,
+				cameras,
+				updatedAt: "2026-01-01T08:00:00Z",
+			}),
 		).toBeNull();
 		expect(parseStillRef("camera.door:still")).toEqual({
 			entity: "camera.door",
@@ -138,7 +142,11 @@ describe("doorbell", () => {
 		]);
 		expect(cameras[0]).not.toHaveProperty("stillHigh");
 		expect(
-			checkCameraState({ version: 1, cameras, updatedAt: "x" }),
+			checkCameraState({
+				version: 1,
+				cameras,
+				updatedAt: "2026-01-01T08:00:00Z",
+			}),
 		).toBeNull();
 		// One quality down: the camera carries on with the other.
 		const door = (down: string) =>

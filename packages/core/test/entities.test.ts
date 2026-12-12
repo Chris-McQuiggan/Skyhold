@@ -30,7 +30,7 @@ function plugin(calls: unknown[]): PluginDefinition {
 		start(ctx) {
 			ctx.publish("entities", {
 				version: 1,
-				updatedAt: "x",
+				updatedAt: "2026-01-01T08:00:00Z",
 				entities: [
 					entity("light.kitchen", "allowed", ["turn_on", "turn_off"]),
 					entity("lock.front", "allowed", ["lock", "unlock"], {
