@@ -16,7 +16,7 @@
  * the widget's configured widget maps the capability, the query goes only to the instances it
  * resolves to, and ids of any other instance are refused with `not-allowed`.
  */
-import { CAPABILITY_QUERIES, QUERY_LIMITS } from "@skyhold/sdk";
+import { CAPABILITY_QUERIES, project, QUERY_LIMITS } from "@skyhold/sdk";
 import type { Logger } from "../log";
 import type { CapabilityStore } from "./capability-store";
 import type { PluginHost } from "./host";
@@ -188,20 +188,33 @@ export class QueryService {
 			return outcome;
 		}
 
-		const resultProblem = def.checkResult(query, reply.result);
-		if (resultProblem) {
-			this.log.warn("Rejected capability query result", {
-				instanceId,
-				query,
-				problem: resultProblem,
-			});
-			return failure("invalid-result", "The provider's answer was not valid");
-		}
-		if (jsonBytes(JSON.stringify(reply.result)) > QUERY_LIMITS.maxResultBytes) {
+		if (
+			jsonBytes(JSON.stringify(reply.result) ?? "") >
+			QUERY_LIMITS.maxResultBytes
+		) {
 			this.log.warn("Capability query result too large", { instanceId, query });
 			return failure("too-large", "The provider's answer was too large");
 		}
-		let result = def.mapIds("result", query, reply.result, (id) =>
+		// Checked and projected onto the contract by its spec, the only validator: unknown fields
+		// dropped, invalid optional values dropped, text normalised (ADR-041).
+		const projected = Object.hasOwn(def.resultSpecs, query)
+			? project(def.resultSpecs[query], reply.result)
+			: ({ ok: false, error: "no result spec" } as const);
+		if (!projected.ok) {
+			this.log.warn("Rejected capability query result", {
+				instanceId,
+				query,
+				problem: projected.error,
+			});
+			return failure("invalid-result", "The provider's answer was not valid");
+		}
+		if (projected.dropped.length)
+			this.log.warn("Dropped invalid optional query result fields", {
+				instanceId,
+				query,
+				fields: projected.dropped.slice(0, 20),
+			});
+		let result = def.mapIds("result", query, projected.value, (id) =>
 			prefixId(instanceId, id),
 		);
 		if (def.mapRefs)

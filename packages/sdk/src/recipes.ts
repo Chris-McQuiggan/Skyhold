@@ -16,13 +16,29 @@
  */
 import type { MediaRef } from "./media-ref";
 import {
-	isNum,
-	isObj,
-	isStr,
-	type MapString,
-	type Obj,
-	optImageRefs,
-} from "./check";
+	bool,
+	check,
+	checkNamed,
+	count,
+	cursor,
+	date,
+	EMPTY,
+	exactly,
+	id,
+	instant,
+	lines,
+	list,
+	markdown,
+	num,
+	oneOf,
+	opt,
+	ref,
+	refine,
+	text,
+	type ResultSpecs,
+	type Spec,
+} from "./project";
+import { isNum, isObj, isStr, type MapString } from "./check";
 
 export const RECIPES_SCHEMA_VERSION = 1;
 
@@ -36,6 +52,8 @@ export const RECIPES_LIMITS = {
 	ingredients: 200,
 	steps: 100,
 	notes: 20,
+	/** Categories, tags or tools on one recipe. */
+	names: 100,
 	text: 20_000,
 	searchText: 100,
 } as const;
@@ -207,130 +225,23 @@ export const RECIPES_QUERIES: readonly RecipesQueryName[] = [
 // ---- Checks ---------------------------------------------------------------------------------
 
 const isId = (v: unknown): v is string =>
-	isStr(v) && v.length > 0 && v.length <= 200;
+	isStr(v) && v.length > 0 && v.length <= RECIPE_ID_MAX;
 const optStr = (v: unknown, max = 1000) =>
 	v === undefined || (isStr(v) && v.length <= max);
-const optNum = (v: unknown) => v === undefined || (isNum(v) && v >= 0);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const isDate = (v: unknown): v is string => isStr(v) && DATE.test(v);
 
+/** Check one recipe summary against its spec (ADR-041): the problem that refuses it, or null. */
 export function checkRecipeSummary(r: unknown): string | null {
-	if (!isObj(r)) return "recipe must be an object";
-	if (!isId(r.id)) return "recipe needs an id";
-	if (!isStr(r.name) || r.name.length > 300) return "recipe needs a name";
-	if (!optStr(r.description, 5000)) return "description must be text";
-	if (!optImageRefs(r.image)) return "image needs small, screen and full refs";
-	if (!optNum(r.totalSeconds)) return "totalSeconds must be a number";
-	if (!optStr(r.totalText, 100)) return "totalText must be short text";
-	return null;
+	return check(RECIPE_SUMMARY_SPEC, r);
 }
 
-function checkRecipe(r: unknown): string | null {
-	const base = checkRecipeSummary(r);
-	if (base) return base;
-	const x = r as Obj;
-	if (!optNum(x.servings) || !optNum(x.prepSeconds) || !optNum(x.cookSeconds))
-		return "servings and times must be numbers";
-	for (const k of ["yield", "prepText", "cookText", "source", "cachedAt"])
-		if (!optStr(x[k], 500)) return `${k} must be text`;
-	if (x.gone !== undefined && typeof x.gone !== "boolean")
-		return "gone must be a flag";
-	for (const k of ["categories", "tags", "tools"])
-		if (!Array.isArray(x[k]) || !(x[k] as unknown[]).every(isStr))
-			return `${k} must be a list of names`;
-	if (
-		!Array.isArray(x.ingredients) ||
-		x.ingredients.length > RECIPES_LIMITS.ingredients
-	)
-		return `at most ${RECIPES_LIMITS.ingredients} ingredients`;
-	for (const i of x.ingredients) {
-		if (!isObj(i) || !isId(i.ref) || !isStr(i.display))
-			return "ingredient needs a ref and display text";
-		if (!optNum(i.quantity) || !optStr(i.unit) || !optStr(i.food))
-			return "ingredient quantity, unit and food must be valid";
-		if (!optStr(i.note) || !optStr(i.section))
-			return "ingredient note and section must be text";
-	}
-	if (!Array.isArray(x.steps) || x.steps.length > RECIPES_LIMITS.steps)
-		return `at most ${RECIPES_LIMITS.steps} steps`;
-	for (const s of x.steps) {
-		if (!isObj(s) || !isId(s.id) || !isStr(s.text))
-			return "step needs an id and text";
-		if (s.text.length > RECIPES_LIMITS.text) return "step text is too long";
-		if (!optStr(s.section)) return "step section must be text";
-		if (!Array.isArray(s.ingredients) || !s.ingredients.every(isStr))
-			return "step ingredients must be refs";
-		if (
-			s.durationSeconds !== undefined &&
-			!(isNum(s.durationSeconds) && s.durationSeconds > 0)
-		)
-			return "step duration must be positive";
-	}
-	if (
-		!Array.isArray(x.notes) ||
-		x.notes.length > RECIPES_LIMITS.notes ||
-		!x.notes.every((n) => isObj(n) && isStr(n.title) && isStr(n.text))
-	)
-		return "notes need a title and text";
-	return null;
-}
-
-function checkPlanEntry(e: unknown): string | null {
-	if (!isObj(e)) return "plan entry must be an object";
-	if (!isId(e.id)) return "plan entry needs an id";
-	if (!isDate(e.date)) return "plan entry needs a date";
-	if (e.endDate !== undefined && !isDate(e.endDate))
-		return "endDate must be a date";
-	if (!MEAL_TYPES.includes(e.meal as MealType)) return "unknown meal type";
-	if (e.recipe !== undefined) {
-		const p = checkRecipeSummary(e.recipe);
-		if (p) return p;
-	} else if (!isStr(e.title)) return "an entry without a recipe needs a title";
-	if (!optStr(e.title, 300) || !optStr(e.text, 5000))
-		return "title and text must be text";
-	if (e.scale !== undefined && !(isNum(e.scale) && e.scale > 0))
-		return "scale must be positive";
-	return null;
-}
-
-function checkOrganisers(list: unknown): string | null {
-	if (!Array.isArray(list) || list.length > RECIPES_LIMITS.organisers)
-		return `at most ${RECIPES_LIMITS.organisers} organisers of each kind`;
-	for (const o of list)
-		if (!isObj(o) || !isId(o.id) || !isStr(o.name) || !optNum(o.count))
-			return "organiser needs an id and a name";
-	return null;
-}
-
+/**
+ * Check recipes state against its spec (ADR-041): the problem that refuses it, or null. Invalid
+ * optional values are not problems: the core drops them.
+ */
 export function checkRecipesState(data: unknown): string | null {
-	if (!isObj(data)) return "data must be an object";
-	if (data.version !== RECIPES_SCHEMA_VERSION)
-		return `version must be ${RECIPES_SCHEMA_VERSION}`;
-	const f = data.features;
-	if (
-		!isObj(f) ||
-		!["stepDurations", "favourites", "cookbooks", "tools"].every(
-			(k) => typeof f[k] === "boolean",
-		)
-	)
-		return "features must be flags";
-	const o = data.organisers;
-	if (!isObj(o)) return "needs organisers";
-	for (const k of ["categories", "tags", "tools", "cookbooks"]) {
-		const p = checkOrganisers(o[k]);
-		if (p) return p;
-	}
-	if (
-		!Array.isArray(data.today) ||
-		data.today.length > RECIPES_LIMITS.todayEntries
-	)
-		return `today needs at most ${RECIPES_LIMITS.todayEntries} entries`;
-	for (const e of data.today) {
-		const p = checkPlanEntry(e);
-		if (p) return p;
-	}
-	if (!isStr(data.updatedAt)) return "needs updatedAt";
-	return null;
+	return check(RECIPES_STATE_SPEC, data);
 }
 
 const FILTER_KEYS = [
@@ -407,51 +318,20 @@ export function checkRecipesQuery(
 	}
 }
 
-function checkSummaries(list: unknown, max: number): string | null {
-	if (!Array.isArray(list) || list.length > max)
-		return `at most ${max} recipes`;
-	for (const r of list) {
-		const p = checkRecipeSummary(r);
-		if (p) return p;
-	}
-	return null;
-}
-
+/**
+ * Check a provider's query result against its spec (ADR-041): the problem that refuses it, or
+ * null. Invalid optional values are not problems: the core drops them.
+ */
 export function checkRecipesResult(
 	name: string,
 	result: unknown,
 ): string | null {
-	if (!isObj(result)) return "result must be an object";
-	switch (name) {
-		case "recipes.search":
-			if (result.next !== undefined && !isId(result.next))
-				return "next must be a cursor";
-			if (!optNum(result.total)) return "total must be a number";
-			return checkSummaries(result.items, RECIPES_LIMITS.pageSize);
-		case "recipes.get":
-			return checkRecipe(result);
-		case "recipes.plan": {
-			if (
-				!Array.isArray(result.entries) ||
-				result.entries.length > RECIPES_LIMITS.planEntries
-			)
-				return `at most ${RECIPES_LIMITS.planEntries} entries`;
-			for (const e of result.entries) {
-				const p = checkPlanEntry(e);
-				if (p) return p;
-			}
-			return null;
-		}
-		case "recipes.recent":
-			return (
-				checkSummaries(result.made, RECIPES_LIMITS.recent) ??
-				checkSummaries(result.added, RECIPES_LIMITS.recent)
-			);
-		case "recipes.showing":
-			return null;
-		default:
-			return `unknown query ${name}`;
-	}
+	return checkNamed(
+		RECIPES_RESULT_SPECS,
+		name,
+		result,
+		`unknown query ${name}`,
+	);
 }
 
 // ---- Id and media ref mapping (ADR-019, ADR-020) --------------------------------------------
@@ -591,3 +471,121 @@ export function scaledQuantity(i: Ingredient, scale: number): number | null {
 		? null
 		: i.quantity * scale;
 }
+
+// ---- Projection (ADR-041) -------------------------------------------------------------------
+
+const RECIPE_ID_MAX = 200;
+const recipeId = () => id(RECIPE_ID_MAX);
+const seconds = () => num({ min: 0 });
+
+const recipeImage: Spec<RecipeImageRefs> = {
+	small: ref(),
+	screen: ref(),
+	full: ref(),
+};
+export const RECIPE_SUMMARY_SPEC: Spec<RecipeSummary> = {
+	id: recipeId(),
+	name: text(300),
+	description: opt(markdown(5000)),
+	image: opt(recipeImage),
+	totalSeconds: opt(seconds()),
+	totalText: opt(text(100)),
+};
+const organiser: Spec<Organiser> = {
+	id: recipeId(),
+	name: text(),
+	count: opt(count()),
+};
+const organisers = list(organiser, RECIPES_LIMITS.organisers);
+const planEntry = refine<PlanEntry>(
+	{
+		id: recipeId(),
+		date: date(),
+		endDate: opt(date()),
+		meal: oneOf(MEAL_TYPES),
+		recipe: opt(RECIPE_SUMMARY_SPEC),
+		title: opt(text(300)),
+		text: opt(lines(5000)),
+		scale: opt(num({ greaterThan: 0 })),
+	},
+	(e) =>
+		e.recipe === undefined && e.title === undefined
+			? "an entry without a recipe needs a title"
+			: null,
+);
+const summaries = (max: number) => list(RECIPE_SUMMARY_SPEC, max);
+const names = () => list(text(), RECIPES_LIMITS.names);
+
+export const RECIPES_STATE_SPEC: Spec<RecipesState> = {
+	version: exactly(RECIPES_SCHEMA_VERSION),
+	features: {
+		stepDurations: bool,
+		favourites: bool,
+		cookbooks: bool,
+		tools: bool,
+	},
+	organisers: {
+		categories: organisers,
+		tags: organisers,
+		tools: organisers,
+		cookbooks: organisers,
+	},
+	today: list(planEntry, RECIPES_LIMITS.todayEntries),
+	updatedAt: instant(),
+};
+
+export const RECIPES_RESULT_SPECS: ResultSpecs<RecipesQueries> = {
+	"recipes.search": {
+		items: summaries(RECIPES_LIMITS.pageSize),
+		next: opt(cursor()),
+		total: opt(count()),
+	},
+	"recipes.get": {
+		...RECIPE_SUMMARY_SPEC,
+		servings: opt(num({ min: 0 })),
+		yield: opt(text(500)),
+		prepSeconds: opt(seconds()),
+		cookSeconds: opt(seconds()),
+		prepText: opt(text(500)),
+		cookText: opt(text(500)),
+		categories: names(),
+		tags: names(),
+		tools: names(),
+		ingredients: list(
+			{
+				ref: recipeId(),
+				display: text(),
+				quantity: opt(num({ min: 0 })),
+				unit: opt(text()),
+				food: opt(text()),
+				note: opt(text()),
+				section: opt(text()),
+			},
+			RECIPES_LIMITS.ingredients,
+		),
+		steps: list(
+			{
+				id: recipeId(),
+				section: opt(text()),
+				text: markdown(RECIPES_LIMITS.text),
+				// Ingredient references within the recipe, not media refs.
+				ingredients: list(recipeId(), RECIPES_LIMITS.ingredients),
+				durationSeconds: opt(num({ greaterThan: 0 })),
+			},
+			RECIPES_LIMITS.steps,
+		),
+		notes: list(
+			{ title: text(), text: markdown(RECIPES_LIMITS.text) },
+			RECIPES_LIMITS.notes,
+		),
+		source: opt(text(500)),
+		cachedAt: opt(instant()),
+		gone: opt(bool),
+	},
+	"recipes.plan": { entries: list(planEntry, RECIPES_LIMITS.planEntries) },
+	"recipes.recent": {
+		made: summaries(RECIPES_LIMITS.recent),
+		added: summaries(RECIPES_LIMITS.recent),
+	},
+	"recipes.showing": EMPTY,
+};

@@ -14,6 +14,8 @@ import { asset, deckItem, localDate, type IAsset } from "./mapping";
 
 const PAGE = 1000;
 const DECK_MAX = 20_000;
+/** Immich's largest `size` on its search endpoints (1 to 1000). */
+const SAMPLE = 1000;
 
 type SearchBody = Record<string, unknown>;
 
@@ -188,15 +190,26 @@ export function createSearch(conn: Connection, features: () => PhotosFeatures) {
 			}
 		}
 		if (truncated && sources.length === 1 && searchable(sources[0])) {
-			// A large source: a random sample instead of the first pages.
-			const sample = await conn.call("Sampling a slideshow", (a) =>
-				a.post<IAsset[]>("/search/random", {
-					...searchBody(filter, sources[0]),
-					size: max,
-				}),
-			);
-			const items = sample.map(deckItem).filter((d) => d !== null);
-			return { items: items.slice(0, max), truncated: true };
+			// A large source: a random sample instead of the first pages, in batches Immich accepts.
+			// Batches overlap, so stop when one adds nothing new, and after twice the calls a sample
+			// without overlap would need.
+			const sample = new Map<string, DeckItem>();
+			const calls = Math.ceil(max / SAMPLE) * 2;
+			for (let call = 0; sample.size < max && call < calls; call++) {
+				const batch = await conn.call("Sampling a slideshow", (a) =>
+					a.post<IAsset[]>("/search/random", {
+						...searchBody(filter, sources[0]),
+						size: Math.min(SAMPLE, max - sample.size),
+					}),
+				);
+				const before = sample.size;
+				for (const a of batch) {
+					const d = deckItem(a);
+					if (d && !sample.has(d.id)) sample.set(d.id, d);
+				}
+				if (sample.size === before) break;
+			}
+			return { items: [...sample.values()].slice(0, max), truncated: true };
 		}
 		return {
 			items: [...seen.values()].slice(0, max),

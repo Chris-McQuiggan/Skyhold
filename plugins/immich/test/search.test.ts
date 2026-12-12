@@ -222,6 +222,60 @@ describe("Immich photo search", () => {
 		});
 	});
 
+	it("samples a large source in batches Immich accepts, stopping when no new photo comes", async () => {
+		const page = (n: number) =>
+			Array.from({ length: 1000 }, (_, i) => a(`m${n}-${i}`));
+		let drawn = 0;
+		const sizes: unknown[] = [];
+		const f = fake({
+			post: {
+				"/search/metadata": (body) => ({
+					assets: {
+						items: page(Number(body.page)),
+						nextPage: String(Number(body.page) + 1),
+						total: 1_000_000,
+					},
+				}),
+				"/search/random": (body) => {
+					sizes.push(body.size);
+					return Array.from({ length: Number(body.size) }, () =>
+						a(`r${drawn++}`),
+					);
+				},
+			},
+		});
+		const s = createSearch(f.conn, features());
+		const deck = await s.deck({ filter: {}, limit: 2500 } as never);
+		// Immich refuses a `size` over 1000 (HTTP 400).
+		expect(sizes).toEqual([1000, 1000, 500]);
+		expect(deck.items).toHaveLength(2500);
+		expect(deck.truncated).toBe(true);
+
+		// A source that keeps returning the same photos: stop rather than ask forever.
+		sizes.length = 0;
+		const same = fake({
+			post: {
+				"/search/metadata": (body) => ({
+					assets: {
+						items: page(Number(body.page)),
+						nextPage: String(Number(body.page) + 1),
+						total: 1_000_000,
+					},
+				}),
+				"/search/random": (body) => {
+					sizes.push(body.size);
+					return [a("x1"), a("x2")];
+				},
+			},
+		});
+		const small = await createSearch(same.conn, features()).deck({
+			filter: {},
+			limit: 2500,
+		} as never);
+		expect(sizes).toHaveLength(2);
+		expect(small.items.map((i) => i.id)).toEqual(["x1", "x2"]);
+	});
+
 	it("combines several sources in a slideshow, folders included", async () => {
 		const f = fake({
 			get: { "/view/folder": () => [a("f1"), a("shared")] },

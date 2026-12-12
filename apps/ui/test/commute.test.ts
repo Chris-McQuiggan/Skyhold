@@ -22,7 +22,12 @@ const plugin = (
 		if (id === "ha")
 			ctx.publish("travel.time", {
 				destinations: [
-					{ name: "Work", minutes: 30, usualMinutes: 24, updatedAt: "x" },
+					{
+						name: "Work",
+						minutes: 30,
+						usualMinutes: 24,
+						updatedAt: "2026-01-01T08:00:00Z",
+					},
 				],
 			});
 		ctx.publish("transit.status", {
@@ -30,7 +35,7 @@ const plugin = (
 				id: l,
 				name: l,
 				status: l === "jubilee" ? "minor-delays" : "good",
-				updatedAt: "x",
+				updatedAt: "2026-01-01T08:00:00Z",
 				...(l === "route" ? { scope: "operator" } : {}),
 			})),
 			attribution: ["Powered by " + id],

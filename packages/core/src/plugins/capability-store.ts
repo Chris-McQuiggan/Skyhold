@@ -12,7 +12,7 @@
  *   consumers show all providers side by side (`lists`: Mealie and Home Assistant lists in one
  *   Lists widget, design 8.4).
  */
-import { checkCapabilityData } from "@skyhold/sdk";
+import { acceptCapabilityData } from "@skyhold/sdk";
 import type { Logger } from "../log";
 import type { StateTree } from "../state";
 
@@ -114,16 +114,39 @@ export class CapabilityStore {
 		this.state.set("plugins.providers", {});
 	}
 
-	update(instanceId: string, capability: string, data: unknown): boolean {
-		const problem = checkCapabilityData(capability, data);
-		if (problem) {
+	/** Capabilities whose latest data from each instance was refused (ADR-041). */
+	private readonly refused = new Map<string, Set<string>>();
+	/** Instances whose provider is not healthy, so their data is last-known. */
+	private readonly unhealthy = new Set<string>();
+
+	/**
+	 * Check and store a provider's capability data. Refused data leaves the last accepted data in
+	 * place, marked stale, until the provider sends data that is accepted (design 9, ADR-041).
+	 */
+	update(instanceId: string, capability: string, raw: unknown): boolean {
+		// Checked and projected by the capability's spec: unknown fields dropped, invalid optional
+		// values dropped, text normalised (ADR-041).
+		const accepted = acceptCapabilityData(capability, raw);
+		if (!accepted.ok) {
 			this.log.warn("Rejected capability data", {
 				instanceId,
 				capability,
-				problem,
+				problem: accepted.problem,
 			});
+			let refused = this.refused.get(instanceId);
+			if (!refused) this.refused.set(instanceId, (refused = new Set()));
+			refused.add(capability);
+			this.markStale(instanceId, capability);
 			return false;
 		}
+		this.refused.get(instanceId)?.delete(capability);
+		const { data, dropped } = accepted;
+		if (dropped.length)
+			this.log.warn("Dropped invalid optional capability fields", {
+				instanceId,
+				capability,
+				fields: dropped.slice(0, 20),
+			});
 		let byProvider = this.entries.get(capability);
 		if (!byProvider) this.entries.set(capability, (byProvider = new Map()));
 		byProvider.set(instanceId, {
@@ -136,19 +159,39 @@ export class CapabilityStore {
 		return true;
 	}
 
-	/** Mark a provider's data as last-known (provider degraded or down) or fresh again. */
+	/** The capabilities whose latest data from an instance was refused, sorted. */
+	refusedCapabilities(instanceId: string): string[] {
+		return [...(this.refused.get(instanceId) ?? [])].sort();
+	}
+
+	/**
+	 * Mark a provider's data as last-known (provider degraded or down) or fresh again. Data of a
+	 * capability whose latest update was refused stays stale until an update is accepted.
+	 */
 	setStale(instanceId: string, stale: boolean): void {
-		for (const [capability, byProvider] of this.entries) {
-			const entry = byProvider.get(instanceId);
-			if (entry && entry.stale !== stale) {
-				byProvider.set(instanceId, { ...entry, stale });
-				this.publish(capability);
-			}
+		if (stale) this.unhealthy.add(instanceId);
+		else this.unhealthy.delete(instanceId);
+		for (const capability of this.entries.keys())
+			this.markStale(instanceId, capability);
+	}
+
+	private markStale(instanceId: string, capability: string): void {
+		const byProvider = this.entries.get(capability);
+		const entry = byProvider?.get(instanceId);
+		if (!byProvider || !entry) return;
+		const stale =
+			this.unhealthy.has(instanceId) ||
+			!!this.refused.get(instanceId)?.has(capability);
+		if (entry.stale !== stale) {
+			byProvider.set(instanceId, { ...entry, stale });
+			this.publish(capability);
 		}
 	}
 
 	/** Forget an instance's data (instance removed). */
 	remove(instanceId: string): void {
+		this.refused.delete(instanceId);
+		this.unhealthy.delete(instanceId);
 		for (const [capability, byProvider] of this.entries) {
 			if (byProvider.delete(instanceId)) this.publish(capability);
 		}

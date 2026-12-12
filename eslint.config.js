@@ -54,6 +54,41 @@ export default tseslint.config(
 		},
 	},
 	{
+		// ADR-041: provider text is rendered as text, never interpreted as HTML. Tests may still
+		// reset or inspect the DOM.
+		files: ["{apps,packages,plugins}/*/src/**/*.{ts,vue}"],
+		rules: {
+			"vue/no-v-html": "error",
+			"no-restricted-properties": [
+				"error",
+				...["innerHTML", "outerHTML", "insertAdjacentHTML", "srcdoc"].map(
+					(property) => ({
+						property,
+						message: "Render text only (ADR-041); build elements instead.",
+					}),
+				),
+				{
+					object: "document",
+					property: "write",
+					message: "Render text only (ADR-041).",
+				},
+				{
+					object: "document",
+					property: "writeln",
+					message: "Render text only (ADR-041).",
+				},
+			],
+			"no-restricted-syntax": [
+				"error",
+				{
+					selector:
+						"CallExpression[callee.property.name='createContextualFragment']",
+					message: "Render text only (ADR-041).",
+				},
+			],
+		},
+	},
+	{
 		languageOptions: {
 			globals: { ...globals.browser, ...globals.node, Temporal: "readonly" },
 		},

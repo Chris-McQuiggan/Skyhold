@@ -336,6 +336,7 @@ watchEffect(() => {
 
 <style>
 @import "@skyhold/ui-kit/tokens.css";
+@import "@skyhold/ui-kit/isolate.css";
 
 html,
 body {

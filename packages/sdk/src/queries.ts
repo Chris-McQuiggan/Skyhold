@@ -4,8 +4,8 @@
  * capability without an entry accepts no queries.
  */
 import {
+	PHOTOS_RESULT_SPECS,
 	checkPhotosQuery,
-	checkPhotosResult,
 	mapPhotosIds,
 	mapPhotosRefs,
 	PHOTOS_QUERIES,
@@ -15,30 +15,30 @@ import { mapListsIds } from "./lists";
 import { mapCameraIds, mapCameraRefs } from "./camera";
 import { mapEntityIds } from "./entities";
 import {
+	RECIPES_RESULT_SPECS,
 	checkRecipesQuery,
-	checkRecipesResult,
 	mapRecipesIds,
 	mapRecipesRefs,
 	RECIPES_QUERIES,
 } from "./recipes";
 import {
+	MEDIA_RESULT_SPECS,
 	checkMediaQuery,
-	checkMediaResult,
 	mapMediaIds,
 	mapMediaRefs,
 	MEDIA_LIBRARY_QUERIES,
 	MEDIA_PLAYERS_QUERIES,
 } from "./media-capabilities";
 import {
+	SPOKEN_RESULT_SPECS,
 	checkSpokenQuery,
-	checkSpokenResult,
 	mapSpokenIds,
 	mapSpokenRefs,
 	SPOKEN_LIBRARY_QUERIES,
 } from "./spoken";
 import {
+	VIDEO_RESULT_SPECS,
 	checkVideoQuery,
-	checkVideoResult,
 	mapVideoIds,
 	mapVideoRefs,
 	TV_LIVE_QUERIES,
@@ -48,7 +48,11 @@ import {
 export interface CapabilityQueryDef {
 	queries: readonly string[];
 	checkQuery(query: string, params: unknown): string | null;
-	checkResult(query: string, result: unknown): string | null;
+	/**
+	 * Each query's result spec, the only check of a provider's answer: the core projects the
+	 * result through it (ADR-041).
+	 */
+	resultSpecs: Readonly<Record<string, unknown>>;
 	/** Replace media refs in state (`"state"`) or a query result; identity when absent. */
 	mapRefs?(where: string, value: unknown, fn: (ref: string) => string): unknown;
 	/**
@@ -68,7 +72,7 @@ export const CAPABILITY_QUERIES: Readonly<Record<string, CapabilityQueryDef>> =
 		photos: {
 			queries: PHOTOS_QUERIES,
 			checkQuery: checkPhotosQuery,
-			checkResult: checkPhotosResult,
+			resultSpecs: PHOTOS_RESULT_SPECS,
 			mapRefs: (where, value, fn) =>
 				mapPhotosRefs(where as "state" | PhotosQueryName, value, fn),
 			mapIds: mapPhotosIds,
@@ -76,42 +80,42 @@ export const CAPABILITY_QUERIES: Readonly<Record<string, CapabilityQueryDef>> =
 		recipes: {
 			queries: RECIPES_QUERIES,
 			checkQuery: checkRecipesQuery,
-			checkResult: checkRecipesResult,
+			resultSpecs: RECIPES_RESULT_SPECS,
 			mapRefs: mapRecipesRefs,
 			mapIds: mapRecipesIds,
 		},
 		"media.library": {
 			queries: MEDIA_LIBRARY_QUERIES,
 			checkQuery: checkMediaQuery,
-			checkResult: checkMediaResult,
+			resultSpecs: MEDIA_RESULT_SPECS,
 			mapRefs: mapMediaRefs,
 			mapIds: mapMediaIds,
 		},
 		"media.players": {
 			queries: MEDIA_PLAYERS_QUERIES,
 			checkQuery: checkMediaQuery,
-			checkResult: checkMediaResult,
+			resultSpecs: MEDIA_RESULT_SPECS,
 			mapRefs: mapMediaRefs,
 			mapIds: mapMediaIds,
 		},
 		"spoken.library": {
 			queries: SPOKEN_LIBRARY_QUERIES,
 			checkQuery: checkSpokenQuery,
-			checkResult: checkSpokenResult,
+			resultSpecs: SPOKEN_RESULT_SPECS,
 			mapRefs: mapSpokenRefs,
 			mapIds: mapSpokenIds,
 		},
 		"video.library": {
 			queries: VIDEO_LIBRARY_QUERIES,
 			checkQuery: checkVideoQuery,
-			checkResult: checkVideoResult,
+			resultSpecs: VIDEO_RESULT_SPECS,
 			mapRefs: mapVideoRefs,
 			mapIds: mapVideoIds,
 		},
 		"tv.live": {
 			queries: TV_LIVE_QUERIES,
 			checkQuery: checkVideoQuery,
-			checkResult: checkVideoResult,
+			resultSpecs: VIDEO_RESULT_SPECS,
 			mapRefs: mapVideoRefs,
 			mapIds: mapVideoIds,
 		},
@@ -119,7 +123,7 @@ export const CAPABILITY_QUERIES: Readonly<Record<string, CapabilityQueryDef>> =
 		"camera.stream": {
 			queries: [],
 			checkQuery: () => "camera.stream has no queries",
-			checkResult: () => "camera.stream has no queries",
+			resultSpecs: {},
 			mapRefs: mapCameraRefs,
 			mapIds: mapCameraIds,
 		},
@@ -127,14 +131,14 @@ export const CAPABILITY_QUERIES: Readonly<Record<string, CapabilityQueryDef>> =
 		entities: {
 			queries: [],
 			checkQuery: () => "entities has no queries",
-			checkResult: () => "entities has no queries",
+			resultSpecs: {},
 			mapIds: mapEntityIds,
 		},
 		// No queries: lists are state. The entry gives state ids their provider prefix.
 		lists: {
 			queries: [],
 			checkQuery: () => "lists has no queries",
-			checkResult: () => "lists has no queries",
+			resultSpecs: {},
 			mapIds: mapListsIds,
 		},
 	};
