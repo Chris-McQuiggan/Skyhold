@@ -3,7 +3,7 @@
  * credential (`accessToken`) and never appears here.
  */
 
-import { QUERY_LIMITS } from "@skyhold/sdk";
+import { QUERY_LIMITS, trimTrailingSlashes } from "@skyhold/sdk";
 
 export interface Settings {
 	url: string;
@@ -44,7 +44,7 @@ const lang = (v: unknown) =>
 		: undefined;
 
 export function parseSettings(raw: Record<string, unknown>): Settings {
-	const url = String(raw.url ?? "").replace(/\/+$/, "");
+	const url = trimTrailingSlashes(String(raw.url ?? ""));
 	if (!/^https?:\/\/[^\s/]+(\/[^\s]*)?$/.test(url))
 		throw new Error("settings.url must be an http(s) URL");
 	const presentation = raw.presentation === "kids" ? "kids" : "standard";

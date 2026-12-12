@@ -709,7 +709,7 @@ describe("the plugin", () => {
 			},
 			{ railKey: "K" },
 		);
-		expect(w.requests.find((r) => r.startsWith(RAIL))).toMatch(
+		expect(w.requests.find((r) => r.startsWith(`${RAIL}/`))).toMatch(
 			/^https:\/\/api1\.raildata\.org\.uk\/board\/LDBWS\/api\/20220120\/GetDepartureBoard\/VXH\?.*filterCrs=CLJ/,
 		);
 		expect(

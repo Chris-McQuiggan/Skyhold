@@ -6,7 +6,7 @@
  * change it. After the first change only a salted PBKDF2-SHA-256 hash (600 000 iterations) is
  * kept, in the versioned `admin` database document, and the variable is ignored.
  */
-import { createHash, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 import type { DocumentStore } from "@skyhold/core";
 import { AdminError } from "./errors";
 
@@ -53,11 +53,19 @@ async function derive(
 	);
 }
 
-/** Constant-time comparison of two strings of any length. */
+/**
+ * Constant-time comparison of two strings of any length. Both are padded to the longer length
+ * so `timingSafeEqual` can compare them; only that length shows in the timing.
+ */
 export function sameSecret(a: string, b: string): boolean {
-	const ha = createHash("sha256").update(a.normalize("NFC")).digest();
-	const hb = createHash("sha256").update(b.normalize("NFC")).digest();
-	return timingSafeEqual(ha, hb);
+	const ba = Buffer.from(a.normalize("NFC"));
+	const bb = Buffer.from(b.normalize("NFC"));
+	const length = Math.max(ba.length, bb.length, 1);
+	const pa = Buffer.alloc(length);
+	const pb = Buffer.alloc(length);
+	ba.copy(pa);
+	bb.copy(pb);
+	return timingSafeEqual(pa, pb) && ba.length === bb.length;
 }
 
 /** Why a new password is refused, or null (NIST SP 800-63B: length only, no composition rules). */

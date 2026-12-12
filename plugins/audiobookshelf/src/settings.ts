@@ -2,7 +2,7 @@
  * Per-instance settings (docs/plugins/audiobookshelf.md#plugin-instance). The API key is a
  * credential (`apiKey`) and never appears here.
  */
-import { QUERY_LIMITS } from "@skyhold/sdk";
+import { QUERY_LIMITS, trimTrailingSlashes } from "@skyhold/sdk";
 
 export interface Settings {
 	/** The server, including any base path, without a trailing slash. */
@@ -32,7 +32,7 @@ const text = (v: unknown, max: number) =>
 	typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined;
 
 export function parseSettings(raw: Record<string, unknown>): Settings {
-	const url = String(raw.url ?? "").replace(/\/+$/, "");
+	const url = trimTrailingSlashes(String(raw.url ?? ""));
 	if (!/^https?:\/\/[^\s/]+(\/[^\s]*)?$/.test(url))
 		throw new Error("settings.url must be an http(s) URL");
 	return {

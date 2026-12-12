@@ -8,3 +8,14 @@ allowBuilds:
   better-sqlite3: true
   electron: true
   esbuild: true
+
+# Security fixes in dev-only transitive dependencies whose parents still pin a vulnerable range
+# (Dependabot alerts). Drop each entry once its parent's own range includes the fix.
+overrides:
+  # eslint, typescript-eslint, editorconfig (via @vue/test-utils) ask for ^10 or ~10.2.
+  minimatch@<11.0.10: ^11.0.12
+  # js-beautify (via @vue/test-utils) asks for ^13.
+  glob@<14.0.6: ^14.0.9
+  # micromark-extension-math (via markdownlint) asks for ^0.16.
+  katex@<0.18.2: ^0.18.11
+  cross-spawn@<7.1.1: ^7.1.2

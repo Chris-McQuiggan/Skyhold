@@ -29,6 +29,15 @@ describe("CIDR matching", () => {
 		expect(inCidr("10.0.0.1", parseCidr("0.0.0.0/0")!)).toBe(true);
 	});
 
+	it("reads an embedded IPv4 tail, and stays fast on a long run of digits", () => {
+		const nat64 = parseCidr("64:ff9b::c000:200/120")!;
+		expect(inCidr("64:ff9b::192.0.2.1", nat64)).toBe(true);
+		expect(inCidr("64:ff9b::198.51.100.1", nat64)).toBe(false);
+		const started = performance.now();
+		expect(inCidr(`::${"0".repeat(50_000)}`, nat64)).toBe(false);
+		expect(performance.now() - started).toBeLessThan(500);
+	});
+
 	it("refuses invalid ranges", () => {
 		expect(parseCidr("192.168.1.0/33")).toBeNull();
 		expect(parseCidr("hello/8")).toBeNull();

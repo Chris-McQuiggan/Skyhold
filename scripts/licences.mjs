@@ -197,7 +197,12 @@ function summary(register) {
 			c.open_source,
 			c.replacement ?? "",
 		]
-			.map((v) => String(v).replace(/\|/g, "\\|").replace(/\s+/g, " "))
+			.map((v) =>
+				String(v)
+					.replace(/\\/g, "\\\\")
+					.replace(/\|/g, "\\|")
+					.replace(/\s+/g, " "),
+			)
 			.join(" | "),
 	);
 	return [

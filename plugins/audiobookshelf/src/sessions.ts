@@ -22,6 +22,7 @@ import {
 	type MediaContentType,
 	failureFields,
 	RestError,
+	trimTrailingSlashes,
 	type SpokenQueries,
 } from "@skyhold/sdk";
 import type { AbsApi } from "./api";
@@ -689,7 +690,7 @@ export class Sessions {
 	/** The session's tracks, or null when any of them is not direct play of a type the hub plays. */
 	private tracksOf(s: ASession): Track[] | null {
 		if (s.playMethod !== DIRECT_PLAY) return null;
-		const base = new URL(this.api().baseUrl).pathname.replace(/\/+$/, "");
+		const base = trimTrailingSlashes(new URL(this.api().baseUrl).pathname);
 		const out: Track[] = [];
 		for (const t of s.audioTracks ?? []) {
 			let path = String(t.contentUrl ?? "");

@@ -32,6 +32,13 @@ describe("Audiobookshelf helpers", () => {
 			),
 		).toEqual(["One & two", "Three\nfour é"]);
 		expect(paragraphs(null)).toEqual([]);
+		expect(
+			paragraphs(
+				// A malformed tag is an element named `scr<script` (as in a browser), not a script.
+				"<scr<script>ipt>x</script>ipt>Story<style>p{}</style><ul><li>a</li><li>b &lt;c&gt;</li></ul>",
+			),
+		).toEqual(["ipt>xipt>Story", "a", "b <c>"]);
+		expect(paragraphs("<script>bad()</script>Fine")).toEqual(["Fine"]);
 		expect(paragraphs("x".repeat(30_000))[0]!.length).toBe(20_000);
 	});
 

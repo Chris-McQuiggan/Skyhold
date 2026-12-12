@@ -9,6 +9,10 @@ on:
     branches: [master]
   pull_request:
 
+# Read-only token: CI only checks out and tests.
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ${{ vars.RUNNER_AMD64 || 'ubuntu-24.04' }}

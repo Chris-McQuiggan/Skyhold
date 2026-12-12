@@ -1,3 +1,5 @@
+import { trimTrailingSlashes } from "@skyhold/sdk";
+
 /** The Music Assistant instance's settings (docs/plugins/music-assistant.md, Settings). */
 export interface Settings {
 	url: string;
@@ -9,7 +11,7 @@ export interface Settings {
 }
 
 export function parseSettings(raw: Record<string, unknown>): Settings {
-	const url = String(raw.url ?? "").replace(/\/+$/, "");
+	const url = trimTrailingSlashes(String(raw.url ?? ""));
 	if (!/^https?:\/\/[^\s/]+(\/[^\s]*)?$/.test(url))
 		throw new Error("settings.url must be an http(s) URL");
 	const max: Record<string, number> = {};

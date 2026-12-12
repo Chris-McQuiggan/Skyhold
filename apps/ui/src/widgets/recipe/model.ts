@@ -132,12 +132,26 @@ export interface Inline {
 export type Block =
 	{ kind: "p"; inline: Inline[] } | { kind: "ul" | "ol"; items: Inline[][] };
 
+/**
+ * Text with any HTML reduced to its text, by the browser's own parser rather than patterns:
+ * provider text is untrusted. Script, style and template content is dropped, not shown; the
+ * parsed document is inert (nothing runs or loads), and the result is only ever shown as text.
+ */
+export function htmlToText(text: string): string {
+	if (!/[<&]/.test(text)) return text;
+	const doc = new DOMParser().parseFromString(text, "text/html");
+	for (const el of doc.querySelectorAll("script, style, template, noscript"))
+		el.remove();
+	return doc.body.textContent ?? "";
+}
+
 function inline(text: string): Inline[] {
-	// Links show their text; images their alt text; HTML tags are dropped.
-	const plain = text
-		.replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
-		.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-		.replace(/<[^>]+>/g, "");
+	// Links show their text; images their alt text; HTML is reduced to its text.
+	const plain = htmlToText(
+		text
+			.replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+			.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1"),
+	);
 	const out: Inline[] = [];
 	const re = /(\*\*|__)(.+?)\1|(\*|_)(.+?)\3/g;
 	let at = 0;

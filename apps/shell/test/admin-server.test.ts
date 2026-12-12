@@ -295,6 +295,8 @@ describe("admin server", () => {
 					"1",
 					"-subj",
 					"/CN=localhost",
+					"-addext",
+					"subjectAltName=IP:127.0.0.1",
 					"-keyout",
 					join(dir, "key.pem"),
 					"-out",
@@ -321,7 +323,7 @@ describe("admin server", () => {
 						port,
 						path: "/api/login",
 						method: "POST",
-						rejectUnauthorized: false,
+						ca: tls.cert,
 						headers: json(`https://127.0.0.1:${port}`),
 					},
 					(res) => {

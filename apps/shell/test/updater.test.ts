@@ -168,7 +168,7 @@ describe("updater (ADR-026)", () => {
 			true,
 		);
 		for (const r of gh.requests)
-			if (r.url.startsWith("https://objects.example"))
+			if (new URL(r.url).origin === "https://objects.example")
 				expect(r.auth).toBeNull();
 			else expect(r.auth).toBe(`Bearer ${TOKEN}`);
 	});

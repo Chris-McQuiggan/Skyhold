@@ -31,11 +31,14 @@ function v4ToBits(a: string): bigint {
 function v6ToBits(a: string): bigint {
 	let text = a;
 	// An embedded IPv4 tail (::ffff:1.2.3.4 or 64:ff9b::1.2.3.4).
-	const tail = /(\d+\.\d+\.\d+\.\d+)$/.exec(text);
-	if (tail) {
-		const v4 = v4ToBits(tail[1]!);
+	// Split at the last colon and test the anchored remainder: an unanchored /(\d+\.…)$/
+	// backtracks quadratically on a long run of digits.
+	const last = text.lastIndexOf(":");
+	const tail = text.slice(last + 1);
+	if (/^\d+\.\d+\.\d+\.\d+$/.test(tail)) {
+		const v4 = v4ToBits(tail);
 		text =
-			text.slice(0, -tail[1]!.length) +
+			text.slice(0, last + 1) +
 			`${(v4 >> 16n).toString(16)}:${(v4 & 0xffffn).toString(16)}`;
 	}
 	const [head, rest] = text.split("::") as [string, string | undefined];
