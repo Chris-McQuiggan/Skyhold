@@ -441,7 +441,9 @@ async function main(): Promise<void> {
 		else core.health.clear("updates");
 	});
 	void updater.refreshHelper();
-	if (config.updates?.check !== false)
+	// A development run (not packaged) checks only on demand, unless the config asks: it would
+	// otherwise download a release over the version being worked on.
+	if (config.updates?.check ?? app.isPackaged)
 		updater.schedule(config.updates?.quietHour ?? null);
 	if (kiosk && !helper)
 		core.log.warn(

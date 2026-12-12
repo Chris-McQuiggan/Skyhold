@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	acceptCapabilityData,
 	checkCapabilityData,
 	checkListsState,
 	mapListsIds,
@@ -35,14 +36,19 @@ describe("lists schema", () => {
 		expect(checkCapabilityData("lists", state)).toBeNull();
 	});
 
-	it("rejects items in unknown groups, duplicate lists and bad kinds", () => {
-		const base = { version: 1, updatedAt: "x" };
+	it("drops an unknown group from an item, and refuses duplicate lists and bad kinds", () => {
+		const base = { version: 1, updatedAt: "2026-11-23T08:00:00Z" };
+		const accepted = acceptCapabilityData("lists", {
+			...base,
+			lists: [{ ...list, items: [{ ...list.items[0], group: "nope" }] }],
+		});
+		expect(accepted).toMatchObject({
+			ok: true,
+			dropped: ["/lists/0/items/0/group"],
+		});
 		expect(
-			checkListsState({
-				...base,
-				lists: [{ ...list, items: [{ ...list.items[0], group: "nope" }] }],
-			}),
-		).toMatch(/group/);
+			(accepted as { data: { lists: ShoppingList[] } }).data.lists[0]!.items[0],
+		).toEqual({ id: "a", text: "Carrots", checked: false, position: 3 });
 		expect(checkListsState({ ...base, lists: [list, list] })).toMatch(/unique/);
 		expect(
 			checkListsState({ ...base, lists: [{ ...list, kind: "x" }] }),

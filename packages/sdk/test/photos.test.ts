@@ -4,12 +4,15 @@ import {
 	checkPhotoAsset,
 	checkPhotosQuery,
 	checkPhotosResult,
+	PHOTO_ASSET_SPEC,
 	PHOTOS_LIMITS,
+	PHOTOS_RESULT_SPECS,
 	type PhotoAsset,
 	type PhotoDetail,
 	type PhotosState,
 } from "../src/photos";
 import { isMediaRef } from "../src/media-ref";
+import { project } from "../src/project";
 
 const asset: PhotoAsset = {
 	id: "a1",
@@ -69,7 +72,7 @@ describe("photos capability data", () => {
 			name: "A",
 		}));
 		expect(checkCapabilityData("photos", { ...state, sources: many })).toMatch(
-			/too many/,
+			/more than 5000/,
 		);
 	});
 });
@@ -92,20 +95,18 @@ describe("assets", () => {
 		).toBeNull();
 	});
 
-	it("rejects missing refs, bad sizes and focus boxes outside the image", () => {
+	it("rejects missing refs and bad sizes, and drops bad focus boxes and refs", () => {
 		expect(checkPhotoAsset({ ...asset, image: { small: "a" } })).toMatch(
-			/refs/,
+			/image/,
 		);
 		expect(checkPhotoAsset({ ...asset, width: 0 })).toMatch(/width/);
 		expect(
-			checkPhotoAsset({
+			project(PHOTO_ASSET_SPEC, {
 				...asset,
 				focus: [{ x: 0.9, y: 0, width: 1.2, height: 1 }],
+				video: "https://x/y",
 			}),
-		).toMatch(/focus/);
-		expect(checkPhotoAsset({ ...asset, video: "https://x/y" })).toMatch(
-			/video/,
-		);
+		).toMatchObject({ ok: true, dropped: ["/video", "/focus"] });
 	});
 });
 
@@ -151,9 +152,9 @@ describe("queries", () => {
 			rating: 4,
 		};
 		expect(checkPhotosResult("photos.get", detail)).toBeNull();
-		expect(checkPhotosResult("photos.get", { ...detail, rating: 9 })).toMatch(
-			/rating/,
-		);
+		expect(
+			project(PHOTOS_RESULT_SPECS["photos.get"], { ...detail, rating: 9 }),
+		).toMatchObject({ ok: true, dropped: ["/rating"] });
 		expect(
 			checkPhotosResult("photos.timeline", {
 				months: [{ month: "2024-08", count: 3 }],

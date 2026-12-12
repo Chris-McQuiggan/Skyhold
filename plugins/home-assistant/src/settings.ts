@@ -1,6 +1,10 @@
 /** Per-instance settings for the Home Assistant plugin (see docs/plugins/home-assistant.md). */
 
-import { TRANSIT_SEVERITY, type TransitLineState } from "@skyhold/sdk";
+import {
+	TRANSIT_SEVERITY,
+	trimTrailingSlashes,
+	type TransitLineState,
+} from "@skyhold/sdk";
 import { parseEntitySettings, type EntitySettings } from "./entities";
 import { TRANSIT_SOURCE_IDS } from "./transit";
 
@@ -61,7 +65,7 @@ export function parseSettings(raw: Record<string, unknown>): HaSettings {
 	const list = <T>(v: unknown, map: (x: unknown) => T): T[] =>
 		Array.isArray(v) ? v.map(map) : [];
 	return {
-		url: url.replace(/\/+$/, ""),
+		url: trimTrailingSlashes(url),
 		...(raw.weather ? { weather: entity(raw.weather, "weather") } : {}),
 		calendars: list(raw.calendars, (c) =>
 			typeof c === "string"

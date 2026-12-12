@@ -327,7 +327,9 @@ endpoints below were checked against the v3.4.2 OpenAPI document.
 The core asks for a deck with `photos.deck`; the plugin lists matching ids (paged
 `search/metadata` with `visibility: timeline`, or the folders view for a folder), merges and
 deduplicates them, and returns at most 20 000 items with their dimensions, kind and time. A larger
-source returns a `search/random` sample marked `truncated`. The core shuffles, pairs and keeps
+source returns a `search/random` sample marked `truncated`, drawn in batches of at most 1000
+(Immich refuses a larger `size`), deduplicated, until the deck is full or a batch adds nothing
+new. The core shuffles, pairs and keeps
 the position, and asks again on the refresh interval and on reconnect, keeping its position.
 
 The plugin prefetches the `screen` image for the next few deck items the core announces, into its

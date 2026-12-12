@@ -72,7 +72,7 @@ export interface HostConfig {
 	updates?: {
 		/** `owner/repository` on GitHub. */
 		repository?: string;
-		/** Check once a day (default true). */
+		/** Check once a day: by default in an installed package, never when run from source. */
 		check?: boolean;
 		/** Install a verified update automatically in this hour (0-23, local time); off by default. */
 		quietHour?: number | null;

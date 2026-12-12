@@ -28,6 +28,18 @@ The widget does not know or care which provider supplies the data.
 - A degraded provider continues serving last-known data with its age.
 - Writes and actions go through core commands (for example `entities.call`), never directly from a
   consumer to a provider API.
+- Provider data is untrusted ([ADR-041](../adr/ADR-041-plugin-data-is-untrusted.md)). Each
+  capability's state and query results have a spec next to their schema, the only validator of
+  that data: it bounds every list and number, and the core keeps only the fields it names and
+  checks or normalises each string by its own format. Data refused as a whole leaves the last good
+  data, stale, and the instance `degraded` until valid data arrives. Ids,
+  cursors and media refs, each kind of date and time, colours, languages and time zones each have a
+  format with its own check, and are never altered: an optional value that fails is dropped, a
+  required one refuses the update; an enum field
+  accepts only its own values. Names and titles are `text` (one line), descriptions and details
+  `lines`, and recipe steps, notes and descriptions `markdown` (paragraphs, emphasis and lists).
+  No field is HTML: a provider converts HTML it receives with a parser. See
+  [the core's contract](../../packages/core/README.md#untrusted-plugin-data).
 
 ## What is not a capability
 

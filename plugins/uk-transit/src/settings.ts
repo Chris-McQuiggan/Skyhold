@@ -1,5 +1,5 @@
 /** Per-instance settings (docs/plugins/uk-transit.md#configuration). */
-import { MAX_BOARDS } from "@skyhold/sdk";
+import { MAX_BOARDS, trimTrailingSlashes } from "@skyhold/sdk";
 
 export interface LineSetting {
 	/** A TfL line id, `nr:SW` (a train company) or `nr:SW/Alton Line` (one of its routes). */
@@ -125,7 +125,7 @@ function railUrl(raw: unknown, what: string): string | undefined {
 	}
 	if (url.origin !== RAIL_ORIGIN || url.username || url.password)
 		fail(`settings.${what} must start with ${RAIL_ORIGIN}/`);
-	return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+	return `${url.origin}${trimTrailingSlashes(url.pathname)}`;
 }
 
 /** A URL still holding a placeholder from the product's page, such as `{TOC}`, is refused. */

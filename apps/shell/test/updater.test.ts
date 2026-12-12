@@ -168,7 +168,7 @@ describe("updater (ADR-026)", () => {
 			true,
 		);
 		for (const r of gh.requests)
-			if (r.url.startsWith("https://objects.example"))
+			if (new URL(r.url).origin === "https://objects.example")
 				expect(r.auth).toBeNull();
 			else expect(r.auth).toBe(`Bearer ${TOKEN}`);
 	});
@@ -308,8 +308,12 @@ describe("updater (ADR-026)", () => {
 				prerelease: true,
 			})) as typeof fetch;
 		expect(await make(rc, null).check()).toMatchObject({ available: false });
-		const broken = await make(github({ status: 500 }).fetch, null).check();
+		const logged: string[] = [];
+		const broken = await make(github({ status: 500 }).fetch, null, {
+			log: { info: () => {}, warn: (message) => logged.push(message) },
+		}).check();
 		expect(broken.problem).toBe("GitHub answered HTTP 500");
+		expect(logged).toEqual(["Update check failed"]);
 		// A 404 with a token is a repository without releases, not a problem.
 		const none = await make(github({ status: 404 }).fetch, null).check();
 		expect(none).toMatchObject({ available: false });
@@ -320,10 +324,17 @@ describe("updater (ADR-026)", () => {
 		expect(
 			(await make(github().fetch, null, { arch: null }).check()).problem,
 		).toMatch(/not built for this architecture/);
-		expect(
-			(await make(github().fetch, null, { publicKey: () => null }).check())
-				.problem,
-		).toMatch(/public key is not installed/);
+		const warnings: string[] = [];
+		const keyless = await make(github().fetch, null, {
+			publicKey: () => null,
+			log: { info: () => {}, warn: (message) => warnings.push(message) },
+		}).check();
+		// The check worked; only the download is refused, and the log says so.
+		expect(keyless).toMatchObject({ available: true, downloaded: false });
+		expect(keyless.problem).toMatch(
+			/1\.2\.0 is available, but this hub cannot verify it.*SKYHOLD_RELEASE_KEY/,
+		);
+		expect(warnings).toEqual(["Update download failed"]);
 		const missing = (async (input: string | URL) =>
 			String(input).endsWith("/latest")
 				? Response.json({ tag_name: "v1.2.0", assets: [] })

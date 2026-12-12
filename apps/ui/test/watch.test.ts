@@ -165,7 +165,7 @@ function fakeVideo(
 								nextAllowedAt: new Date(half + 3_600_000).toISOString(),
 							}
 						: { allowed: true },
-				updatedAt: "x",
+				updatedAt: "2026-01-01T08:00:00Z",
 			});
 			ctx.publish("tv.live", {
 				version: 1,
@@ -180,7 +180,7 @@ function fakeVideo(
 					},
 				],
 				features: { record: !options.kids },
-				updatedAt: "x",
+				updatedAt: "2026-01-01T08:00:00Z",
 			});
 		},
 	};

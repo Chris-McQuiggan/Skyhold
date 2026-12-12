@@ -606,7 +606,10 @@ A plugin **instance** is plugin plus account plus settings. There are no profile
 
 Widgets bind to typed capabilities, never to a specific plugin, so providers are swappable.
 The [capability catalog](architecture/capabilities.md) lists the initial capability IDs and
-their purposes. Capability schemas live in `packages/sdk` and are versioned.
+their purposes. Capability schemas live in `packages/sdk` and are versioned. Provider data is
+untrusted: the core checks every field, keeps only those the contract defines and normalises their
+text before any consumer sees it, and the UI renders it only as text
+([ADR-041](adr/ADR-041-plugin-data-is-untrusted.md)).
 
 When several plugin instances provide one capability, each configured widget's source mapping
 says which it uses; otherwise the core chooses, never choosing a restricted instance
@@ -1031,14 +1034,15 @@ is vx.
 
 ## 9. Fail-soft and health
 
-| Layer       | Failure                  | Response                                            |
-| ----------- | ------------------------ | --------------------------------------------------- |
-| Widget (T1) | Render error             | Error boundary shows an unavailable tile with retry |
-| Widget (T3) | Renderer crash or hang   | Reload that view only                               |
-| Plugin      | Crash or unresponsive    | Restart with backoff, then circuit-break to `down`  |
-| Provider    | Network or auth error    | Show last-known data with age; health `degraded`    |
-| Core        | Event-loop lag           | Watchdog logs and raises a notice                   |
-| Whole app   | Repeated startup crashes | Safe mode: plugins disabled, health screen shown    |
+| Layer       | Failure                      | Response                                                                            |
+| ----------- | ---------------------------- | ----------------------------------------------------------------------------------- |
+| Widget (T1) | Render error                 | Error boundary shows an unavailable tile with retry                                 |
+| Widget (T3) | Renderer crash or hang       | Reload that view only                                                               |
+| Plugin      | Crash or unresponsive        | Restart with backoff, then circuit-break to `down`                                  |
+| Provider    | Network or auth error        | Show last-known data with age; health `degraded`                                    |
+| Provider    | Sends data that is not valid | Show last-known data with age; health `degraded` until valid data arrives (ADR-041) |
+| Core        | Event-loop lag               | Watchdog logs and raises a notice                                                   |
+| Whole app   | Repeated startup crashes     | Safe mode: plugins disabled, health screen shown                                    |
 
 A health model aggregates per-instance status for the panel's **Settings › Status** and the admin remote. Logs go to a size-capped ring buffer (the last 1000 entries, with secrets redacted), viewable on the admin remote's **Logs** page.
 
@@ -1061,7 +1065,7 @@ provider's own delay (for example Home Assistant and the camera) separately.
 
 Runtime allowlist: Electron, Vue 3, `vue-i18n`, `mqtt.js`, `better-sqlite3`
 ([ADR-009](adr/ADR-009-local-persistence.md)), and per plugin `home-assistant-js-websocket` (Home
-Assistant) and `@rgrove/parse-xml` (UK Transit). Approved for later scope: `@ghostery/adblocker`
+Assistant), `@rgrove/parse-xml` (UK Transit) and `htmlparser2` (Audiobookshelf). Approved for later scope: `@ghostery/adblocker`
 with its filter lists (v2, [ADR-010](adr/ADR-010-web-widget-content-policy.md)) and `serialport`
 (the [Dell C5522QT plugin](plugins/dell-c5522qt.md), vx). JSON Schema validation is in-house. Dev
 tooling (Vite, TypeScript, Vitest, Playwright, linters, packaging) does not count.

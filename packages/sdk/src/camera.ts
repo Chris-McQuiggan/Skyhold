@@ -10,7 +10,21 @@
  * (ADR-020). A notification's camera content (`content: { kind: "camera", ref }`) names a camera
  * by that prefixed id.
  */
-import { isMediaRef, type MediaRef } from "./media-ref";
+import { isObj } from "./check";
+import type { MediaRef } from "./media-ref";
+import {
+	bool,
+	check,
+	exactly,
+	id,
+	instant,
+	list,
+	oneOf,
+	opt,
+	ref,
+	text,
+	type Spec,
+} from "./project";
 
 export interface CameraInfo {
 	id: string;
@@ -32,32 +46,15 @@ export interface CameraState {
 	updatedAt: string;
 }
 
-const isObj = (v: unknown): v is Record<string, unknown> =>
-	!!v && typeof v === "object" && !Array.isArray(v);
+/** Bounds on camera state (ADR-041). */
+export const CAMERA_LIMITS = { cameras: 100 } as const;
 
+/**
+ * Check camera state against its spec (ADR-041): the problem that refuses it, or null. Invalid
+ * optional values are not problems: the core drops them.
+ */
 export function checkCameraState(data: unknown): string | null {
-	if (!isObj(data) || data.version !== 1) return "unsupported version";
-	if (!Array.isArray(data.cameras) || data.cameras.length > 100)
-		return "needs at most 100 cameras";
-	for (const c of data.cameras) {
-		if (!isObj(c) || typeof c.id !== "string" || typeof c.name !== "string")
-			return "camera needs an id and a name";
-		if (typeof c.available !== "boolean") return "camera needs available";
-		if (!isMediaRef(c.still)) return "camera needs a still ref";
-		if (c.stillSmall !== undefined && !isMediaRef(c.stillSmall))
-			return "bad stillSmall";
-		if (c.stillHigh !== undefined && !isMediaRef(c.stillHigh))
-			return "bad stillHigh";
-		if (
-			c.streams !== undefined &&
-			!(
-				Array.isArray(c.streams) &&
-				c.streams.every((s) => s === "webrtc" || s === "hls")
-			)
-		)
-			return "bad streams";
-	}
-	return typeof data.updatedAt === "string" ? null : "needs updatedAt";
+	return check(CAMERA_STATE_SPEC, data);
 }
 
 export function mapCameraIds(
@@ -94,3 +91,22 @@ export function mapCameraRefs(
 		})),
 	};
 }
+
+// ---- Projection (ADR-041) -------------------------------------------------------------------
+
+export const CAMERA_STATE_SPEC: Spec<CameraState> = {
+	version: exactly(1),
+	cameras: list(
+		{
+			id: id(),
+			name: text(),
+			available: bool,
+			still: ref(),
+			stillSmall: opt(ref()),
+			stillHigh: opt(ref()),
+			streams: opt(list(oneOf({ webrtc: true, hls: true }), 2)),
+		},
+		CAMERA_LIMITS.cameras,
+	),
+	updatedAt: instant(),
+};

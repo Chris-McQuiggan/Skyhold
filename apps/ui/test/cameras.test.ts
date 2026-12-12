@@ -53,7 +53,7 @@ const fakeCameras = (): PluginDefinition => ({
 				}),
 				camera("drive", { available: false }),
 			],
-			updatedAt: "x",
+			updatedAt: "2026-01-01T08:00:00Z",
 		});
 	},
 });

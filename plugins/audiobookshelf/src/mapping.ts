@@ -5,6 +5,7 @@
  * Ids: a library item's own id for books and podcasts; `<itemId>/<episodeId>` for an episode;
  * `author:<id>` and `series:<id>` for authors and series. Covers are refs `<itemId>:<size>`.
  */
+import { Parser } from "htmlparser2";
 import type {
 	MediaArtwork,
 	MediaChapter,
@@ -316,43 +317,58 @@ export function chaptersOf(
 	return out.length ? out : undefined;
 }
 
-const ENTITIES: Record<string, string> = {
-	amp: "&",
-	lt: "<",
-	gt: ">",
-	quot: '"',
-	apos: "'",
-	nbsp: " ",
-};
+/** Elements whose content is never description text. */
+const SKIPPED = new Set(["script", "style", "template", "noscript", "title"]);
+/** Elements that start and end a paragraph. */
+const BLOCKS = new Set([
+	"p",
+	"div",
+	"li",
+	"ul",
+	"ol",
+	"h1",
+	"h2",
+	"h3",
+	"h4",
+	"h5",
+	"h6",
+	"blockquote",
+	"tr",
+]);
 
 /**
  * HTML (podcast and book descriptions) to plain-text paragraphs: tags dropped, links kept as
- * their text, entities decoded, at most 20 000 characters.
+ * their text, entities decoded, at most 20 000 characters. A real HTML parser (htmlparser2), not
+ * patterns: the server's HTML is untrusted, and the result is plain text by contract.
  */
 export function paragraphs(html: string | null | undefined): string[] {
 	if (!html) return [];
-	const text = html
-		.replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, "")
-		.replace(/<br\s*\/?>/gi, "\n")
-		.replace(/<\/(p|div|li|h[1-6])>/gi, "\n\n")
-		.replace(/<[^>]*>/g, "")
-		.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
-			if (e[0] === "#") {
-				const code =
-					e[1] === "x" || e[1] === "X"
-						? parseInt(e.slice(2), 16)
-						: parseInt(e.slice(1), 10);
-				return Number.isFinite(code) && code > 0 && code < 0x110000
-					? String.fromCodePoint(code)
-					: "";
-			}
-			return ENTITIES[e.toLowerCase()] ?? m;
-		});
+	let text = "";
+	let skipping = 0;
+	const parser = new Parser(
+		{
+			onopentag(name) {
+				if (SKIPPED.has(name)) skipping++;
+				else if (name === "br") text += "\n";
+				else if (BLOCKS.has(name)) text += "\n\n";
+			},
+			onclosetag(name) {
+				if (SKIPPED.has(name)) skipping = Math.max(0, skipping - 1);
+				else if (BLOCKS.has(name)) text += "\n\n";
+			},
+			ontext(data) {
+				if (!skipping) text += data;
+			},
+		},
+		{ decodeEntities: true },
+	);
+	parser.write(html);
+	parser.end();
 	const out: string[] = [];
 	let total = 0;
 	for (const p of text.split(/\n\s*\n/)) {
 		const clean = p
-			.replace(/[ \t\r\f\v]+/g, " ")
+			.replace(/[ \t\r\f\v\u00a0]+/g, " ")
 			.replace(/ ?\n ?/g, "\n")
 			.trim();
 		if (!clean) continue;

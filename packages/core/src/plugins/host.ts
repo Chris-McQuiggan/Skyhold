@@ -25,7 +25,9 @@ import {
 	type SignInResult,
 	type WebWidgetDecl,
 	helloProblems,
+	isSafeId,
 	JSON_RPC_ERRORS,
+	normaliseText,
 	parseJsonRpc,
 	resolveNetwork,
 	type PluginManifest,
@@ -370,9 +372,12 @@ function oneShotResult(
 	}
 }
 
-/** Text from a plugin's answer, cut to `max`; undefined when it is empty or not text. */
+/**
+ * Text from a plugin's answer, normalised to one line and cut to `max` (ADR-041); undefined when
+ * it is empty or not text.
+ */
 const text = (v: unknown, max: number): string | undefined =>
-	typeof v === "string" && v.length ? v.slice(0, max) : undefined;
+	(typeof v === "string" && normaliseText(v, "text", max).trim()) || undefined;
 
 /** A plugin's `lookup` answer, trimmed to plain, bounded text. */
 function checkLookupResult(value: unknown): LookupResult {
@@ -389,7 +394,9 @@ function checkLookupResult(value: unknown): LookupResult {
 	const items = (Array.isArray(r.items) ? r.items : [])
 		.flatMap((i: unknown) => {
 			const item = (i ?? {}) as Record<string, unknown>;
-			const id = text(item.id, 200);
+			// Saved into settings and sent back, so checked, never altered (ADR-041).
+			const id =
+				isSafeId(item.id, 200) && item.id.length > 0 ? item.id : undefined;
 			const name = text(item.name, 200);
 			if (!id || !name) return [];
 			const detail = text(item.detail, 200);
@@ -864,7 +871,15 @@ class Supervisor {
 					);
 					return;
 				}
+				const refusedBefore =
+					this.host.capabilities.refusedCapabilities(id).length;
 				this.host.capabilities.update(id, capability, params.data);
+				// Refused data shows the instance as degraded until it sends data that is accepted.
+				if (
+					this.host.capabilities.refusedCapabilities(id).length !==
+					refusedBefore
+				)
+					this.host.publish();
 				return;
 			}
 			case "health": {
@@ -872,7 +887,7 @@ class Supervisor {
 				if (status === "ok" || status === "degraded" || status === "down") {
 					const reason =
 						typeof params.reason === "string"
-							? params.reason.slice(0, 200)
+							? normaliseText(params.reason, "text", 200)
 							: undefined;
 					// Only a note on a working instance may be admin-only: a degraded or down
 					// instance always shows on the panel, whatever the plugin asks (design 9).
@@ -905,7 +920,11 @@ class Supervisor {
 					? (params.level as "info")
 					: "info";
 				const logger = this.host.log.child(id);
-				logger[level](String(params.message).slice(0, 500), params.data);
+				// One line, so a plugin cannot forge further log entries (ADR-041).
+				logger[level](
+					normaliseText(String(params.message), "text", 500),
+					params.data,
+				);
 				return;
 			}
 			case "timers.suggest": {
@@ -1154,16 +1173,14 @@ export class PluginHost implements PluginGrants {
 						id: c.id,
 						ok: c.ok === true,
 						...(typeof c.code === "string" ? { code: c.code } : {}),
-						...(typeof c.message === "string"
-							? { message: c.message.slice(0, 300) }
-							: {}),
+						...(text(c.message, 300) ? { message: text(c.message, 300) } : {}),
 					}))
 			: undefined;
 		return {
 			ok: result.ok === true,
 			...(result.code ? { code: result.code } : {}),
-			...(typeof result.message === "string"
-				? { message: result.message.slice(0, 300) }
+			...(text(result.message, 300)
+				? { message: text(result.message, 300) }
 				: {}),
 			...(connections?.length ? { connections } : {}),
 		};
@@ -1483,6 +1500,19 @@ export class PluginHost implements PluginGrants {
 		this.state.set("plugins.instances", instances);
 		for (const s of this.supervisors.values()) {
 			const { instanceId, status, reason, visibility } = s.status;
+			const refused = this.capabilities.refusedCapabilities(instanceId);
+			if (status === "ok" && refused.length) {
+				// A working instance whose data is refused is degraded, on the panel too: consumers
+				// see its last accepted data, marked stale (design 9, ADR-041).
+				this.health.report(
+					`plugin:${instanceId}`,
+					"plugin",
+					"degraded",
+					`Sent data that is not valid, so the last valid data is shown: ${refused.join(", ")}`,
+					"display",
+				);
+				continue;
+			}
 			this.health.report(
 				`plugin:${instanceId}`,
 				"plugin",

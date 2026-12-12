@@ -26,7 +26,10 @@
 			const params = new URLSearchParams(location.search);
 			const name = params.get("name") ?? "video";
 			const video = document.getElementById("v");
-			video.src = params.get("src");
+			// Only media URLs: a probe page still should not load a javascript: or data: URL.
+			const src = new URL(params.get("src") ?? "", location.href);
+			if (["http:", "https:", "file:"].includes(src.protocol))
+				video.src = src.href;
 			const send = (type, detail = {}) =>
 				console.log("SKY|" + JSON.stringify({ view: name, type, ...detail }));
 			video.addEventListener("playing", () =>

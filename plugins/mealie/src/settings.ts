@@ -1,5 +1,7 @@
 /** Per-instance settings for the Mealie plugin (docs/plugins/mealie.md#plugin-instance). */
 
+import { trimTrailingSlashes } from "@skyhold/sdk";
+
 export interface MealieSettings {
 	/** Server URL, for example `https://recipes.example.lan`; the plugin appends `/api`. */
 	url: string;
@@ -20,7 +22,7 @@ const clamp = (v: unknown, min: number, max: number, fallback: number) => {
 };
 
 export function parseSettings(raw: Record<string, unknown>): MealieSettings {
-	const url = String(raw.url ?? "").replace(/\/+$/, "");
+	const url = trimTrailingSlashes(String(raw.url ?? ""));
 	if (!/^https?:\/\/[^\s/]+(\/[^\s]*)?$/.test(url))
 		throw new Error("settings.url must be an http(s) URL");
 	const lists =

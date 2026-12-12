@@ -1,4 +1,4 @@
-import { checkEntitiesState } from "@skyhold/sdk";
+import { acceptCapabilityData, checkEntitiesState } from "@skyhold/sdk";
 import { describe, expect, it } from "vitest";
 import {
 	accessFor,
@@ -106,7 +106,11 @@ describe("entity access policy", () => {
 			},
 		]);
 		expect(
-			checkEntitiesState({ version: 1, entities: infos, updatedAt: "x" }),
+			checkEntitiesState({
+				version: 1,
+				entities: infos,
+				updatedAt: "2026-01-01T08:00:00Z",
+			}),
 		).toBeNull();
 	});
 
@@ -147,7 +151,11 @@ describe("entity access policy", () => {
 		expect(by["light.lamp"]!.area).toBe("Lounge");
 		expect(by["light.home"]!.area).toBeUndefined();
 		expect(
-			checkEntitiesState({ version: 1, entities: infos, updatedAt: "x" }),
+			checkEntitiesState({
+				version: 1,
+				entities: infos,
+				updatedAt: "2026-01-01T08:00:00Z",
+			}),
 		).toBeNull();
 	});
 
@@ -193,10 +201,18 @@ describe("entity access policy", () => {
 			new Map(),
 			new Map(),
 		);
-		const state = { version: 1, entities: infos, updatedAt: "x" };
+		const state = {
+			version: 1,
+			entities: infos,
+			updatedAt: "2026-01-01T08:00:00Z",
+		};
 		expect(checkEntitiesState(state)).toBeNull();
+		// An out-of-range optional value is dropped, not the whole update (ADR-041).
 		infos[0]!.light!.brightness = 300;
-		expect(checkEntitiesState(state)).toBe("bad light");
+		expect(acceptCapabilityData("entities", state)).toMatchObject({
+			ok: true,
+			dropped: ["/entities/0/light/brightness"],
+		});
 	});
 
 	it("maps a call to a Home Assistant action, refusing anything not published", () => {
