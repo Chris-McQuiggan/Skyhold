@@ -4,7 +4,7 @@
  * message names the service. A plugin wraps it with its service's endpoints and credential
  * header. Nothing here logs a header, a URL with a query string or a body.
  */
-import { checkedFetch } from "./net";
+import { checkedFetch, trimTrailingSlashes } from "./net";
 
 export type RestErrorKind =
 	/** 401: the credential was refused. */
@@ -126,7 +126,7 @@ const STATUS_KINDS: Partial<Record<number, RestErrorKind>> = {
 };
 
 export function restClient(o: RestOptions): RestClient {
-	const base = o.baseUrl.replace(/\/+$/, "");
+	const base = trimTrailingSlashes(o.baseUrl);
 	const timeoutMs = o.timeoutMs ?? REST_TIMEOUT_MS;
 	const send = o.fetch ?? checkedFetch;
 	const { service } = o;

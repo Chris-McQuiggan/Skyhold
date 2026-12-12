@@ -50,16 +50,16 @@ contracts it relies on:
 
 ## Manifest summary
 
-| Field             | Value                                                                                                                                                         |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Kinds             | `datasource`, `webwidget`                                                                                                                                     |
-| Provides          | `spoken.library` (D2; state, queries, covers and audio)                                                                                                       |
-| Consumes          | None                                                                                                                                                          |
-| Commands          | `plugin.audiobookshelf.set-finished` (D5, D9) and `set-position` (D10), UI-only                                                                               |
-| Command requests  | None. Playback goes through the core hub player and the `media.*` commands                                                                                    |
-| Network           | The configured Audiobookshelf server only: the REST API and audio files for the datasource, and the server's origin for the web widget                        |
-| Storage           | Yes: a size-capped cover cache, and the history of places (D10)                                                                                               |
-| Runtime libraries | None. The SDK's REST client. Audiobookshelf's live updates use Socket.IO, which would need `socket.io-client`; the plugin polls instead ([Updates](#updates)) |
+| Field             | Value                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kinds             | `datasource`, `webwidget`                                                                                                                                                                                                                                                                                                                                  |
+| Provides          | `spoken.library` (D2; state, queries, covers and audio)                                                                                                                                                                                                                                                                                                    |
+| Consumes          | None                                                                                                                                                                                                                                                                                                                                                       |
+| Commands          | `plugin.audiobookshelf.set-finished` (D5, D9) and `set-position` (D10), UI-only                                                                                                                                                                                                                                                                            |
+| Command requests  | None. Playback goes through the core hub player and the `media.*` commands                                                                                                                                                                                                                                                                                 |
+| Network           | The configured Audiobookshelf server only: the REST API and audio files for the datasource, and the server's origin for the web widget                                                                                                                                                                                                                     |
+| Storage           | Yes: a size-capped cover cache, and the history of places (D10)                                                                                                                                                                                                                                                                                            |
+| Runtime libraries | [`htmlparser2`](https://github.com/fb55/htmlparser2) (MIT), for this plugin only, to read description HTML ([Mapping](#mapping)); registered in [dependencies.yml](../dependencies.yml). Otherwise the SDK's REST client. Audiobookshelf's live updates use Socket.IO, which would need `socket.io-client`; the plugin polls instead ([Updates](#updates)) |
 
 ### Web widget declaration
 
@@ -363,7 +363,8 @@ deactivated without being deleted.
   when the session closes.
 - **Progress:** `currentTime`, `isFinished` and `lastUpdate` map to `progress`.
 - **Descriptions:** podcast episode descriptions are HTML; the plugin reduces them to plain-text
-  paragraphs. Links are shown as text, never followed.
+  paragraphs with an HTML parser (`htmlparser2`), not patterns, because the server's HTML is
+  untrusted. Script and style content is dropped; links are shown as text, never followed.
 
 ### Updates
 

@@ -3,7 +3,12 @@
  * client. Every request sends the API key in the `x-api-key` header; nothing here logs the key or
  * response bodies.
  */
-import { type RestQuery, restClient, versionAtLeast } from "@skyhold/sdk";
+import {
+	type RestQuery,
+	restClient,
+	trimTrailingSlashes,
+	versionAtLeast,
+} from "@skyhold/sdk";
 
 export interface ImmichApi {
 	get<T>(path: string, query?: RestQuery): Promise<T>;
@@ -21,7 +26,7 @@ export function immichApi(
 ): ImmichApi {
 	const rest = restClient({
 		service: "Immich",
-		baseUrl: `${baseUrl.replace(/\/+$/, "")}/api`,
+		baseUrl: `${trimTrailingSlashes(baseUrl)}/api`,
 		headers: { "x-api-key": key },
 		messages: {
 			401: "Immich rejected the API key",

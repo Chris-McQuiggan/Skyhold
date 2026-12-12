@@ -121,6 +121,20 @@ components:
     notes: No dependencies of its own.
     replacement: Low effort. Any XML parser; only knowledgebase.ts uses it.
 
+  - name: htmlparser2
+    kind: npm
+    status: approved
+    scope: [plugin:audiobookshelf]
+    licence: MIT
+    purpose: Reducing Audiobookshelf's description HTML to plain text with a real parser.
+    decision: docs/plugins/audiobookshelf.md
+    commercial: ok
+    open_source: ok
+    notes: >-
+      Four small dependencies by the same author (domhandler, domutils, domelementtype, entities;
+      BSD-2-Clause). Only the streaming Parser is used, bundled into the plugin by esbuild.
+    replacement: Low effort. Any HTML tokenizer; only paragraphs() in mapping.ts uses it.
+
   - name: serialport
     kind: npm
     status: approved

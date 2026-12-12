@@ -1061,7 +1061,7 @@ provider's own delay (for example Home Assistant and the camera) separately.
 
 Runtime allowlist: Electron, Vue 3, `vue-i18n`, `mqtt.js`, `better-sqlite3`
 ([ADR-009](adr/ADR-009-local-persistence.md)), and per plugin `home-assistant-js-websocket` (Home
-Assistant) and `@rgrove/parse-xml` (UK Transit). Approved for later scope: `@ghostery/adblocker`
+Assistant), `@rgrove/parse-xml` (UK Transit) and `htmlparser2` (Audiobookshelf). Approved for later scope: `@ghostery/adblocker`
 with its filter lists (v2, [ADR-010](adr/ADR-010-web-widget-content-policy.md)) and `serialport`
 (the [Dell C5522QT plugin](plugins/dell-c5522qt.md), vx). JSON Schema validation is in-house. Dev
 tooling (Vite, TypeScript, Vitest, Playwright, linters, packaging) does not count.

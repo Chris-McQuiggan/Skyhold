@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { fakeRecipesPlugin } from "../src/dev/fake-recipes";
 import {
 	formatQuantity,
+	htmlToText,
 	ingredientLine,
 	parseMarkdown,
 	resumeStep,
@@ -189,6 +190,21 @@ describe("recipe helpers", () => {
 			{ kind: "ul", items: [[{ text: "one" }], [{ text: "two" }]] },
 			{ kind: "p", inline: [{ text: "x" }] },
 		]);
+	});
+
+	it("reduces provider HTML to its text with a real parser, never leaving markup", () => {
+		// A malformed tag is an element named `scr<script` (HTML spec), so its text is just text.
+		expect(htmlToText("<scr<script>x</script>ipt>alert(1)</script>")).toBe(
+			"xipt>alert(1)",
+		);
+		expect(htmlToText("<script>bad()</script>Fine")).toBe("Fine");
+		expect(
+			htmlToText(
+				'<img src=x onerror="bad()">Salt <style>p{}</style>&amp; pepper',
+			),
+		).toBe("Salt & pepper");
+		expect(htmlToText("<template><b>t</b></template>a < b")).toBe("a < b");
+		expect(htmlToText("plain")).toBe("plain");
 	});
 });
 

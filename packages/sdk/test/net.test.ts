@@ -8,6 +8,7 @@ import {
 	isLanHost,
 	NetworkRefused,
 	resolveNetwork,
+	trimTrailingSlashes,
 } from "../src/net";
 import { runPlugin } from "../src/runtime";
 
@@ -192,5 +193,19 @@ describe("network declarations (ADR-035)", () => {
 		});
 		expect(check(["https://example.org"]).ok).toBe(false);
 		expect(check(["exa mple.org"]).ok).toBe(false);
+	});
+});
+
+describe("trimTrailingSlashes", () => {
+	it("drops every trailing slash and nothing else", () => {
+		expect(trimTrailingSlashes("https://a.example/x///")).toBe(
+			"https://a.example/x",
+		);
+		expect(trimTrailingSlashes("https://a.example")).toBe("https://a.example");
+		expect(trimTrailingSlashes("///")).toBe("");
+		expect(trimTrailingSlashes("")).toBe("");
+		expect(trimTrailingSlashes(`${"/".repeat(100_000)}x`)).toHaveLength(
+			100_001,
+		);
 	});
 });

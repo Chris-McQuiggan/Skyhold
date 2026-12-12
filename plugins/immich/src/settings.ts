@@ -1,3 +1,5 @@
+import { trimTrailingSlashes } from "@skyhold/sdk";
+
 /** The Immich instance's settings (docs/plugins/immich.md, Settings). */
 export interface Settings {
 	url: string;
@@ -8,7 +10,7 @@ export interface Settings {
 }
 
 export function parseSettings(raw: Record<string, unknown>): Settings {
-	const url = String(raw.url ?? "").replace(/\/+$/, "");
+	const url = trimTrailingSlashes(String(raw.url ?? ""));
 	if (!/^https?:\/\/[^\s/]+(\/[^\s]*)?$/.test(url))
 		throw new Error("settings.url must be an http(s) URL");
 	const num = (v: unknown, min: number, max: number, d: number) => {

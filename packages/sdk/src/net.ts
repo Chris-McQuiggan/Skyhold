@@ -157,3 +157,13 @@ export function checkedWebSocket(
 	assertNetworkAllowed(url);
 	return new WebSocket(url, protocols);
 }
+
+/**
+ * `text` without trailing slashes. A loop rather than `/\/+$/`, which backtracks quadratically on
+ * a long run of slashes followed by anything else.
+ */
+export function trimTrailingSlashes(text: string): string {
+	let end = text.length;
+	while (end > 0 && text.charCodeAt(end - 1) === 47) end--;
+	return text.slice(0, end);
+}
