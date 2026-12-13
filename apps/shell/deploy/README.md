@@ -177,7 +177,8 @@ change its software. To release a fork:
 1. Follow [Before the first release](#before-the-first-release-once) in the fork: a new key pair,
    its public key committed in place of the official one, and the secret in the fork's `release`
    environment. Without the secret, the release workflow stops at its first step and says so.
-2. Tag a release as below. Its packages carry the fork's public key.
+2. Release as [below](#each-release), or with `--direct` if the fork's default branch is not
+   protected. Its packages carry the fork's public key.
 3. Install the fork's package once on each hub, then set the fork's repository on the admin
    remote's **Updates** page. From then on the hub accepts the fork's updates, and no longer the
    official ones.
@@ -187,23 +188,41 @@ the source code, which the AGPL requires of a modified version that people use o
 
 ### Each release
 
-Use the root chore script from a clean checkout. It updates the root package version, commits it,
-creates the matching tag and pushes the branch and tag. The release workflow checks the tag,
-builds and tests both architectures, signs `SHA256SUMS` and publishes the release:
+The default branch accepts changes only through pull requests, so a release takes two steps with
+the root chore script, from a clean checkout of the default branch that matches the remote:
 
-```sh
-pnpm chore:release 1.0.0
-```
+1. **Prepare.** The script sets the root package version on a new branch
+   `chore/release-<version>`, commits it, pushes the branch and opens a pull request with the
+   GitHub CLI (`gh`) when it is installed; otherwise open one yourself.
 
-Preview the commands without changing anything, or prepare the commit and tag locally:
+   ```sh
+   pnpm chore:release 1.0.0
+   ```
+
+2. **Tag.** Once the pull request's checks pass and it is merged, any merge method, the script
+   finds the commit on the remote's default branch that set the version, tags it and pushes the
+   tag:
+
+   ```sh
+   git switch master && git pull
+   pnpm chore:release 1.0.0 --tag
+   ```
+
+The tag starts the release workflow, which checks the tag, builds and tests both architectures,
+signs `SHA256SUMS` and publishes the release.
+
+Preview either step without changing anything, or keep it local:
 
 ```sh
 pnpm chore:release 1.0.0 --dry-run
 pnpm chore:release 1.0.0 --no-push
 ```
 
-Use `--no-tag` for a version commit without starting a release, `--remote <name>` to select a
-remote, or `--message <text>` to change the commit message. Run
+A repository without branch protection, such as a fork or a Forgejo repository, can release in
+one step with `--direct`: it commits the version on the current branch, tags it and pushes both
+(`--no-tag` leaves the tag out). Use `--no-pr` to push the release branch without opening a pull
+request, `--remote <name>` to select a remote, `--base <branch>` for a default branch the remote
+does not report, or `--message <text>` to change the commit message. Run
 `pnpm chore:release -- --help` for the full usage.
 
 A release candidate is version `1.0.0~rc1`, tagged `v1.0.0-rc1` (Git tags cannot contain `~`).

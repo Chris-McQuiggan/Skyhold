@@ -71,7 +71,8 @@ close to 100 MiB.
 - The private key is the `RELEASE_SIGNING_KEY` secret of a `release` environment that only tag
   workflows can use; the public key is `packaging/release-key.pub` and ships in the package.
   Verification uses Node.js `crypto.verify`. To rotate, a release signed with the old key carries
-  the new public key. `pnpm chore:release <version>` prepares a release; the
+  the new public key. `pnpm chore:release <version>` prepares a release through a pull request, and
+  `pnpm chore:release <version> --tag` tags the merged commit; the
   [deployment guide](../../apps/shell/deploy/README.md#each-release) covers key setup.
 
 ### Updates on the hub
