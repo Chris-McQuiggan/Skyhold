@@ -1,0 +1,24 @@
+name: Feature request
+description: Suggest something Skyhold could do.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the roadmap and open questions in the design (docs/skyhold.md) first. Voice is planned for v2.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The need
+      description: What your household is trying to do, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you suggest
+      description: How it could work on the panel, the admin remote or over MQTT.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

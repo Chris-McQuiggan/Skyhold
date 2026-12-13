@@ -32,10 +32,16 @@ an appliance, see [the deployment guide](apps/shell/deploy/README.md).
 - [Capability catalog](docs/architecture/capabilities.md) and [plugin documents](docs/plugins/)
 - [Admin remote](docs/architecture/admin-remote.md)
 - [Environment](docs/environment.md) and [dependency register](docs/dependencies.yml)
-- [Contributing](CONTRIBUTING.md) and [agent instructions](CLAUDE.md)
+- [Contributing](CONTRIBUTING.md), [code of conduct](CODE_OF_CONDUCT.md) and [agent instructions](CLAUDE.md)
+- [Security policy](SECURITY.md) and [accessibility statement](ACCESSIBILITY.md)
 
 ## Licence
 
 [AGPL-3.0-or-later](LICENSE), except the plugin SDK in [packages/sdk](packages/sdk), which is
 [Apache-2.0](packages/sdk/LICENSE) so plugins can use any licence. Third-party licences are listed
 in [LICENSES.json](LICENSES.json).
+
+Skyhold is provided as is, without warranty of any kind, and its authors accept no liability for
+any loss or damage arising from its use; see sections 15 and 16 of [the licence](LICENSE), and
+sections 7 and 8 of the SDK's. It is not a safety or security system: do not rely on it for
+alarms, locks or anything where a failure could cause harm.

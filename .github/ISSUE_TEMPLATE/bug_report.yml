@@ -1,0 +1,66 @@
+name: Bug report
+description: Something in Skyhold does not work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include credentials, access tokens or private Home Assistant configuration. Report security problems privately: see SECURITY.md.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Tap …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Skyhold version
+      description: Shown on the admin remote's Updates page, or in package.json when run from source.
+      placeholder: 0.9.2
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How Skyhold is running
+      options:
+        - Appliance (.deb, kiosk)
+        - Desktop (.deb, windowed)
+        - From source (pnpm dev)
+        - Browser (pnpm dev:ui)
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Panel (widgets, layout, dock, keyboard)
+        - Admin remote
+        - MQTT or Home Assistant
+        - A plugin
+        - Packaging, updates or kiosk session
+        - Other
+  - type: input
+    id: hardware
+    attributes:
+      label: Hardware and OS
+      placeholder: Debian 13 on x86, 55-inch touch panel
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant log lines from the admin remote. Check them for secrets first.
+      render: text
