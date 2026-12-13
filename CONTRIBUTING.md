@@ -8,9 +8,13 @@
   ADRs record rationale.
 - If a requirement is unresolved or conflicts with an accepted decision, raise it rather than
   silently choosing a direction.
+- Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). Report security problems
+  privately as [the security policy](SECURITY.md) describes, never in a public issue.
 
 ## Changes
 
+- What Skyhold includes is the maintainer's decision. A request or contribution may be declined
+  without a reason.
 - Add or update focused tests for changed behaviour. `pnpm lint`, `pnpm typecheck` and
   `pnpm test` must pass.
 - Update the document that owns a detail and link to it from others instead of copying it. Docs
