@@ -25,6 +25,8 @@ an appliance, see [the deployment guide](apps/shell/deploy/README.md).
 
 ## Documentation
 
+- [User guide](https://chris-mcquiggan.github.io/Skyhold/) ([source](docs/guide/)): installing,
+  setting up and using Skyhold
 - [Design](docs/skyhold.md): requirements and architecture (canonical)
 - [Status](docs/status.md) and [v1 qualification checklist](docs/qualification/v1.md)
 - [Architecture decisions](docs/adr/)

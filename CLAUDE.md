@@ -45,6 +45,7 @@ Update the schema with any structural change to the matrix.
 
 | Need                                                                     | Read                                                                                                 |
 | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| How to install, set up and use Skyhold (published to GitHub Pages)       | [docs/guide/](docs/guide/index.md); keep it in step with behaviour it describes                      |
 | Requirements, architecture, glossary, roadmap, open questions            | [docs/skyhold.md](docs/skyhold.md) (canonical)                                                       |
 | Wireframes and renders (illustrative; the design wins on any difference) | [docs/wireframes/](docs/wireframes/), [docs/renders/](docs/renders/)                                 |
 | Why a decision was made                                                  | [docs/adr/](docs/adr/)                                                                               |

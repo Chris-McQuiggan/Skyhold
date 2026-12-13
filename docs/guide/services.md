@@ -1,0 +1,155 @@
+# Connecting services
+
+Skyhold gets weather, calendars, photos, recipes, music and the rest from services you run
+yourself. Each connection is a plugin **instance** with its own address and key, set up on the
+[admin remote](admin-remote.md).
+
+## How to connect a service
+
+1. **Create an account for the hub** in that service, with only the access it needs (see each
+   service below), and create a key or token for it.
+2. On the admin remote, open **Configuration** and choose **Add an instance**. Pick the plugin,
+   and give the instance a short id, such as `ha` or `photos`.
+3. Open the instance's **Connection and keys**. Enter the service's address and the key, then
+   press **Test connection**. It tries the address and key without saving anything, and says
+   whether it connected, the key was refused, the certificate is not trusted or the service could
+   not be reached.
+4. Adjust the instance's **Settings** if you want to, then press **Save changes**.
+
+The instance starts at once. If something is wrong, it shows under **Health** on the admin remote
+and under **Settings › Status** on the panel, with the reason.
+
+The panel hides apps that have no working service behind them, so new apps appear in the dock
+and **Apps** once their service is connected. The admin remote's **Apps** page chooses which
+service each app uses, and can add more apps, for example a second Photos app showing another
+person's library.
+
+## Use an account for the hub, not your own
+
+Everything the hub's account can see can appear on a screen in a shared room, and anyone in the
+room can use it. For each service, create a separate account for the hub, give it only what it
+needs, and share with it only what the household should see. Each service's section below says
+how.
+
+## The services
+
+### Home Assistant
+
+Weather, calendars, lights by room, presence, travel times, the doorbell with its camera, other
+cameras, and to-do lists.
+
+- **Key:** a long-lived access token, created in Home Assistant under your profile › Security ›
+  Long-lived access tokens, while signed in as the hub's user.
+- **Settings:** choose the weather entity, the calendars, the presence sensors (such as a motion
+  sensor in the room), the to-do lists, the cameras and the doorbell. Lights, switches and media
+  players are offered by default; you can include or exclude entities.
+- **Doorbell:** for the doorbell to interrupt the screen, also tick its permission in the
+  instance's **Network and permissions**.
+- Locks, alarm panels and covers are not shown on the panel yet.
+
+[Home Assistant plugin details](https://github.com/Chris-McQuiggan/Skyhold/blob/master/docs/plugins/home-assistant.md)
+
+### Mealie
+
+Recipes to cook from step by step, with each step's ingredients and its timers offered as you go;
+the meal plan; and shopping lists.
+
+- **Key:** an API token, created while signed in as the hub's Mealie user, under the user
+  profile's API tokens page. Mealie 3.31.0 or later is needed.
+- **Account:** a dedicated user in the family's household, with none of the extra permissions
+  (admin, invite, manage, organise). Mealie tokens cannot be made read-only, so the hub's user
+  should be able to do as little as possible.
+- People who want to edit recipes sign in to the Mealie app on the panel as themselves.
+
+[Mealie plugin details](https://github.com/Chris-McQuiggan/Skyhold/blob/master/docs/plugins/mealie.md)
+
+### Immich
+
+The family photo slideshow on the home screen, and a Photos app to browse albums, people and
+places.
+
+- **Key:** an API key, created in Immich under Account Settings › API Keys, with only the read
+  permissions the plugin lists.
+- **Account:** a dedicated Immich user, with family members sharing with it only the albums that
+  may appear on the screen. This keeps private photos off it.
+- **Videos:** set Immich's video transcoding to H.264, because the hub may not play the HEVC
+  videos phones record.
+
+[Immich plugin details](https://github.com/Chris-McQuiggan/Skyhold/blob/master/docs/plugins/immich.md)
+
+### Music Assistant
+
+Music on the hub and on the house's speakers, with Now playing on the home screen.
+
+- **Key:** a long-lived token, created in Music Assistant under Settings › Profile. Tokens
+  expire; the hub warns you 30 days before.
+- **Account:** a dedicated user with the User role (never Admin), limited with Music Assistant's
+  player filter to the speakers the hub should control.
+- **Settings:** choose the **Room player**, the speaker in the hub's room, so Now playing follows
+  it.
+
+[Music Assistant plugin details](https://github.com/Chris-McQuiggan/Skyhold/blob/master/docs/plugins/music-assistant.md)
+
+### Audiobookshelf
+
+Each person's audiobooks and podcasts, carrying on from where they stopped on their phone.
+
+- **One instance per person**, each with that person's own API key, created by an Audiobookshelf
+  admin under Settings › Users › API Keys. Never use a key for an admin user. Audiobookshelf
+  2.37.1 or later is needed.
+- Each instance becomes its own app, named after the person, such as "Sam's books".
+- Children use their own restricted Audiobookshelf users.
+
+[Audiobookshelf plugin details](https://github.com/Chris-McQuiggan/Skyhold/blob/master/docs/plugins/audiobookshelf.md)
+
+### YouTube and YouTube Kids
+
+Video, with an app for each adult's account and one for the children.
+
+- **No key:** add an instance for each account, choosing YouTube or YouTube Kids. Each person
+  signs in inside the app on the panel, and stays signed in to that app only.
+- To sign an app out, use **Sign out and clear site data** in its **Connection and keys**.
+
+[YouTube plugin details](https://github.com/Chris-McQuiggan/Skyhold/blob/master/docs/plugins/youtube.md)
+
+### UK Transit (TfL and National Rail)
+
+Line status and live departures on the home screen's Commute element.
+
+- **Keys:** a free key from the [TfL API portal](https://api-portal.tfl.gov.uk/); and, for
+  National Rail, keys for each product from the [Rail Data Marketplace](https://raildata.org.uk/).
+  All are optional: the parts without a key stay off.
+- **Settings:** search for stations and lines by name in the instance's settings form.
+
+[UK Transit plugin details](https://github.com/Chris-McQuiggan/Skyhold/blob/master/docs/plugins/uk-transit.md)
+
+### Casting to the hub (DLNA)
+
+The hub announces itself on the network as a media renderer, so Home Assistant, Music Assistant
+and phone apps that cast to DLNA or UPnP devices can send it music, video and pictures.
+
+- **No key, and nothing to set up:** it works with its defaults on a home network.
+- Only devices on the hub's own network can cast to it, unless you add other ranges.
+- The loudest a sender can set is capped on the admin remote's Sound settings.
+
+[DLNA plugin details](https://github.com/Chris-McQuiggan/Skyhold/blob/master/docs/plugins/dlna.md)
+
+### Jellyfin (experimental)
+
+Films, TV, live TV and music from a Jellyfin server. It is off by default: turn on
+**experimental features** in **Configuration** to use it.
+
+[Jellyfin plugin details](https://github.com/Chris-McQuiggan/Skyhold/blob/master/docs/plugins/jellyfin.md)
+
+## Where keys are kept
+
+Keys entered on the admin remote are kept in an encrypted store on the hub, and are never shown
+again or written to logs. If the hub cannot encrypt them, it says so on the admin remote's
+Overview and asks before storing them unencrypted.
+
+You can instead put keys in `/etc/skyhold/secrets.env` on the hub, which only `root` can read but
+which is not encrypted. A key in the encrypted store wins over one in that file. The
+[deployment guide](https://github.com/Chris-McQuiggan/Skyhold/blob/master/apps/shell/deploy/README.md#production-configuration)
+describes the files.
+
+Next: [Using Skyhold](using.md).

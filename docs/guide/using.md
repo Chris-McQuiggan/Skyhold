@@ -1,0 +1,115 @@
+# Using Skyhold
+
+## The home screen
+
+When nobody is using an app, the panel shows the **ambient view**: everything the household needs
+at a glance from across the room, with no taps. What it shows depends on the services connected
+and how the layout has been arranged. It can include:
+
+- the **clock** and date, and the **weather**, at the top;
+- **photos**, the **calendar**, **commute** times and line status, **lists**, **lights** and
+  **cameras**;
+- **timers** and **Now playing**, low down where everyone can reach them.
+
+Tap any of them to open its full app in its place. Tap Now playing to go to whatever is playing.
+
+## The dock
+
+The dock runs along the bottom of the screen and is always there:
+
+- **Home** goes back to the home screen. Open apps are kept, so they can carry on where they left
+  off.
+- **Timer** starts a timer.
+- Running timers and Now playing appear here whenever the screen is not showing them.
+- **Resume** appears after the screen has gone back to the home screen by itself, and brings back
+  what was open in one tap.
+- The pinned apps (Recipes and Draw at first), then **Apps**, which lists every app, along with
+  **Settings**, **Wi-Fi** and **Clean the screen**.
+
+A small eye on an app's icon means it is open; layered windows mean it is kept in the background
+and will carry on where it left off.
+
+## Opening an app
+
+Two people can use the screen at once, one above the other, so Skyhold asks where an app should
+go:
+
+- **Tap** an app's icon. Large targets show where it can open, each labelled with what it would
+  replace. Tap one. To give up, tap **Cancel**, tap elsewhere, or wait 10 seconds.
+- Or **drag** the icon straight to where you want it.
+
+An app in the lower part of the screen is in reach of children; one higher up is in reach of
+adults. The bar at the bottom of each app has:
+
+- **Start over**, which resets the app if it is stuck;
+- **Minimise**, which hides it but keeps it to carry on later;
+- **Expand**, which makes it bigger, without covering another person's app;
+- **Close**, which closes it and forgets where it was.
+
+Web apps such as YouTube also have **Back**, **Forward** and **Reload page**. Each app that takes
+typing has its own on-screen keyboard, so two people can type at once.
+
+The screen goes back to the home screen after 2 minutes without a touch, unless an app is in use,
+such as a recipe being cooked or a video playing. An app that is keeping the screen says so on its
+bar.
+
+## Timers
+
+- Tap **Timer** in the dock, then a time: 1, 3, 5, 10 or 15 minutes. **Custom** opens a number pad
+  that fills from the right, as on a microwave: 1, 3, 0 is 1 minute 30.
+- On the home screen, the timers area also offers your most recent timer, with its name.
+- Tap a running timer to pause it, add a minute, cancel it or give it a name.
+- When a timer finishes, it sounds and shows **Done**. **Stop** silences it; **+1 min** gives it
+  another minute; **Stop all done** stops every finished timer.
+
+Timers keep running if Skyhold restarts. The alarm sound is chosen under
+**Settings › General › Timer sound**.
+
+## Cooking from a recipe
+
+Open **Recipes**, choose a recipe and tap **Start**. Each step shows the ingredients it
+needs, and offers a timer for each time it mentions; only your tap starts one. The recipe keeps the
+screen from going back to the home screen while someone is in the room.
+
+## Notifications
+
+- **Information** shows briefly and goes away by itself.
+- **Notices** stay until dismissed or until they time out.
+- **Alarms**, such as a finished timer, sound and pulse until stopped.
+- **Interrupts**, such as the doorbell, cover the screen with the camera picture and pause what is
+  playing, which carries on when you dismiss it.
+
+Dismiss and Stop buttons are always low down, so anyone can reach them. Notifications that time
+out before anyone sees them go to the notification centre: the number on **Apps** counts them.
+
+## Music, books, video and casting
+
+Only one thing plays with sound at a time: starting something new pauses what was playing, and
+says what paused it. Music and books keep playing when you close their app. You can cast to the
+hub from a phone or from Home Assistant: look for "Skyhold" in the list of devices to play on.
+
+## Drawing
+
+**Draw** is a whiteboard for a finger or a pen, and the pen's other end erases. Only one pen
+draws at a time, and fingers are ignored while a pen is touching the screen.
+
+## Cleaning the screen
+
+Open **Apps › Clean the screen**. The screen ignores every touch for a minute, so you can wipe it.
+Press **+30 s** for more time. To finish early, hold the labelled button with two fingers for two
+seconds. An alarm or the doorbell ends it straight away.
+
+## Guest Wi-Fi
+
+Once the administrator has entered the guest network on the admin remote, **Apps › Wi-Fi** shows
+a QR code that guests can scan with their phone to join. The password is hidden until **Show
+password** is tapped.
+
+## When the screen turns off
+
+The screen dims, then turns off, after a while without anyone touching it or, with a presence
+sensor, when nobody is in the room. A touch wakes it, and so do alarms, the doorbell and anything
+starting to play. A video playing on screen keeps it on. The administrator sets these times on the
+admin remote.
+
+Next: [Panel settings](settings.md).
