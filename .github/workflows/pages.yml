@@ -1,0 +1,41 @@
+# Publishes the user guide in docs/guide to GitHub Pages with GitHub's Jekyll build. Only the guide
+# is published: the developer documentation stays in the repository, where its links resolve.
+# GitHub only: on Forgejo (ADR-013) the jobs are skipped.
+name: User guide
+
+on:
+  push:
+    branches: [master]
+    paths: ["docs/guide/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./docs/guide
+          destination: ./_site
+      - uses: actions/upload-pages-artifact@v3
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,5 @@
+# GitHub Pages settings for the user guide, built by .github/workflows/pages.yml.
+title: Skyhold user guide
+description: Setting up and using Skyhold, the household touch-screen dashboard.
+lang: en-GB
+theme: jekyll-theme-primer
