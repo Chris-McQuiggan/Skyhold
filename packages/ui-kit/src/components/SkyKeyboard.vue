@@ -7,7 +7,7 @@
  * on a landscape monitor) the rows shrink together to fit, rather than losing the bottom row;
  * `compact` folds the bottom row into the others first.
  */
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, ref } from "vue";
 import SkyIcon from "./SkyIcon.vue";
 
 export interface KeyboardLayout {
@@ -56,6 +56,42 @@ function press(k: string) {
 }
 // Pointerdown keeps focus in the field the keyboard types into.
 const keep = (e: Event) => e.preventDefault();
+
+/**
+ * Pressed keys light up from pointerdown, for at least `PRESS_MIN_MS`. `:active` alone is not
+ * enough: Chromium often paints no frame of it for a quick tap, and cancelling mousedown (to keep
+ * focus) can suppress it altogether, so a press that types showed no feedback. Each pointer is
+ * tracked on its own, so two fingers on two keys both light up.
+ */
+const PRESS_MIN_MS = 100;
+const down = new Map<number, { key: Element; at: number }>();
+const timers = new Set<ReturnType<typeof setTimeout>>();
+function pressStart(e: PointerEvent) {
+	keep(e);
+	const key = (e.target as Element | null)?.closest?.(".sky-kb__key");
+	if (!key) return;
+	release(e);
+	key.classList.add("sky-kb__key--down");
+	down.set(e.pointerId, { key, at: performance.now() });
+}
+function release(e: PointerEvent) {
+	const pressed = down.get(e.pointerId);
+	if (!pressed) return;
+	down.delete(e.pointerId);
+	const lift = () => {
+		// Another pointer may still hold the same key.
+		if (![...down.values()].some((d) => d.key === pressed.key))
+			pressed.key.classList.remove("sky-kb__key--down");
+	};
+	const wait = PRESS_MIN_MS - (performance.now() - pressed.at);
+	if (wait <= 0) return lift();
+	const timer = setTimeout(() => {
+		timers.delete(timer);
+		lift();
+	}, wait);
+	timers.add(timer);
+}
+onBeforeUnmount(() => timers.forEach(clearTimeout));
 </script>
 
 <template>
@@ -64,7 +100,10 @@ const keep = (e: Event) => e.preventDefault();
 		:class="{ 'sky-kb--compact': compact }"
 		role="group"
 		:aria-label="layout.labels.close"
-		@pointerdown="keep"
+		@pointerdown="pressStart"
+		@pointerup="release"
+		@pointercancel="release"
+		@pointerleave="release"
 		@mousedown="keep"
 	>
 		<div v-for="(row, r) in rows" :key="`${page}-${r}`" class="sky-kb__row">
@@ -210,7 +249,8 @@ const keep = (e: Event) => e.preventDefault();
 	font-size: var(--sky-text-body);
 	cursor: pointer;
 }
-.sky-kb__key:active {
+.sky-kb__key:active,
+.sky-kb__key--down {
 	background: var(--sky-accent);
 	color: var(--sky-accent-text);
 }
@@ -228,6 +268,11 @@ const keep = (e: Event) => e.preventDefault();
 .sky-kb__key--enter {
 	background: var(--sky-accent);
 	color: var(--sky-accent-text);
+}
+/* Enter is already the accent colour: pressed, it darkens. */
+.sky-kb__key--enter:active,
+.sky-kb__key--enter.sky-kb__key--down {
+	filter: brightness(0.8);
 }
 .sky-kb__key[aria-pressed="true"] {
 	outline: 3px solid var(--sky-accent);
