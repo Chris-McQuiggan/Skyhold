@@ -27,6 +27,7 @@ export const DISPLAY_POWER_SCHEMA: JsonSchema = {
 		},
 		dimAfterMinutes: minutes,
 		dimBrightness: { type: "integer", minimum: 1, maximum: 99 },
+		wakeGuardSeconds: { type: "number", minimum: 0, maximum: 10 },
 	},
 };
 
@@ -46,6 +47,9 @@ export function idlePolicyFrom(section?: DisplayPowerSection): IdlePolicy {
 		...(dim !== undefined ? { dimAfterMs: dim } : {}),
 		...(section?.dimBrightness !== undefined
 			? { dimBrightnessPct: section.dimBrightness }
+			: {}),
+		...(section?.wakeGuardSeconds !== undefined
+			? { wakeGuardMs: Math.round(section.wakeGuardSeconds * 1000) }
 			: {}),
 	};
 }

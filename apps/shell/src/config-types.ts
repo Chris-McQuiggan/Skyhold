@@ -19,6 +19,11 @@ export interface DisplayPowerSection {
 	dimAfterMinutes?: number | false;
 	/** Brightness while dimmed, percent (default 30). */
 	dimBrightness?: number;
+	/**
+	 * Seconds after the display turns on during which touches are ignored, 0 to 10 (default 2.5;
+	 * 0 for none). Panels light up a while after their touch controller answers, by model.
+	 */
+	wakeGuardSeconds?: number;
 }
 
 /**

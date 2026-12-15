@@ -237,12 +237,16 @@ describe("display power with presence", () => {
 		withPresence(core, false);
 		await vi.advanceTimersByTimeAsync(5 * 60_000 + 5_000);
 		expect(power(core)).toBe("off");
+		expect(idle(core).wakeGuardMs).toBe(DEFAULT_IDLE_POLICY.wakeGuardMs);
 		await core.idle.setPolicy({
 			...DEFAULT_IDLE_POLICY,
 			presenceSleepAfterMs: 15 * 60_000,
 			dimAfterMs: null,
+			wakeGuardMs: 4_000,
 		});
 		expect(power(core)).toBe("on");
+		// The renderer applies the wake guard: it reads the period from the idle state.
+		expect(idle(core).wakeGuardMs).toBe(4_000);
 		await vi.advanceTimersByTimeAsync(14 * 60_000);
 		expect(core.state.get("display")).toMatchObject({
 			power: "on",

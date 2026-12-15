@@ -55,6 +55,11 @@ export interface IdlePolicy {
 	dimAfterMs: number | null | "auto";
 	/** Brightness while dimmed, percent. */
 	dimBrightnessPct: number;
+	/**
+	 * How long after the display turns on touches are still ignored, because a panel lights up
+	 * after its touch controller answers; 0 for none. The renderer applies it.
+	 */
+	wakeGuardMs: number;
 	/** How often the rules are evaluated. */
 	checkEveryMs: number;
 }
@@ -69,6 +74,7 @@ export const DEFAULT_IDLE_POLICY: IdlePolicy = {
 	activity: ["presence", "touch"],
 	dimAfterMs: "auto",
 	dimBrightnessPct: 30,
+	wakeGuardMs: 2_500,
 	checkEveryMs: 5_000,
 };
 
@@ -103,6 +109,8 @@ export interface IdleState {
 	asleep: boolean;
 	/** The display-off period in force, ms; null when the display does not turn off. */
 	offAfterMs: number | null;
+	/** How long touches are ignored after the display turns on, ms (`IdlePolicy.wakeGuardMs`). */
+	wakeGuardMs: number;
 }
 
 export class IdleService {
@@ -359,6 +367,7 @@ export class IdleService {
 			dimmed: this.dimmedFrom !== null,
 			asleep: this.asleep,
 			offAfterMs: this.offAfterMs,
+			wakeGuardMs: this.policy.wakeGuardMs,
 		};
 		this.state.set("presence.idle", s);
 	}

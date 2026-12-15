@@ -26,6 +26,7 @@ describe("displayPower (design 4.7)", () => {
 				activity: ["presence"],
 				dimAfterMinutes: false,
 				dimBrightness: 10,
+				wakeGuardSeconds: 4.5,
 			}),
 		).toMatchObject({
 			sleepAfterMs: 8 * 60_000,
@@ -33,6 +34,10 @@ describe("displayPower (design 4.7)", () => {
 			activity: ["presence"],
 			dimAfterMs: null,
 			dimBrightnessPct: 10,
+			wakeGuardMs: 4_500,
+		});
+		expect(idlePolicyFrom({ wakeGuardSeconds: 0 })).toMatchObject({
+			wakeGuardMs: 0,
 		});
 		expect(idlePolicyFrom({ offAfterMinutes: false })).toMatchObject({
 			sleepAfterMs: null,
@@ -47,12 +52,15 @@ describe("displayPower (design 4.7)", () => {
 				.problem,
 		).toBeUndefined();
 		expect(load({ offAfterMinutes: false }).problem).toBeUndefined();
+		expect(load({ wakeGuardSeconds: 0 }).problem).toBeUndefined();
 		for (const bad of [
 			{ offAfterMinutes: 0 },
 			{ offAfterMinutes: true },
 			{ activity: [] },
 			{ activity: ["motion"] },
 			{ dimBrightness: 100 },
+			{ wakeGuardSeconds: -1 },
+			{ wakeGuardSeconds: 11 },
 			{ sleep: 5 },
 		])
 			expect(load(bad).problem, JSON.stringify(bad)).toBeDefined();

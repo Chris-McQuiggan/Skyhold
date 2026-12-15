@@ -415,7 +415,9 @@ null means never. It dims to `dimBrightnessPct` (30%) at `dimAfterMs`: `auto` is
 it turns off (at the earliest half way), or 10 minutes when it never does. A touch or
 `display.wake` always wakes a dimmed or dark display and restarts the period. With no counted
 source available (presence only, and no fresh presence data) it neither dims nor turns off, and
-wakes if it had. `presence.idle.offAfterMs` is the display-off period in force. The shell builds
+wakes if it had. `presence.idle.offAfterMs` is the display-off period in force.
+`presence.idle.wakeGuardMs` is `wakeGuardMs` (2.5 seconds; 0 for none): the renderer ignores
+touches for that long after the display turns on, while the panel lights up. The shell builds
 the policy from `displayPower` in `config.jsonc` and applies a saved change with
 `IdleService.setPolicy`, which wakes the display and restarts the periods.
 
