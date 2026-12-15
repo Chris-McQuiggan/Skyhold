@@ -461,6 +461,12 @@ function assemble(): HostConfig {
 			)
 		)
 			throw new Error(t("config.powerBadBrightness"));
+		const guard = power.wakeGuardSeconds;
+		if (
+			guard !== undefined &&
+			!(typeof guard === "number" && guard >= 0 && guard <= 10)
+		)
+			throw new Error(t("config.powerBadWakeGuard"));
 	}
 	// The hub checks these too; this says so before the round trip.
 	const UNIT_S = { s: 1, m: 60, h: 3600 } as const;

@@ -109,7 +109,8 @@ password** is tapped.
 
 The screen dims, then turns off, after a while without anyone touching it or, with a presence
 sensor, when nobody is in the room. A touch wakes it, and so do alarms, the doorbell and anything
-starting to play. A video playing on screen keeps it on. The administrator sets these times on the
+starting to play. The touch that wakes it presses nothing, and the screen ignores touches for a
+moment after it comes on, while the panel lights up. A video playing on screen keeps it on. The administrator sets these times on the
 admin remote.
 
 Next: [Panel settings](settings.md).

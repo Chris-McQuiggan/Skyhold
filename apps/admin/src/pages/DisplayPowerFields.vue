@@ -52,6 +52,9 @@ const offMode = minutesMode(offAfter, 5);
 const dimAfter = powerField("dimAfterMinutes");
 const dimMode = minutesMode(dimAfter, 4);
 const dimBrightness = powerField("dimBrightness");
+const wakeGuard = powerField("wakeGuardSeconds");
+/** The core's default (`DEFAULT_IDLE_POLICY.wakeGuardMs`), left out of the file. */
+const WAKE_GUARD_DEFAULT = 2.5;
 const activity = powerField("activity");
 const ALL_SOURCES: ActivitySource[] = ["presence", "touch"];
 function counts(source: ActivitySource) {
@@ -126,4 +129,22 @@ const touchCounts = counts("touch");
 			"
 		/>
 	</label>
+	<label>
+		<span>{{ t("config.powerWakeGuard") }}</span>
+		<input
+			:value="wakeGuard ?? WAKE_GUARD_DEFAULT"
+			type="number"
+			min="0"
+			max="10"
+			step="0.5"
+			@change="
+				wakeGuard =
+					($event.target as HTMLInputElement).valueAsNumber ===
+					WAKE_GUARD_DEFAULT
+						? undefined
+						: ($event.target as HTMLInputElement).valueAsNumber
+			"
+		/>
+	</label>
+	<p class="muted">{{ t("config.powerWakeGuardHelp") }}</p>
 </template>

@@ -538,6 +538,10 @@ activity, and activity turns it back on. Only the administrator sets this, in `c
   period again, whatever counts as activity. With presence alone and no presence information (no
   provider, or a stale one), the display neither dims nor turns off, and wakes if it had, because
   nothing could wake it again.
+- A touch on a dark display only wakes it: it presses nothing on the screen. Some panels light up
+  only after their touch controller already answers, so touches are also ignored for a while after the
+  display turns on, however it was woken. The delay differs by panel, so the administrator sets it
+  (default 2.5 seconds, 0 to 10; 0 turns it off).
 
 Display power and brightness use the first available of:
 

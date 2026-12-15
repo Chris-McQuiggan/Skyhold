@@ -354,7 +354,8 @@ Notifications ([ADR-036](../adr/ADR-036-sound-categories.md)). That includes:
   or off starts or stops those instances at once;
 - the `admin` section itself, with the lock-out guard;
 - **display power** (`displayPower`, [design 4.7](../skyhold.md#47-presence-and-display-power)):
-  when the panel dims and turns off, and whether presence, touch or both count as activity. Only
+  when the panel dims and turns off, whether presence, touch or both count as activity, and how
+  long touches are ignored after the display turns on (`wakeGuardSeconds`). Only
   the administrator sets these; the panel's settings do not show them. A save applies them at
   once;
 - **notification timeouts** (`notifications.timeouts`,
