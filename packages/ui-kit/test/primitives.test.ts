@@ -1,5 +1,5 @@
 import { mount } from "@vue/test-utils";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	SkyButton,
 	SkyChoice,
@@ -232,6 +232,35 @@ describe("SkyKeyboard", () => {
 		await w.get('button[aria-label="Close keyboard"]').trigger("click");
 		expect(w.emitted("key")).toEqual([[" "]]);
 		expect(w.emitted("close")).toHaveLength(1);
+	});
+
+	it("lights a pressed key from pointerdown, for at least a moment after a quick tap", async () => {
+		vi.useFakeTimers();
+		try {
+			const w = mount(SkyKeyboard, { props: { layout } });
+			const key = w.findAll("button").find((b) => b.text() === "q")!;
+			const other = w.findAll("button").find((b) => b.text() === "w")!;
+			const lit = (b: typeof key) =>
+				b.element.classList.contains("sky-kb__key--down");
+
+			await key.trigger("pointerdown", { pointerId: 1 });
+			await other.trigger("pointerdown", { pointerId: 2 });
+			expect(lit(key) && lit(other)).toBe(true);
+
+			// A quick tap stays lit until the minimum has passed.
+			await key.trigger("pointerup", { pointerId: 1 });
+			expect(lit(key)).toBe(true);
+			vi.advanceTimersByTime(100);
+			expect(lit(key)).toBe(false);
+			expect(lit(other)).toBe(true);
+
+			// A longer press goes out on release.
+			vi.advanceTimersByTime(200);
+			await other.trigger("pointercancel", { pointerId: 2 });
+			expect(lit(other)).toBe(false);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });
 
