@@ -654,6 +654,14 @@ All paths are under the server's origin. `/api/` answers JSON.
 | `POST /api/upload/backup`                    | A backup file for `backup.inspect` and `backup.restore` (re-auth, 100 MB)    |
 | `GET /healthz`                               | Only when `admin.healthz` is `true`                                          |
 
+An error answers `{ error: { code, message, details? } }`. The `message` is English from the
+hub's shipped text, the same text the audit and hub logs record. When the hub words the error for people, `details.says` holds
+it as a message key with params ([ADR-043](../adr/ADR-043-health-text-in-locale-files.md)), and
+`details.messages` holds one message per problem where the error lists several. The GUI shows
+`says` in its own language, else its own wording for the `code`, else the English `message`.
+Credential store problems and notices, update problems and the reason a rollback is not offered
+carry the same kind of message beside their English text.
+
 ## Audit log
 
 Each sign-in, failed sign-in, lockout, password or username change, session revocation,

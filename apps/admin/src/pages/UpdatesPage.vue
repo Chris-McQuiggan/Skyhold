@@ -8,7 +8,7 @@ import UpdateSource from "./UpdateSource.vue";
 import { onMounted } from "vue";
 import { useI18n } from "vue-i18n";
 import { op } from "../api";
-import { formatTime } from "../i18n";
+import { formatTime, saysText } from "../i18n";
 import { useAction, useOp } from "../use";
 
 const { t } = useI18n();
@@ -66,7 +66,9 @@ const rollback = () =>
 		<p class="muted" data-update-from>
 			{{ t("updates.from", { repository: data.repository }) }}
 		</p>
-		<p v-if="data.problem" class="error">{{ data.problem }}</p>
+		<p v-if="data.problem" class="error">
+			{{ saysText(data.problemSays, data.problem) }}
+		</p>
 	</div>
 	<UpdateSource
 		v-if="data"

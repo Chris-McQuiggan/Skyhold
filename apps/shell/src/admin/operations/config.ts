@@ -1,18 +1,19 @@
 import {
+	list,
 	logText,
 	message,
 	resolveNetwork,
-	settingsProblems,
+	validate,
 	type HealthMessage,
 } from "@skyhold/core";
-import { configMessages, parseJsonc } from "../../config";
+import { configMessages, parseJsonc, schemaProblem } from "../../config";
 import type { HostConfig, PluginEntry } from "../../config-types";
 import { ConfigConflictError, ConfigFile } from "../../config-file";
 import { connectionUrlProblems, declarationsOf } from "../../plugin-manifest";
 import { pluginScope } from "../../credentials/resolve";
 import { diffConfig, lockoutProblem, needsReauth } from "../config-change";
 import type { KeyChanges } from "../contract";
-import { AdminError } from "../errors";
+import { AdminError, api, passOn, refusal, said, type Said } from "../errors";
 import type { AdminServices } from "../services";
 import {
 	credentialError,
@@ -40,10 +41,7 @@ function parseConfig(args: { text?: string; config?: unknown }): {
 		try {
 			parsed = parseJsonc(args.text);
 		} catch {
-			throw new AdminError(
-				"invalid-config",
-				"The configuration is not valid JSON or JSONC",
-			);
+			throw new AdminError("invalid-config", api("configNotJson"));
 		}
 		// Raw edits keep their own text, comments included.
 		text = args.text;
@@ -53,12 +51,10 @@ function parseConfig(args: { text?: string; config?: unknown }): {
 	}
 	const messages = configMessages(parsed);
 	if (messages.length)
-		throw new AdminError(
-			"invalid-config",
-			"The configuration was not saved",
-			400,
-			{ problems: messages.map((m) => logText([m])), messages },
-		);
+		throw new AdminError("invalid-config", api("configNotSaved"), 400, {
+			problems: messages.map((m) => logText([m])),
+			messages,
+		});
 	return { config: parsed as HostConfig, text };
 }
 
@@ -94,12 +90,17 @@ function savedCredentials(
 function connectionProblems(
 	services: AdminServices,
 	config: HostConfig,
-): string[] {
+): Said[] {
 	return (config.plugins ?? []).flatMap((p) =>
 		connectionUrlProblems(
 			services.plugins.manifest?.(p.plugin),
 			p.settings,
-		).map((message) => `${p.instanceId}: ${message}`),
+		).map((problem) =>
+			said("ofInstance", {
+				instance: p.instanceId,
+				problem: problem.says,
+			}),
+		),
 	);
 }
 
@@ -107,17 +108,19 @@ function connectionProblems(
  * Grants a plugin's manifest does not request (ADR-035), refused before saving: an administrator
  * grants from `commandRequests` only. The hub ignores any that reach config.jsonc another way.
  */
-function grantProblems(services: AdminServices, config: HostConfig): string[] {
+function grantProblems(services: AdminServices, config: HostConfig): Said[] {
 	return (config.plugins ?? []).flatMap((p) => {
 		const requests =
 			services.plugins.manifest?.(p.plugin)?.commandRequests ?? [];
 		const refused = (p.grants ?? []).filter((g) => !requests.includes(g));
 		return refused.length
 			? [
-					`${p.instanceId}: ${p.plugin} does not request ${refused.join(", ")}` +
-						(requests.length
-							? ` (it requests ${requests.join(", ")})`
-							: " (it requests none)"),
+					said(requests.length ? "grantNotRequested" : "grantNoneRequested", {
+						instance: p.instanceId,
+						plugin: p.plugin,
+						grants: list(refused),
+						requested: list(requests),
+					}),
 				]
 			: [];
 	});
@@ -139,12 +142,20 @@ function pluginMessages(
 function settingsSchemaProblems(
 	services: AdminServices,
 	config: HostConfig,
-): string[] {
-	return (config.plugins ?? []).flatMap((p) =>
-		settingsProblems(services.plugins.manifest?.(p.plugin), p.settings).map(
-			(message) => `${p.instanceId}: ${message}`,
-		),
-	);
+): Said[] {
+	return (config.plugins ?? []).flatMap((p) => {
+		const schema = services.plugins.manifest?.(p.plugin)?.settings;
+		if (!schema) return [];
+		const checked = validate(schema, p.settings ?? {});
+		return checked.ok
+			? []
+			: checked.errors.map((e) =>
+					said("ofInstance", {
+						instance: p.instanceId,
+						problem: schemaProblem(e, "settings"),
+					}),
+				);
+	});
 }
 
 interface KeyChange {
@@ -166,13 +177,18 @@ function keyChangeList(changes: KeyChanges | undefined): KeyChange[] {
 }
 
 /** Keys for instances the saved configuration will not have, or with names no key may have. */
-function keyProblems(config: HostConfig, keys: KeyChange[]): string[] {
+function keyProblems(config: HostConfig, keys: KeyChange[]): Said[] {
 	const ids = new Set((config.plugins ?? []).map((p) => p.instanceId));
 	return keys.flatMap((k) =>
 		!ids.has(k.instanceId)
-			? [`${k.instanceId}: no such plugin instance for its key ${k.name}`]
+			? [said("keyForNoInstance", { instance: k.instanceId, key: k.name })]
 			: !KEY_NAME.test(k.name)
-				? [`${k.instanceId}: ${k.name.slice(0, 64)} is not a key name`]
+				? [
+						said("notKeyName", {
+							instance: k.instanceId,
+							key: k.name.slice(0, 64),
+						}),
+					]
 				: [],
 	);
 }
@@ -360,7 +376,7 @@ export function configOperations({ services }: OperationDeps) {
 				ctx,
 			) => {
 				if ((args.text === undefined) === (args.config === undefined))
-					throw new AdminError("invalid-args", "Send either text or config");
+					throw new AdminError("invalid-args", api("textOrConfig"));
 				const { config, text } = parseConfig(args);
 				const keys = keyChangeList(args.credentials);
 				const problems = [
@@ -372,27 +388,25 @@ export function configOperations({ services }: OperationDeps) {
 				if (keys.length && !services.credentials)
 					throw new AdminError(
 						"unavailable",
-						"The credential store is not available, so no key can be saved",
+						api("noCredentialStoreForKeys"),
 						503,
 					);
 				if (problems.length)
-					throw new AdminError(
-						"invalid-config",
-						"The configuration was not saved",
-						400,
-						{ problems },
-					);
+					throw new AdminError("invalid-config", api("configNotSaved"), 400, {
+						problems: problems.map((p) => p.text),
+						messages: problems.map((p) => p.says),
+					});
 				const change = diffConfig(currentConfig(services), config);
 				if (change.admin) {
 					const problem = lockoutProblem(config, ctx);
-					if (problem) throw new AdminError("lockout", problem, 409);
+					if (problem) throw refusal("lockout", problem, 409);
 				}
 				let revision: string;
 				try {
 					revision = services.configFile.write(text, args.revision);
 				} catch (error) {
 					if (error instanceof ConfigConflictError)
-						throw new AdminError("config-conflict", error.message, 409);
+						throw passOn("config-conflict", error, 409);
 					throw error;
 				}
 				// Keys after the file: a refused or conflicting save stores none.
@@ -453,23 +467,19 @@ export function configOperations({ services }: OperationDeps) {
 				try {
 					text = services.configFile.readHistory(name);
 				} catch {
-					throw new AdminError(
-						"not-found",
-						"No such configuration version",
-						404,
-					);
+					throw new AdminError("not-found", api("noConfigVersion"), 404);
 				}
 				const { config } = parseConfig({ text });
 				const change = diffConfig(currentConfig(services), config);
 				if (change.admin) {
 					const problem = lockoutProblem(config, ctx);
-					if (problem) throw new AdminError("lockout", problem, 409);
+					if (problem) throw refusal("lockout", problem, 409);
 				}
 				try {
 					revision = services.configFile.write(text, revision);
 				} catch (error) {
 					if (error instanceof ConfigConflictError)
-						throw new AdminError("config-conflict", error.message, 409);
+						throw passOn("config-conflict", error, 409);
 					throw error;
 				}
 				ctx.detail = `restored ${name}`;
@@ -514,22 +524,20 @@ export function configOperations({ services }: OperationDeps) {
 						? { instanceId: args.instanceId, plugin: args.plugin }
 						: undefined);
 				if (!p || isHidden(services, p.plugin))
-					throw new AdminError("not-found", "No such plugin instance", 404);
+					throw new AdminError("not-found", api("noInstance"), 404);
 				if (!services.plugins.probe)
 					return {
 						ok: false,
 						code: "not-supported",
 						message: "Test connection is not available for this plugin",
+						says: api("noTestConnection"),
 					};
 				const manifest = services.plugins.manifest?.(p.plugin);
 				const only = args.connection
 					? manifest?.connections?.find((c) => c.id === args.connection)
 					: undefined;
 				if (args.connection && !only)
-					throw new AdminError(
-						"invalid-args",
-						"The plugin declares no such connection",
-					);
+					throw new AdminError("invalid-args", api("noConnection"));
 				const settings = savedSettings(services, p);
 				Object.assign(settings, args.settings ?? {});
 				// Testing one connection: the others' URLs are left out, so nothing is sent for them.
@@ -538,7 +546,12 @@ export function configOperations({ services }: OperationDeps) {
 						if (c.url && c !== only) delete settings[c.url];
 				const refused = connectionUrlProblems(manifest, settings);
 				if (refused.length)
-					return { ok: false, code: "invalid", message: refused.join("; ") };
+					return {
+						ok: false,
+						code: "invalid",
+						message: refused.map((r) => r.text).join("; "),
+						says: api("problems", { list: list(refused.map((r) => r.says)) }),
+					};
 				// An unsaved instance gets only what was typed: keys left in the store under its id (a
 				// removed instance's) are never sent to a URL typed for another plugin.
 				const credentials = {
@@ -593,12 +606,13 @@ export function configOperations({ services }: OperationDeps) {
 					(x) => x.instanceId === args.instanceId,
 				);
 				if (!p || isHidden(services, p.plugin))
-					throw new AdminError("not-found", "No such plugin instance", 404);
+					throw new AdminError("not-found", api("noInstance"), 404);
 				if (!services.plugins.lookup)
 					return {
 						ok: false,
 						code: "not-supported",
 						message: "This plugin offers no choices",
+						says: api("noChoices"),
 					};
 				// The saved settings and keys: a lookup never sends a key to an unsaved address.
 				const settings = savedSettings(services, p);
@@ -610,6 +624,7 @@ export function configOperations({ services }: OperationDeps) {
 						ok: false,
 						code: "invalid",
 						message: "A saved connection URL is not valid",
+						says: api("savedUrlInvalid"),
 					};
 				return services.plugins.lookup(p.plugin, p.instanceId, {
 					kind: args.kind,

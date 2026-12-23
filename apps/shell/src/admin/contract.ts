@@ -58,7 +58,10 @@ export interface ProbeResult {
 	ok: boolean;
 	/** `auth`, `certificate`, `unreachable`, `timeout`, `invalid`, `not-supported`, `error` */
 	code?: string;
+	/** English: the plugin's, or the hub's for the console to fall back on. */
 	message?: string;
+	/** The hub's reason in the console's language (ADR-043). */
+	says?: HealthMessage;
 	/** A result for each declared connection tested (ADR-031). */
 	connections?: Array<{
 		id: string;
@@ -83,8 +86,10 @@ export interface UpdatesStatus {
 	version?: string;
 	notes?: string;
 	problem?: string;
+	problemSays?: HealthMessage;
 	previous?: string;
 	rollbackBlocked?: string;
+	rollbackBlockedSays?: HealthMessage;
 	last?: {
 		op: string;
 		version: string;
@@ -178,10 +183,13 @@ export interface CredentialStatus {
 	provider: ProviderId | null;
 	/** Number of stored entries (never their values). */
 	count: number;
-	/** Why the store is not fully working, safe to show. */
+	/** Why the store is not fully working, safe to show; English. */
 	problem?: string;
+	/** The same in the reader's language (ADR-043). */
+	problemSays?: HealthMessage;
 	/** Something the administrator should know once (for example, an upgrade from plaintext). */
 	notice?: string;
+	noticeSays?: HealthMessage;
 }
 
 export interface AuditRecord {
@@ -437,7 +445,8 @@ export interface AdminOperations {
 	>;
 	"plugins.lookup": Op<
 		{ instanceId: string; kind: string; query?: string },
-		LookupResult
+		| LookupResult
+		| { ok: false; code: string; message: string; says?: HealthMessage }
 	>;
 	"signIn.status": Op<None, { instances: SignInInstance[] }>;
 	"signIn.start": Op<

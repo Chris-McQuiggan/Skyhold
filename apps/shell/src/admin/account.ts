@@ -8,7 +8,7 @@
  */
 import { timingSafeEqual } from "node:crypto";
 import type { DocumentStore } from "@skyhold/core";
-import { AdminError } from "./errors";
+import { refusal, said, type Said } from "./errors";
 
 export interface AdminAccountDocument {
 	salt: string;
@@ -73,14 +73,20 @@ export function passwordProblem(
 	next: string,
 	username: string,
 	initial?: string,
-): string | null {
+): Said | null {
 	const n = [...next.normalize("NFC")].length;
-	if (n < PASSWORD_MIN) return `Use at least ${PASSWORD_MIN} characters`;
-	if (n > PASSWORD_MAX) return `Use at most ${PASSWORD_MAX} characters`;
+	if (n < PASSWORD_MIN)
+		return said("password.tooShort", {
+			count: PASSWORD_MIN,
+		});
+	if (n > PASSWORD_MAX)
+		return said("password.tooLong", {
+			count: PASSWORD_MAX,
+		});
 	if (next.normalize("NFC") === username.normalize("NFC"))
-		return "The password must differ from the username";
+		return said("password.sameAsUsername");
 	if (initial && sameSecret(next, initial))
-		return "The password must differ from the initial password";
+		return said("password.sameAsInitial");
 	return null;
 }
 
@@ -146,7 +152,7 @@ export class AdminAccount {
 	/** Set a new password; the caller has checked the current one. */
 	async setPassword(next: string, username: string): Promise<void> {
 		const problem = passwordProblem(next, username, this.initialPassword());
-		if (problem) throw new AdminError("weak-password", problem, 400);
+		if (problem) throw refusal("weak-password", problem);
 		const iterations = this.options.iterations ?? PASSWORD_ITERATIONS;
 		const salt = crypto.getRandomValues(new Uint8Array(16));
 		const doc: AdminAccountDocument = {

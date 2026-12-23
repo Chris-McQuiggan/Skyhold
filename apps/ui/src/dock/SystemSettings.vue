@@ -13,11 +13,13 @@ import { SkyButton } from "@skyhold/ui-kit";
 import { computed, ref } from "vue";
 import { useInstanceEntries } from "../capabilities";
 import { dataCredits } from "./credits";
+import { useSays } from "./problems";
 import { useI18n } from "vue-i18n";
 import { useCoreState, useInvoke } from "../bridge/useCore";
 
 const emit = defineEmits<{ setup: [] }>();
 const { t } = useI18n();
+const says = useSays();
 const credentials = useCoreState<CredentialStorageState | null>(
 	"settings.credentials",
 	null,
@@ -100,7 +102,7 @@ const remoteText = computed(() => {
 				{{ t("settings.system.updates.upToDate") }}
 			</p>
 			<p v-if="updates.problem" class="system__caption">
-				{{ updates.problem }}
+				{{ says(updates.problemSays, updates.problem) }}
 			</p>
 			<p v-if="updates.last && !updates.last.ok" class="system__caption">
 				{{
@@ -125,7 +127,7 @@ const remoteText = computed(() => {
 					@click="run('system.rollback')"
 				/>
 				<p v-else-if="updates.rollbackBlocked" class="system__caption">
-					{{ updates.rollbackBlocked }}
+					{{ says(updates.rollbackBlockedSays, updates.rollbackBlocked) }}
 				</p>
 			</template>
 			<p v-if="outcome" class="system__caption" role="status">{{ outcome }}</p>

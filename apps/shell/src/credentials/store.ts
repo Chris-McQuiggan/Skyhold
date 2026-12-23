@@ -16,6 +16,8 @@
  * `credentials.json` deleted. When the provider changes so the data key cannot be unwrapped, the
  * old file is kept aside (never deleted) and the store starts empty, with the reason in `status`.
  */
+import type { HealthMessage } from "@skyhold/core";
+import { api, englishOf, said, type Said } from "../admin/errors";
 import {
 	chmodSync,
 	existsSync,
@@ -50,9 +52,10 @@ export class CredentialError extends Error {
 			| "unavailable"
 			| "invalid-key"
 			| "invalid-value",
-		message: string,
+		/** What went wrong (ADR-043); its English, from the shipped file, is the message. */
+		readonly says: HealthMessage,
 	) {
-		super(message);
+		super(englishOf(says));
 		this.name = "CredentialError";
 	}
 }
@@ -134,10 +137,7 @@ const keyOf = (scope: string, name: string) => `${scope}/${name}`;
 
 function checkKey(scope: string, name: string): void {
 	if (!SCOPE.test(scope) || !NAME.test(name))
-		throw new CredentialError(
-			"invalid-key",
-			"That is not a valid credential name",
-		);
+		throw new CredentialError("invalid-key", api("credentials.invalidName"));
 }
 
 export class CredentialStore {
@@ -145,8 +145,8 @@ export class CredentialStore {
 	private dataKey: Buffer | null = null;
 	private wrappedKey: string | null = null;
 	private mode: CredentialMode = "unacknowledged";
-	private problem: string | undefined;
-	private notice: string | undefined;
+	private problem: Said | undefined;
+	private notice: Said | undefined;
 	private readonly listeners = new Set<() => void>();
 	private readonly now: () => number;
 	private readonly warn: NonNullable<CredentialStoreOptions["warn"]>;
@@ -186,8 +186,7 @@ export class CredentialStore {
 				// The key may come back (a locked keyring, a missing systemd credential). Never fall
 				// back to plaintext silently while an encrypted store exists.
 				this.mode = "unavailable";
-				this.problem =
-					"Stored credentials are encrypted, but the key to read them is not available";
+				this.problem = said("credentials.noKey");
 				this.warn("Credential store key provider is missing");
 				return;
 			}
@@ -221,24 +220,18 @@ export class CredentialStore {
 			file = null;
 		}
 		if (!file) {
-			this.setAside(
-				"The credential file could not be read. It was kept aside; enter the credentials again or restore a backup",
-			);
+			this.setAside(said("credentials.unreadable"));
 			return;
 		}
 		if (file.provider !== provider.id) {
-			this.setAside(
-				"The key store changed, so stored credentials could not be read. The old file was kept aside; enter the credentials again or restore a backup",
-			);
+			this.setAside(said("credentials.keyStoreChanged"));
 			return;
 		}
 		let dataKey: Buffer;
 		try {
 			dataKey = await provider.unwrap(Buffer.from(file.key, "base64"));
 		} catch {
-			this.setAside(
-				"The key for stored credentials no longer matches this device. The old file was kept aside; enter the credentials again or restore a backup",
-			);
+			this.setAside(said("credentials.keyMismatch"));
 			return;
 		}
 		this.dataKey = dataKey;
@@ -258,13 +251,13 @@ export class CredentialStore {
 			}
 		}
 		if (damaged) {
-			this.problem = `${damaged} stored credential(s) could not be read and must be entered again`;
+			this.problem = said("credentials.damaged", { count: damaged });
 			this.warn("Stored credentials could not be decrypted", { damaged });
 		}
 	}
 
 	/** Keep an unreadable store aside and start empty. Never deletes it. */
-	private setAside(reason: string): void {
+	private setAside(reason: Said): void {
 		const aside = `${this.encryptedPath}.${this.now()}.unreadable`;
 		try {
 			renameSync(this.encryptedPath, aside);
@@ -291,7 +284,7 @@ export class CredentialStore {
 					if (isObject(e) && typeof e.value === "string")
 						out.set(k, { value: e.value, at: Number(e.at) || 0 });
 		} catch {
-			this.problem = "The unencrypted credential file could not be read";
+			this.problem = said("credentials.plaintextUnreadable");
 			this.warn("Plaintext credential file could not be read");
 		}
 		return out;
@@ -309,14 +302,12 @@ export class CredentialStore {
 			check !== null &&
 			[...this.entries].every(([k, e]) => check.get(k) === e.value);
 		if (!verified) {
-			this.problem =
-				"Moving credentials to encrypted storage could not be verified; the unencrypted file was kept";
+			this.problem = said("credentials.upgradeUnverified");
 			this.warn("Credential upgrade could not be verified");
 			return;
 		}
 		rmSync(this.plaintextPath, { force: true });
-		this.notice =
-			"Credentials that were stored unencrypted are now encrypted. Flash storage may keep old copies, so consider replacing those tokens";
+		this.notice = said("credentials.upgraded");
 		this.warn(
 			"Plaintext credentials moved to encrypted storage; consider rotating them",
 		);
@@ -370,12 +361,12 @@ export class CredentialStore {
 		if (this.mode === "unavailable")
 			throw new CredentialError(
 				"unavailable",
-				this.problem ?? "The credential store is not available",
+				this.problem?.says ?? api("noCredentialStore"),
 			);
 		if (this.mode === "unacknowledged")
 			throw new CredentialError(
 				"plaintext-not-acknowledged",
-				"No key store is available, so credentials would be stored unencrypted. Acknowledge this first",
+				api("credentials.acknowledge"),
 			);
 	}
 
@@ -415,7 +406,7 @@ export class CredentialStore {
 		)
 			throw new CredentialError(
 				"invalid-value",
-				"A credential must be between 1 byte and 16 KB",
+				api("credentials.invalidValue"),
 			);
 		this.writable();
 		const key = keyOf(scope, name);
@@ -504,8 +495,14 @@ export class CredentialStore {
 			provider: this.mode === "encrypted" ? this.o.provider!.id : null,
 			count: this.entries.size,
 		};
-		if (this.problem) status.problem = this.problem;
-		if (this.notice) status.notice = this.notice;
+		if (this.problem) {
+			status.problem = this.problem.text;
+			status.problemSays = this.problem.says;
+		}
+		if (this.notice) {
+			status.notice = this.notice.text;
+			status.noticeSays = this.notice.says;
+		}
 		return status;
 	}
 

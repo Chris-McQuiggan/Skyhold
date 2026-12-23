@@ -63,6 +63,27 @@ describe("system helper client", () => {
 			.catch((e) => e);
 		expect(error).toBeInstanceOf(HelperCallError);
 		expect(error).toMatchObject({ code: "denied", message: "No" });
+		// A code the hub does not know keeps only the helper's English.
+		expect((error as HelperCallError).says).toBeUndefined();
+	});
+
+	it("words the helper's known refusals for the reader (ADR-043)", () => {
+		expect(new HelperCallError("no-previous", "x").says).toEqual({
+			key: "api.helper.no-previous",
+		});
+		expect(
+			new HelperCallError("install-failed", "apt-get failed: E: broken").says,
+		).toEqual({
+			key: "api.helper.install-failed",
+			params: { detail: "E: broken" },
+		});
+		expect(
+			new HelperCallError("not-newer", "Version 1.0.0 is not newer than 1.1.0")
+				.says,
+		).toEqual({
+			key: "api.helper.not-newer",
+			params: { version: "1.0.0", current: "1.1.0" },
+		});
 	});
 
 	it("rejects a reply that is not JSON", async () => {

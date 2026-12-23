@@ -1,3 +1,4 @@
+import type { HealthMessage } from "./health-text";
 /**
  * Skyhold updates on the panel (ADR-026): `system.check-updates`, `system.update` and
  * `system.rollback`, all UI-only; the last two need the settings PIN when one is set. The shell
@@ -17,6 +18,8 @@ export interface UpdatesState {
 	checkedAt: number | null;
 	/** Why the last check or download failed, safe to show. */
 	problem?: string;
+	/** The same in the reader's language, when the hub worded it (ADR-043). */
+	problemSays?: HealthMessage;
 	/** The newer release is downloaded and verified. */
 	downloaded: boolean;
 	/** Installing is possible here (the helper exists and a verified release is ready). */
@@ -26,6 +29,7 @@ export interface UpdatesState {
 	previous?: string;
 	/** Why going back is not offered, when there is an earlier version. */
 	rollbackBlocked?: string;
+	rollbackBlockedSays?: HealthMessage;
 	/** The outcome of the last install or rollback. */
 	last?: {
 		op: string;

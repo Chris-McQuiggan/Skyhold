@@ -9,6 +9,7 @@
  *
  * Validation is the caller's job (`validateHostConfig`), so nothing invalid reaches the disk.
  */
+import { api, englishOf } from "./admin/errors";
 import { createHash } from "node:crypto";
 import {
 	chmodSync,
@@ -40,8 +41,10 @@ export interface ConfigSnapshot {
 
 export class ConfigConflictError extends Error {
 	readonly code = "config-conflict";
+	/** The same in the reader's language (ADR-043). */
+	readonly says = api("configConflict");
 	constructor() {
-		super("The configuration changed since it was loaded; reload it first");
+		super(englishOf(api("configConflict")));
 	}
 }
 

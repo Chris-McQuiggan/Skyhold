@@ -393,6 +393,15 @@ function schemaAt(segments: string[]): JsonSchema | undefined {
 	return s;
 }
 
+/** One schema error as `<setting> <why>` (ADR-043), its path after `prefix` (`settings`). */
+export const schemaProblem = (e: SchemaError, prefix = "") =>
+	at("field", {
+		setting: prefix
+			? `${prefix}${e.path.replaceAll("/", ".")}`
+			: pathOf(e.path),
+		why: schemaWhy(e),
+	});
+
 /** Each error as `<setting> <why>`. */
 const fields = (errors: SchemaError[]) =>
 	errors.map((e) =>

@@ -5,6 +5,7 @@
  */
 import type { HostConfig } from "../config";
 import { adminSettings } from "./config";
+import { said, type Said } from "./errors";
 import { allowed, isTrustedProxy, resolveAllowFrom, type Cidr } from "./net";
 
 export interface ConfigChange {
@@ -104,16 +105,14 @@ export function lockoutProblem(
 	next: HostConfig,
 	who: Requester,
 	local?: () => Cidr[],
-): string | null {
+): Said | null {
 	const s = adminSettings(next.admin);
-	if (!s.enabled)
-		return "Turning the admin remote off from the remote would lock you out. Set admin.enabled in config.jsonc on the host instead";
+	if (!s.enabled) return said("lockout.off");
 	if (who.viaProxy) {
 		if (!s.proxy || !isTrustedProxy(who.peer, s.proxy))
-			return "This browser reaches the hub through a proxy that the new settings no longer trust";
-	} else if (s.proxy?.only)
-		return "With proxy.only, this browser could no longer connect directly. Connect through the proxy first";
+			return said("lockout.proxy");
+	} else if (s.proxy?.only) return said("lockout.proxyOnly");
 	if (!allowed(who.address, resolveAllowFrom(s.allowFrom, local)))
-		return `The new allowed ranges would exclude this browser (${who.address})`;
+		return said("lockout.ranges", { address: who.address });
 	return null;
 }

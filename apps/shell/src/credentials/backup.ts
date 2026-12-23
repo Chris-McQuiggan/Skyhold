@@ -4,6 +4,8 @@
  * onto new hardware whose device-bound key differs. Without a passphrase a backup holds no
  * credentials. The passphrase is never stored.
  */
+import { ExplainedError } from "@skyhold/core";
+import { said, type Said } from "../admin/errors";
 import { randomBytes } from "node:crypto";
 import { isObject } from "../json";
 import { open, scrypt, SCRYPT, seal } from "./crypto";
@@ -29,11 +31,11 @@ export class WrongPassphraseError extends Error {
 	}
 }
 
-export function checkPassphrase(passphrase: string): string | null {
+export function checkPassphrase(passphrase: string): Said | null {
 	if (typeof passphrase !== "string" || passphrase.length < 8)
-		return "A backup passphrase needs at least 8 characters";
+		return said("backup.passphraseShort", { count: 8 });
 	if (passphrase.length > 256)
-		return "A backup passphrase is at most 256 characters";
+		return said("backup.passphraseLong", { count: 256 });
 	return null;
 }
 
@@ -42,7 +44,7 @@ export async function sealCredentials(
 	passphrase: string,
 ): Promise<SealedCredentials> {
 	const problem = checkPassphrase(passphrase);
-	if (problem) throw new Error(problem);
+	if (problem) throw new ExplainedError(problem.says, problem.text);
 	const salt = randomBytes(16);
 	const key = await scrypt(passphrase, salt);
 	return {

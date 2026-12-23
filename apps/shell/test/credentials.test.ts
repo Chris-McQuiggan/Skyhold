@@ -167,6 +167,9 @@ describe("encrypted store", () => {
 		});
 		expect(damaged.status()).toMatchObject({ mode: "encrypted", count: 0 });
 		expect(damaged.status().problem).toMatch(/could not be read/);
+		expect(damaged.status().problemSays).toEqual({
+			key: "api.credentials.unreadable",
+		});
 		expect(existsSync(join(dir, `${ENCRYPTED_FILE}.43.unreadable`))).toBe(true);
 	});
 

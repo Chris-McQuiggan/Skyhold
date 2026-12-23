@@ -5,7 +5,7 @@ import {
 	WIFI_SCOPE,
 } from "../../credentials/resolve";
 import type { CredentialRow } from "../contract";
-import { AdminError } from "../errors";
+import { AdminError, api } from "../errors";
 import type { AdminServices } from "../services";
 import {
 	afterCredentialChange,
@@ -149,11 +149,7 @@ export function credentialOperations({ services }: OperationDeps) {
 			) => {
 				const store = services.credentials;
 				if (!store)
-					throw new AdminError(
-						"unavailable",
-						"The credential store is not available",
-						503,
-					);
+					throw new AdminError("unavailable", api("noCredentialStore"), 503);
 				await store.set(scope, name, value).catch(credentialError);
 				ctx.detail = `${scope}/${name}`;
 				return { applied: await afterCredentialChange(services, scope) };
@@ -165,11 +161,7 @@ export function credentialOperations({ services }: OperationDeps) {
 			run: async ({ scope, name }: { scope: string; name: string }, ctx) => {
 				const store = services.credentials;
 				if (!store)
-					throw new AdminError(
-						"unavailable",
-						"The credential store is not available",
-						503,
-					);
+					throw new AdminError("unavailable", api("noCredentialStore"), 503);
 				const cleared = await store.clear(scope, name).catch(credentialError);
 				ctx.detail = `${scope}/${name}`;
 				return {
@@ -183,11 +175,7 @@ export function credentialOperations({ services }: OperationDeps) {
 			reauth: true,
 			run: () => {
 				if (!services.credentials)
-					throw new AdminError(
-						"unavailable",
-						"The credential store is not available",
-						503,
-					);
+					throw new AdminError("unavailable", api("noCredentialStore"), 503);
 				services.credentials.acknowledgePlaintext();
 				return services.credentials.status();
 			},

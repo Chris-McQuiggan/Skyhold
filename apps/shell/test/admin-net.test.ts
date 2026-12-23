@@ -143,7 +143,8 @@ describe("lock-out guard", () => {
 	it("refuses ranges, proxies and disabling that would shut out this browser", () => {
 		expect(lockoutProblem({ admin: {} }, direct, local)).toBeNull();
 		expect(
-			lockoutProblem({ admin: { allowFrom: ["10.0.0.0/8"] } }, direct, local),
+			lockoutProblem({ admin: { allowFrom: ["10.0.0.0/8"] } }, direct, local)
+				?.text,
 		).toMatch(/exclude/);
 		expect(
 			lockoutProblem(
@@ -154,7 +155,7 @@ describe("lock-out guard", () => {
 				},
 				direct,
 				local,
-			),
+			)?.text,
 		).toMatch(/proxy/);
 		const viaProxy = {
 			address: "192.168.1.10",
@@ -170,10 +171,17 @@ describe("lock-out guard", () => {
 				},
 				viaProxy,
 				local,
-			),
+			)?.text,
 		).toMatch(/no longer trust/);
 		expect(
-			lockoutProblem({ admin: { enabled: false } }, direct, local),
+			lockoutProblem({ admin: { enabled: false } }, direct, local)?.text,
 		).toMatch(/lock you out/);
+		expect(
+			lockoutProblem({ admin: { allowFrom: ["10.0.0.0/8"] } }, direct, local)
+				?.says,
+		).toEqual({
+			key: "api.lockout.ranges",
+			params: { address: "192.168.1.10" },
+		});
 	});
 });

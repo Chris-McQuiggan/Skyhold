@@ -105,7 +105,23 @@
 		"unreachable": "MQTT broker unreachable"
 	},
 	"updates": {
-		"available": "Skyhold {version} is available: Settings › System"
+		"available": "Skyhold {version} is available: Settings › System",
+		"badRepository": "The update repository is not valid",
+		"noRelease": "No release found in {repository}. If the repository is private, set a token for updates",
+		"tokenRefused": "GitHub refused the update token",
+		"httpStatus": "GitHub answered HTTP {status}",
+		"noLocation": "GitHub redirected without a location",
+		"downloadFailed": "Downloading a release file failed (HTTP {status})",
+		"noArchitecture": "Packages are not built for this architecture",
+		"noKey": "Skyhold {version} is available, but this hub cannot verify it, so it is not downloaded: the release signing key that comes with the installed package is missing. When running from source, set SKYHOLD_RELEASE_KEY to a copy of the key.",
+		"missingAsset": "The release has no {file}",
+		"verifyFailed": "The downloaded update failed its check",
+		"installNeedsHelper": "Installing needs the system helper",
+		"notReady": "No verified update is ready to install",
+		"rollbackNeedsHelper": "Going back needs the system helper",
+		"rollbackNoPackage": "The earlier version's package is not on this hub (it was not installed by an update); restore a backup to go back",
+		"rollbackUnknownData": "The earlier version does not say which data it reads; restore a backup to go back",
+		"rollbackCannotRead": "The earlier version cannot read today's data; restore a backup to go back"
 	},
 	"safeMode": "Skyhold stopped several times while starting, so plugins are off",
 	"ui": {

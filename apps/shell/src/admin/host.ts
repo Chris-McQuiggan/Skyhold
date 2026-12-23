@@ -6,7 +6,7 @@
  */
 import { validate, type DocumentStore, type Logger } from "@skyhold/core";
 import { ConfigFile } from "../config-file";
-import { parseJsonc, type HostConfig } from "../config";
+import { parseJsonc, schemaProblem, type HostConfig } from "../config";
 import { AdminAccount, sameSecret } from "./account";
 import { AuditLog } from "./audit";
 import { SignInBackoff } from "./backoff";
@@ -14,9 +14,12 @@ import type { AdminSettings } from "./config";
 import { diffConfig } from "./config-change";
 import {
 	AdminError,
+	api,
 	passwordChangeRequired,
 	reauthRequired,
 	unauthenticated,
+	passOn,
+	protocol,
 } from "./errors";
 import type { Download } from "./contract";
 import { createOperations, type OpContext, type Operation } from "./operations";
@@ -100,7 +103,14 @@ export class AdminHost {
 					status: error.status,
 					code: error.code,
 					message: error.message,
-					...(error.details ? { details: error.details } : {}),
+					...(error.details || error.says
+						? {
+								details: {
+									...error.details,
+									...(error.says ? { says: error.says } : {}),
+								},
+							}
+						: {}),
 					...(error.status === 401 ? { clearSession: true } : {}),
 				};
 			this.o.log.error("Admin request failed", {
@@ -111,8 +121,7 @@ export class AdminHost {
 			return {
 				ok: false,
 				status: 500,
-				code: "internal",
-				message: "Something went wrong; see the log",
+				...protocol("internal"),
 			};
 		}
 	}
@@ -151,7 +160,7 @@ export class AdminHost {
 			case "upload":
 				return this.upload(ctx, session, req.data);
 			default:
-				throw new AdminError("bad-request", "Unknown request", 400);
+				throw new AdminError("bad-request", api("unknownRequest"));
 		}
 	}
 
@@ -159,10 +168,7 @@ export class AdminHost {
 		ctx: RequestContext,
 		req: Extract<HostRequest, { kind: "login" }>,
 	): Promise<HostResponse> {
-		const waiting = this.waiting(
-			ctx,
-			"Too many failed sign-ins; wait and try again",
-		);
+		const waiting = this.waiting(ctx);
 		if (waiting) {
 			this.record(ctx, "account.login", "refused", "backoff");
 			return waiting;
@@ -187,8 +193,7 @@ export class AdminHost {
 			return {
 				ok: false,
 				status: 401,
-				code: "wrong-credentials",
-				message: "The username or password is not right",
+				...protocol("wrong-credentials"),
 			};
 		}
 		this.backoff.succeed(ctx.address);
@@ -214,24 +219,14 @@ export class AdminHost {
 		const current = str(req.current, 4096);
 		const next = str(req.next, 4096);
 		if (current === null || next === null)
-			throw new AdminError(
-				"invalid-args",
-				"Enter the current and new password",
-			);
-		const waiting = this.waiting(
-			ctx,
-			"Too many wrong passwords; wait and try again",
-		);
+			throw new AdminError("invalid-args", api("enterPasswords"));
+		const waiting = this.waiting(ctx);
 		if (waiting) return waiting;
 		const result = await this.account.verify(current);
 		if (result !== "ok" && result !== "initial") {
 			this.backoff.fail(ctx.address);
 			this.record(ctx, "account.changePassword", "refused", "wrong password");
-			throw new AdminError(
-				"wrong-password",
-				"The current password is not right",
-				403,
-			);
+			throw new AdminError("wrong-password", api("wrongCurrentPassword"), 403);
 		}
 		try {
 			await this.account.setPassword(next, this.o.settings().username);
@@ -253,16 +248,13 @@ export class AdminHost {
 		req: Extract<HostRequest, { kind: "reauth" }>,
 	): Promise<HostResponse> {
 		if (session.mustChangePassword) throw passwordChangeRequired();
-		const waiting = this.waiting(
-			ctx,
-			"Too many wrong passwords; wait and try again",
-		);
+		const waiting = this.waiting(ctx);
 		if (waiting) return waiting;
 		const result = await this.account.verify(str(req.password, 4096) ?? "");
 		if (result !== "ok") {
 			this.backoff.fail(ctx.address);
 			this.record(ctx, "account.reauth", "refused");
-			throw new AdminError("wrong-password", "That password is not right", 403);
+			throw new AdminError("wrong-password", api("wrongPassword"), 403);
 		}
 		this.backoff.succeed(ctx.address);
 		this.sessions.markReauth(session);
@@ -279,14 +271,15 @@ export class AdminHost {
 		const op = this.operations.get(name);
 		if (!op) {
 			this.record(ctx, name.slice(0, 64), "refused", "unknown operation");
-			throw new AdminError("unknown-operation", "No such operation", 404);
+			throw new AdminError("unknown-operation", api("noSuchOperation"), 404);
 		}
 		const a = (args ?? {}) as Record<string, unknown>;
 		const valid = validate(op.args, a);
 		if (!valid.ok) {
 			this.record(ctx, name, "refused", "invalid arguments");
-			throw new AdminError("invalid-args", "The request is not valid", 400, {
+			throw new AdminError("invalid-args", api("invalidRequest"), 400, {
 				problems: valid.errors.map((e) => `${e.path || "/"} ${e.message}`),
+				messages: valid.errors.map((e) => schemaProblem(e)),
 			});
 		}
 		const needs =
@@ -342,11 +335,7 @@ export class AdminHost {
 			const code = (error as { code?: string }).code ?? "invalid";
 			this.record(ctx, "backup.inspect", "refused", code);
 			if ((error as Error).name === "BackupError")
-				throw new AdminError(
-					code,
-					(error as Error).message,
-					code === "too-large" ? 413 : 400,
-				);
+				throw passOn(code, error, code === "too-large" ? 413 : 400);
 			throw error;
 		}
 	}
@@ -359,10 +348,7 @@ export class AdminHost {
 			try {
 				config = parseJsonc(snap.text) as HostConfig;
 			} catch {
-				throw new AdminError(
-					"invalid-config",
-					"config.jsonc is not valid; fix it before changing the username",
-				);
+				throw new AdminError("invalid-config", api("usernameNeedsConfig"));
 			}
 		}
 		const updated: HostConfig = {
@@ -389,15 +375,13 @@ export class AdminHost {
 			return {
 				ok: false,
 				status: 401,
-				code: "not-signed-in",
-				message: "Sign in first",
+				...protocol("not-signed-in"),
 			};
 		if (session.mustChangePassword)
 			return {
 				ok: false,
 				status: 403,
-				code: "password-change-required",
-				message: "Change the initial password first",
+				...protocol("password-change-required"),
 			};
 		const offs: Array<() => void> = [];
 		if (topics.includes("health")) {
@@ -431,14 +415,13 @@ export class AdminHost {
 	}
 
 	/** The answer while this address waits after wrong passwords; null when it may try now. */
-	private waiting(ctx: RequestContext, message: string): HostResponse | null {
+	private waiting(ctx: RequestContext): HostResponse | null {
 		const wait = this.backoff.waitMs(ctx.address);
 		return wait > 0
 			? {
 					ok: false,
 					status: 429,
-					code: "too-many-attempts",
-					message,
+					...protocol("too-many-attempts", { seconds: Math.ceil(wait / 1000) }),
 					retryAfterMs: wait,
 				}
 			: null;

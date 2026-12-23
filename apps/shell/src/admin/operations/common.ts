@@ -15,7 +15,7 @@ import type { AdminAccount } from "../account";
 import type { AuditLog } from "../audit";
 import { type Requester } from "../config-change";
 import type { AdminOperationName, OpArgs, OpResult } from "../contract";
-import { AdminError } from "../errors";
+import { passOn } from "../errors";
 import type { AdminServices } from "../services";
 import type { AdminSession, SessionStore } from "../sessions";
 
@@ -141,10 +141,6 @@ export async function afterCredentialChange(
 
 export function credentialError(error: unknown): never {
 	if (error instanceof CredentialError)
-		throw new AdminError(
-			error.code,
-			error.message,
-			error.code === "unavailable" ? 503 : 400,
-		);
+		throw passOn(error.code, error, error.code === "unavailable" ? 503 : 400);
 	throw error;
 }

@@ -6,7 +6,7 @@ import {
 	type Settings,
 	type StoredConfiguredWidget,
 } from "@skyhold/core";
-import { AdminError } from "../errors";
+import { passOn } from "../errors";
 import {
 	NONE,
 	obj,
@@ -25,10 +25,7 @@ function layoutError<T>(fn: () => T): T {
 	try {
 		return fn();
 	} catch (error) {
-		throw new AdminError(
-			(error as { code?: string }).code ?? "invalid-layout",
-			(error as Error).message,
-		);
+		throw passOn((error as { code?: string }).code ?? "invalid-layout", error);
 	}
 }
 
@@ -52,10 +49,7 @@ export function panelOperations({ services }: OperationDeps) {
 					return services.settings.update(patch);
 				} catch (error) {
 					const code = (error as { code?: string }).code;
-					throw new AdminError(
-						code ?? "invalid-settings",
-						(error as Error).message,
-					);
+					throw passOn(code ?? "invalid-settings", error);
 				}
 			},
 		},
@@ -83,7 +77,7 @@ export function panelOperations({ services }: OperationDeps) {
 					return await services.audio.select(id);
 				} catch (error) {
 					const code = (error as { code?: string }).code;
-					throw new AdminError(code ?? "unavailable", (error as Error).message);
+					throw passOn(code ?? "unavailable", error);
 				}
 			},
 		},
@@ -146,10 +140,7 @@ export function panelOperations({ services }: OperationDeps) {
 					});
 				} catch (error) {
 					const code = (error as { code?: string }).code;
-					throw new AdminError(
-						code ?? "invalid-widgets",
-						(error as Error).message,
-					);
+					throw passOn(code ?? "invalid-widgets", error);
 				}
 				return { changed };
 			},
