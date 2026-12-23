@@ -23,8 +23,8 @@ jobs:
     runs-on: ${{ vars.RUNNER_AMD64 || 'ubuntu-24.04' }}
     environment: release
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
       # Fail before building anything when this repository cannot sign.
@@ -51,8 +51,8 @@ jobs:
           - ${{ vars.RUNNER_ARM64 || 'ubuntu-24.04-arm' }}
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
       - name: Install pnpm
@@ -79,8 +79,8 @@ jobs:
     runs-on: ${{ vars.RUNNER_AMD64 || 'ubuntu-24.04' }}
     environment: release
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
       - name: Fetch the packages
