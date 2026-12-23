@@ -17,32 +17,52 @@ const DECK_MAX = 20_000;
 /** Immich's largest `size` on its search endpoints (1 to 1000). */
 const SAMPLE = 1000;
 
-type SearchBody = Record<string, unknown>;
+/** Immich's `SearchFilter` (v3.2 and later); the top-level fields it replaces are deprecated. */
+type SearchFilter = Record<string, unknown>;
 
-/** Search body for a filter and at most one source of the searchable kinds. */
-function searchBody(filter: PhotoFilter, source?: SourceSelector): SearchBody {
-	const body: SearchBody = { visibility: "timeline", withExif: true };
-	if (source?.kind === "album") body.albumIds = [source.id];
-	if (source?.kind === "person") body.personIds = [source.id];
-	if (source?.kind === "tag") body.tagIds = [source.id];
-	if (source?.kind === "favourites") body.isFavorite = true;
-	if (filter.kinds?.length === 1)
-		body.type = filter.kinds[0] === "video" ? "VIDEO" : "IMAGE";
-	if (filter.from) body.takenAfter = `${filter.from}T00:00:00.000Z`;
-	if (filter.to) body.takenBefore = `${filter.to}T23:59:59.999Z`;
-	if (filter.personIds?.length)
-		body.personIds = [
-			...((body.personIds as string[]) ?? []),
-			...filter.personIds,
-		];
-	if (filter.tagIds?.length)
-		body.tagIds = [...((body.tagIds as string[]) ?? []), ...filter.tagIds];
-	if (filter.place?.country) body.country = filter.place.country;
-	if (filter.place?.region) body.state = filter.place.region;
-	if (filter.place?.city) body.city = filter.place.city;
-	if (filter.favourite) body.isFavorite = true;
-	return body;
+/** A page of `search/metadata` or `search/smart`; `nextCursor` is opaque. */
+interface SearchPage {
+	assets: { items: IAsset[]; nextCursor?: string | null };
 }
+
+const ids = (...lists: Array<string[] | undefined>) => [
+	...new Set(lists.flatMap((l) => l ?? [])),
+];
+
+/**
+ * Search body for a filter and at most one source of the searchable kinds. People and tags
+ * use `all`, as the deprecated `personIds` and `tagIds` did; a tag matches its sub-tags too.
+ */
+function searchBody(
+	filter: PhotoFilter,
+	source?: SourceSelector,
+): { filter: SearchFilter; withExif: true } {
+	const f: SearchFilter = { visibility: { eq: "timeline" } };
+	const own = (kind: string) =>
+		source?.kind === kind && source.id ? [source.id] : [];
+	const people = ids(own("person"), filter.personIds);
+	const tags = ids(own("tag"), filter.tagIds);
+	const album = own("album");
+	if (album.length) f.albumIds = { any: album };
+	if (people.length) f.personIds = { all: people };
+	if (tags.length) f.tagIds = { all: tags };
+	if (source?.kind === "favourites" || filter.favourite)
+		f.isFavorite = { eq: true };
+	if (filter.kinds?.length === 1)
+		f.type = { eq: filter.kinds[0] === "video" ? "VIDEO" : "IMAGE" };
+	if (filter.from || filter.to)
+		f.takenAt = {
+			...(filter.from ? { gte: `${filter.from}T00:00:00.000Z` } : {}),
+			...(filter.to ? { lte: `${filter.to}T23:59:59.999Z` } : {}),
+		};
+	if (filter.place?.country) f.country = { eq: filter.place.country };
+	if (filter.place?.region) f.state = { eq: filter.place.region };
+	if (filter.place?.city) f.city = { eq: filter.place.city };
+	return { filter: f, withExif: true };
+}
+
+const next = (page: SearchPage) =>
+	page.assets.nextCursor ? { nextCursor: page.assets.nextCursor } : {};
 
 const searchable = (s?: SourceSelector) =>
 	!s || !["folder", "memories"].includes(s.kind);
@@ -109,41 +129,32 @@ export function createSearch(conn: Connection, features: () => PhotosFeatures) {
 					: {}),
 			};
 		}
-		if (params.text && features().textSearch) {
-			const result = await conn.call("Searching", (a) =>
-				a.post<{ assets: { items: IAsset[]; nextPage: string | null } }>(
-					"/search/smart",
-					{
-						...searchBody(params, source),
-						query: params.text,
-						size: limit,
-						page: Number(params.cursor ?? 1) || 1,
-					},
-				),
-			);
-			return {
-				assets: result.assets.items.map(asset).filter((x) => x !== null),
-				...(result.assets.nextPage
-					? { nextCursor: result.assets.nextPage }
-					: {}),
-			};
-		}
-		const result = await conn.call("Searching", (a) =>
-			a.post<{
-				assets: { items: IAsset[]; nextPage: string | null; total: number };
-			}>("/search/metadata", {
-				...searchBody(params, source),
-				size: limit,
-				page: Number(params.cursor ?? 1) || 1,
-				order: params.order === "oldest" ? "asc" : "desc",
-			}),
-		);
+		const cursor = params.cursor ? { cursor: params.cursor } : {};
+		// Immich 3.x gives description search no cursor, so there it is one page; 4.0 pages it.
+		const result =
+			params.text && features().textSearch
+				? await conn.call("Searching", (a) =>
+						a.post<SearchPage>("/search/smart", {
+							...searchBody(params, source),
+							query: params.text,
+							size: limit,
+							...cursor,
+						}),
+					)
+				: await conn.call("Searching", (a) =>
+						a.post<SearchPage>("/search/metadata", {
+							...searchBody(params, source),
+							size: limit,
+							orderBy: {
+								field: "fileCreatedAt",
+								direction: params.order === "oldest" ? "asc" : "desc",
+							},
+							...cursor,
+						}),
+					);
 		return {
 			assets: result.assets.items.map(asset).filter((x) => x !== null),
-			...(typeof result.assets.total === "number"
-				? { total: result.assets.total }
-				: {}),
-			...(result.assets.nextPage ? { nextCursor: result.assets.nextPage } : {}),
+			...next(result),
 		};
 	}
 
@@ -165,28 +176,25 @@ export function createSearch(conn: Connection, features: () => PhotosFeatures) {
 				}
 				continue;
 			}
-			let page = 1;
+			let cursor: string | undefined;
 			for (;;) {
 				const result = await conn.call("Building a slideshow", (a) =>
-					a.post<{
-						assets: { items: IAsset[]; nextPage: string | null; total: number };
-					}>("/search/metadata", {
+					a.post<SearchPage>("/search/metadata", {
 						...searchBody(filter, source),
 						size: PAGE,
-						page,
-						withExif: true,
+						...(cursor ? { cursor } : {}),
 					}),
 				);
 				for (const a of result.assets.items) {
 					const d = deckItem(a);
 					if (d) seen.set(d.id, d);
 				}
-				if (!result.assets.nextPage) break;
+				if (!result.assets.nextCursor) break;
 				if (seen.size >= max) {
 					truncated = true;
 					break;
 				}
-				page = Number(result.assets.nextPage) || page + 1;
+				cursor = result.assets.nextCursor;
 			}
 		}
 		if (truncated && sources.length === 1 && searchable(sources[0])) {

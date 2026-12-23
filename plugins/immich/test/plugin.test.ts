@@ -361,11 +361,18 @@ describe("fixtures against the Immich OpenAPI subset", () => {
 		),
 	) as {
 		paths: Record<string, { query: string[] }>;
-		schemas: Record<string, { properties: string[]; enum?: string[] }>;
+		schemas: Record<
+			string,
+			{ properties: string[]; deprecated?: string[]; enum?: string[] }
+		>;
 	};
 	const unknown = (obj: object, name: string) =>
 		Object.keys(obj).filter(
 			(k) => !subset.schemas[name]!.properties.includes(k),
+		);
+	const deprecated = (obj: object, name: string) =>
+		Object.keys(obj).filter((k) =>
+			subset.schemas[name]!.deprecated?.includes(k),
 		);
 	it("uses only documented fields", () => {
 		const data = fixtures();
@@ -389,8 +396,13 @@ describe("fixtures against the Immich OpenAPI subset", () => {
 				place: { city: "Keswick" },
 			},
 		});
-		for (const body of fake.bodies)
-			expect(unknown(body as object, "MetadataSearchDto")).toEqual([]);
+		expect(fake.bodies.length).toBeGreaterThan(0);
+		for (const body of fake.bodies as Array<{ filter?: object }>) {
+			expect(unknown(body, "MetadataSearchDto")).toEqual([]);
+			// The top-level filters and `page` paging, deprecated since Immich 3.2, are not sent.
+			expect(deprecated(body, "MetadataSearchDto")).toEqual([]);
+			expect(unknown(body.filter ?? {}, "SearchFilter")).toEqual([]);
+		}
 		expect(subset.paths["/timeline/buckets"]!.query).toEqual(
 			expect.arrayContaining([
 				"albumId",
@@ -404,6 +416,26 @@ describe("fixtures against the Immich OpenAPI subset", () => {
 		expect(subset.schemas.AssetMediaSize!.enum).toEqual(
 			expect.arrayContaining(["thumbnail", "preview", "fullsize"]),
 		);
+		expect(subset.schemas.SearchOrderField!.enum).toContain("fileCreatedAt");
+		for (const name of ["SmartSearchDto", "RandomSearchDto"])
+			expect(subset.schemas[name]!.properties).toEqual(
+				expect.arrayContaining(["filter", "size", "withExif"]),
+			);
+		expect(subset.schemas.SmartSearchDto!.deprecated).not.toContain("cursor");
+		expect(subset.schemas.IdsFilter!.properties).toEqual(
+			expect.arrayContaining(["any", "all"]),
+		);
+	});
+});
+
+describe("unnamed people", () => {
+	it("are not sources, whether Immich sends null (4.0) or an empty name (3.x)", async () => {
+		const { personSource } = await import("../src/mapping");
+		expect(personSource({ id: "p", name: null })).toBeNull();
+		expect(personSource({ id: "p", name: "" })).toBeNull();
+		expect(personSource({ id: "p", name: "Gran" })).toMatchObject({
+			name: "Gran",
+		});
 	});
 });
 
