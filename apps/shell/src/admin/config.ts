@@ -1,7 +1,7 @@
 /**
  * The `admin` section of config.jsonc (admin remote design "Configuration reference").
  */
-import type { JsonSchema } from "@skyhold/core";
+import { message, type HealthMessage, type JsonSchema } from "@skyhold/core";
 import type { AdminSection } from "../config-types";
 import { allowFromProblems, parseCidr, type ProxySettings } from "./net";
 
@@ -127,14 +127,23 @@ export function adminSettings(
 }
 
 /** Checks the schema cannot express: CIDR syntax, public ranges, proxy addresses. */
-export function adminProblems(section: AdminSection | undefined): string[] {
+export function adminProblems(
+	section: AdminSection | undefined,
+): HealthMessage[] {
 	const s = adminSettings(section);
-	const out = allowFromProblems(s.allowFrom, s.allowPublic).map(
-		(p) => `admin.allowFrom: ${p}`,
+	const field = (setting: string, why: HealthMessage) =>
+		message("problems.config.field", { setting, why });
+	const out = allowFromProblems(s.allowFrom, s.allowPublic).map((p) =>
+		field("admin.allowFrom", p),
 	);
-	for (const t of s.proxy?.trusted ?? [])
-		if (!parseCidr(t))
-			out.push(`admin.proxy.trusted: "${t}" is not an address or CIDR range`);
+	for (const entry of s.proxy?.trusted ?? [])
+		if (!parseCidr(entry))
+			out.push(
+				field(
+					"admin.proxy.trusted",
+					message("problems.config.notAddress", { entry }),
+				),
+			);
 	return out;
 }
 

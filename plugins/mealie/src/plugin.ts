@@ -12,6 +12,8 @@ import {
 	type ProbeParams,
 	type ProbeResult,
 	type RecipeFilter,
+	healthReason,
+	hubReasons,
 } from "@skyhold/sdk";
 import { DiskCache } from "@skyhold/sdk/disk-cache";
 import { mealieApi, supportedVersion } from "./api";
@@ -81,13 +83,20 @@ export function createMealiePlugin(deps: MealieDeps = {}): PluginDefinition {
 				conn.down = true;
 				ctx.health(
 					"down",
-					`Mealie ${about.version.slice(0, 20)} is too old; 3.31.0 or later is needed`,
+					hubReasons.unsupportedVersion(
+						"Mealie",
+						about.version.slice(0, 20),
+						"3.31.0",
+					),
 				);
 				return false;
 			}
 			conn.warning =
 				supported === "development"
-					? "Mealie is a development build; some things may not work"
+					? healthReason(
+							"developmentBuild",
+							"Mealie is a development build; some things may not work",
+						)
 					: undefined;
 			const self = await api.get<{ householdId?: string; groupSlug?: string }>(
 				"/api/users/self",
@@ -101,8 +110,8 @@ export function createMealiePlugin(deps: MealieDeps = {}): PluginDefinition {
 		} catch (error) {
 			if (error instanceof RestError && error.kind === "auth") {
 				conn.down = true;
-				ctx.health("down", "Mealie rejected the API token");
-			} else ctx.health("degraded", "Mealie unavailable");
+				ctx.health("down", hubReasons.rejected("Mealie", "apiToken"));
+			} else ctx.health("degraded", hubReasons.unavailable("Mealie"));
 			return false;
 		}
 	}
@@ -205,13 +214,13 @@ export function createMealiePlugin(deps: MealieDeps = {}): PluginDefinition {
 			try {
 				conn.settings = parseSettings(context.settings);
 			} catch (error) {
-				context.health("down", `Settings: ${(error as Error).message}`);
+				context.health("down", hubReasons.settings((error as Error).message));
 				return;
 			}
 			const settings = conn.s;
 			const token = context.credentials.token;
 			if (!token) {
-				context.health("down", "No API token configured");
+				context.health("down", hubReasons.missing("apiToken"));
 				return;
 			}
 			conn.api = mealieApi(settings.url, token, deps.fetch);

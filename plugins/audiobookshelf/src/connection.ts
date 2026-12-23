@@ -8,6 +8,9 @@ import {
 	RestError,
 	failureFields,
 	type PluginContext,
+	healthReason,
+	hubReasons,
+	type HealthReason,
 } from "@skyhold/sdk";
 import { keyExpiry, type AbsApi } from "./api";
 import type { History } from "./history";
@@ -52,7 +55,7 @@ export class Connection {
 	/** The key was refused: stop asking. */
 	onKeyRejected = (): void => {};
 	readonly now: () => number;
-	private warning: string | null = null;
+	private warning: HealthReason | null = null;
 	private adminWarning = false;
 	private expiryWarning = false;
 	private meAt = 0;
@@ -95,7 +98,8 @@ export class Connection {
 	health(): void {
 		const { ctx } = this;
 		if (!ctx || this.down) return;
-		if (this.unreachable) ctx.health("degraded", "Audiobookshelf unavailable");
+		if (this.unreachable)
+			ctx.health("degraded", hubReasons.unavailable("Audiobookshelf"));
 		else if (this.warning)
 			ctx.health(
 				this.expiryWarning ? "degraded" : "ok",
@@ -117,9 +121,14 @@ export class Connection {
 		if (this.down) return;
 		this.down = true;
 		this.onKeyRejected();
+		const owner = this.owner();
 		this.ctx?.health(
 			"down",
-			`${this.owner()}'s Audiobookshelf key no longer works: replace it on the admin remote (Credentials)`,
+			healthReason(
+				"keyRejected",
+				`${owner}'s Audiobookshelf key no longer works: replace it on the admin remote (Credentials)`,
+				{ owner },
+			),
 		);
 	}
 
@@ -137,12 +146,24 @@ export class Connection {
 			this.expiryWarning = true;
 			this.adminWarning = false;
 			const day = new Date(expires).toISOString().slice(0, 10);
-			this.warning = `${owner}'s Audiobookshelf key expires on ${day}`;
+			this.warning = healthReason(
+				"keyExpires",
+				`${owner}'s Audiobookshelf key expires on ${day}`,
+				{ owner, day },
+			);
 		} else if (this.adminWarning)
 			this.warning =
 				userType === "root"
-					? `${owner}'s key acts as Audiobookshelf's root user; use a key for ${owner}'s own user`
-					: `${owner}'s key has Audiobookshelf administrator rights; the hub needs only listening access, so a key for a user without them limits what a lost key could do`;
+					? healthReason(
+							"rootKey",
+							`${owner}'s key acts as Audiobookshelf's root user; use a key for ${owner}'s own user`,
+							{ owner },
+						)
+					: healthReason(
+							"adminKey",
+							`${owner}'s key has Audiobookshelf administrator rights; the hub needs only listening access, so a key for a user without them limits what a lost key could do`,
+							{ owner },
+						);
 	}
 
 	logError(what: string, error: unknown): void {

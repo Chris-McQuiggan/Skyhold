@@ -387,8 +387,8 @@ The GUI builds its forms from the configuration's JSON Schema and each plugin's 
   would be a new dependency. When the admin remote first saves, the old file is kept as a backup.
   The new file starts with a comment saying the hub manages it. Hand edits still work; their
   values are kept, but not their comments. Keeping comments is [future work](#future-work-vx).
-- **Secrets are refused.** A value that looks like a secret makes the hub ignore the file
-  (existing rule). The remote therefore refuses to save one into `config.jsonc`; keys go in each
+- **Secrets are refused.** A value that looks like a secret is never used: the plugin instance
+  holding it does not start ([ADR-042](../adr/ADR-042-partial-host-config.md)). The remote therefore refuses to save one into `config.jsonc`; keys go in each
   instance's **Connection and keys**, which sends them beside the configuration, never into it.
 - **Keys with the configuration.** `config.update` may carry `credentials`: per instance, each
   key's new value, or `null` to clear it. The hub checks the configuration, writes the file, then
@@ -663,6 +663,13 @@ outcome. Configuration saves include the changed paths but not the values. Recor
 the database, newest 1 000 only. The Security page shows them. Records never contain a secret.
 
 ## Configuration reference
+
+**When the hub loads the file** ([ADR-042](../adr/ADR-042-partial-host-config.md)), it uses what is
+valid and reports the rest as one `degraded` configuration problem, each part with what is used
+instead (`webViews must be a whole number: using 3`), in the reader's language
+([ADR-043](../adr/ADR-043-health-text-in-locale-files.md)). Any mistake in `admin` keeps the admin remote off
+until it is fixed, rather than falling back to the defaults below. A broken plugin instance does
+not start; the others do. Only a file that is not valid JSONC is ignored as a whole.
 
 ```jsonc
 {

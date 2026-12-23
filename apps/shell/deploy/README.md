@@ -76,8 +76,10 @@ run.
    instance's `"enabled"` to `true`, and uncomment the settings you want.
 4. Apply with `sudo systemctl restart skyhold-kiosk`.
 
-If something is wrong, **Apps** shows it under "Needs attention": a missing variable, or a file
-ignored because it is invalid or holds what looks like a secret. Each plugin's settings are
+If something is wrong, **Apps** shows it under "Needs attention": a missing variable, or a setting
+that is invalid or holds what looks like a secret. The hub still uses the rest of the file and
+says what it uses instead; a mistake in `admin` keeps the admin remote off until it is fixed
+([ADR-042](../../../docs/adr/ADR-042-partial-host-config.md)). Each plugin's settings are
 described in its document under [docs/plugins](../../../docs/plugins/).
 
 **Secrets.** Two ways, and the store wins when both supply the same credential (ADR-028):

@@ -1,3 +1,4 @@
+import { toHealthReasons, type HealthWhy } from "@skyhold/sdk";
 import type { PluginContext, PluginDefinition } from "@skyhold/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -108,7 +109,9 @@ function context(
 		credentials,
 		dataDir: "",
 		publish: (c: string, d: unknown) => published.push([c, d]),
-		health: (s: string, r?: string) => health.push([s, r]),
+		// The English text of each reason, as the hub logs it (ADR-043).
+		health: (s: string, r?: HealthWhy) =>
+			health.push([s, r === undefined ? undefined : toHealthReasons(r).text]),
 		log: (l: string, m: string, d?: unknown) => logs.push([l, m, d]),
 		suggestTimer: () => {},
 		invoke,
@@ -180,7 +183,7 @@ describe("Home Assistant plugin start", () => {
 			.mockImplementation((() => {}) as never);
 		const c = context();
 		await plugin.start!(c.ctx);
-		expect(c.health).toEqual([["down", "Cannot reach Home Assistant"]]);
+		expect(c.health).toEqual([["down", "Home Assistant unavailable"]]);
 		expect(exit).not.toHaveBeenCalled();
 		await vi.advanceTimersByTimeAsync(30_000);
 		expect(exit).toHaveBeenCalledWith(1);

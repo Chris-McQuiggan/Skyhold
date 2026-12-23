@@ -10,6 +10,7 @@ import {
 	type PluginDefinition,
 	type ProbeParams,
 	type ProbeResult,
+	hubReasons,
 } from "@skyhold/sdk";
 import { DiskCache } from "@skyhold/sdk/disk-cache";
 import { MaClient, MaError } from "./client";
@@ -128,12 +129,12 @@ export function createMusicAssistantPlugin(
 			try {
 				conn.settings = parseSettings(context.settings);
 			} catch (error) {
-				context.health("down", `Settings: ${(error as Error).message}`);
+				context.health("down", hubReasons.settings((error as Error).message));
 				return;
 			}
 			conn.token = context.credentials.token ?? "";
 			if (!conn.token) {
-				context.health("down", "No access token configured");
+				context.health("down", hubReasons.missing("accessToken"));
 				return;
 			}
 			if (deps.cache !== false && context.dataDir)

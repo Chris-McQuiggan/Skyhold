@@ -5,10 +5,14 @@
  */
 import { join } from "node:path";
 import {
+	logText,
+	message,
 	type Core,
+	type HealthMessage,
 	type ManifestResult,
 	type PluginInstanceConfig,
 } from "@skyhold/core";
+import { HOST_DEFAULTS } from "./config-defaults";
 import type { HostConfig, PluginEntry } from "./config-types";
 import { resolvePluginCredentials } from "./credentials/resolve";
 import type { CredentialStore } from "./credentials/store";
@@ -33,13 +37,17 @@ export interface PluginEnvironment {
 export function manifestProblem(
 	host: Pick<PluginEnvironment, "manifests">,
 	pluginId: string,
-): string | null {
+): HealthMessage | null {
 	const m = host.manifests[pluginId];
-	if (!m) return `Plugin ${pluginId} has no manifest`;
+	if (!m) return message("problems.plugin.noManifest", { plugin: pluginId });
 	if (!m.ok)
-		return m.incompatible
-			? `Plugin ${pluginId} cannot run here. ${m.problems.join("; ")}`
-			: `Plugin ${pluginId} has an invalid manifest: ${m.problems.join("; ")}`;
+		// The manifest's problems are for its author, and shown as written.
+		return message(
+			m.incompatible
+				? "problems.plugin.incompatible"
+				: "problems.plugin.invalidManifest",
+			{ plugin: pluginId, detail: m.problems.join("; ") },
+		);
 	return null;
 }
 
@@ -52,7 +60,10 @@ export function pluginHidden(
 	config: HostConfig,
 	pluginId: string,
 ): boolean {
-	return config.experimental !== true && !!host.experimental?.has(pluginId);
+	return (
+		!(config.experimental ?? HOST_DEFAULTS.experimental) &&
+		!!host.experimental?.has(pluginId)
+	);
 }
 
 export function instanceConfig(
@@ -107,7 +118,13 @@ export function instanceConfig(
 		dataDir: join(host.dataRoot, p.instanceId),
 		...(p.restricted ? { restricted: true } : {}),
 		...(p.level !== undefined ? { level: p.level } : {}),
-		...(m?.ok ? { manifest: m.manifest, version: m.version } : {}),
+		...(m?.ok
+			? {
+					manifest: m.manifest,
+					version: m.version,
+					...(m.messages ? { locales: m.messages } : {}),
+				}
+			: {}),
 	};
 }
 
@@ -137,19 +154,16 @@ export function startPlugins(
 		if (refused) {
 			core.log.error("Plugin instance not started", {
 				instanceId: p.instanceId,
-				reason: refused,
+				reason: logText([refused]),
 			});
-			core.health.report(`plugin:${p.instanceId}`, "plugin", "down", refused);
+			core.health.report(`plugin:${p.instanceId}`, "plugin", "down", [refused]);
 			continue;
 		}
 		const instance = instanceConfig(p, host, warn);
 		if (!instance) {
-			core.health.report(
-				`plugin:${p.instanceId}`,
-				"plugin",
-				"down",
-				`Unknown plugin ${p.plugin}`,
-			);
+			core.health.report(`plugin:${p.instanceId}`, "plugin", "down", [
+				message("problems.plugin.unknown", { plugin: p.plugin }),
+			]);
 			continue;
 		}
 		core.plugins.add(instance);
@@ -192,7 +206,7 @@ export async function reloadPlugin(
 		: null;
 	if (refused) {
 		await core.plugins.remove(instanceId);
-		core.health.report(`plugin:${instanceId}`, "plugin", "down", refused);
+		core.health.report(`plugin:${instanceId}`, "plugin", "down", [refused]);
 		return;
 	}
 	const instance = instanceConfig(p, host, (m, d) => core.log.warn(m, d));

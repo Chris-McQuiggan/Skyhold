@@ -5,9 +5,11 @@
  */
 import {
 	PluginError,
+	type HealthReason,
 	RestError,
 	failureFields,
 	type PluginContext,
+	hubReasons,
 } from "@skyhold/sdk";
 import type { MealieApi } from "./api";
 import type { MealieSettings } from "./settings";
@@ -40,7 +42,7 @@ export class Connection {
 	/** The token was refused, or Mealie is too old: nothing more is asked of it. */
 	down = false;
 	/** Said with health while Mealie answers, such as for a development build. */
-	warning: string | undefined;
+	warning: HealthReason | undefined;
 	/** The token was refused: stop polling. */
 	onTokenRejected = (): void => {};
 	readonly now: () => number;
@@ -77,8 +79,9 @@ export class Connection {
 		if (error instanceof RestError && error.kind === "auth") {
 			this.down = true;
 			this.onTokenRejected();
-			ctx?.health("down", "Mealie rejected the API token");
-		} else if (!this.down) ctx?.health("degraded", "Mealie unavailable");
+			ctx?.health("down", hubReasons.rejected("Mealie", "apiToken"));
+		} else if (!this.down)
+			ctx?.health("degraded", hubReasons.unavailable("Mealie"));
 		ctx?.log("warn", `${what} failed`, failureFields(error));
 		throw error instanceof RestError
 			? new PluginError(

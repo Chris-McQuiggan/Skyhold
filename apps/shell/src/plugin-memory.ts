@@ -10,7 +10,12 @@
  * through the plugin host's backoff and circuit breaker. Each hour it logs every instance's peak,
  * the figures to set limits from.
  */
-import type { ManifestResult } from "@skyhold/core";
+import {
+	message,
+	type HealthMessage,
+	type ManifestResult,
+} from "@skyhold/core";
+import { HOST_DEFAULTS } from "./config-defaults";
 
 export const SAMPLE_MS = 15_000;
 const PEAKS_MS = 60 * 60_000;
@@ -26,7 +31,7 @@ export interface MemoryLimits {
 export function memoryLimits(
 	declared: { limitMb: number; warnMb?: number } | undefined,
 	override: { limitMb?: number; warnMb?: number } | undefined,
-	warnPercent = 80,
+	warnPercent: number = HOST_DEFAULTS.pluginMemoryWarnPercent,
 ): MemoryLimits | null {
 	const limitMb = override?.limitMb ?? declared?.limitMb;
 	if (!limitMb) return null;
@@ -68,8 +73,8 @@ export interface MemoryWatchDeps {
 	sample(): Array<{ instanceId: string; mb: number }>;
 	limits(instanceId: string): MemoryLimits | null;
 	/** Shows a warning for the instance, or clears it with `null`. */
-	warn(instanceId: string, message: string | null): void;
-	restart(instanceId: string, reason: string): void;
+	warn(instanceId: string, message: HealthMessage | null): void;
+	restart(instanceId: string, reason: HealthMessage): void;
 	log(
 		level: "info" | "warn",
 		message: string,
@@ -101,7 +106,10 @@ export class MemoryWatch {
 				this.over.set(id, count);
 				if (count >= OVER_SAMPLES) {
 					this.over.delete(id);
-					const reason = `used ${rounded} MB of memory, over its ${limits.limitMb} MB limit`;
+					const reason = message("problems.plugin.overMemory", {
+						used: rounded,
+						limit: limits.limitMb,
+					});
 					this.d.log("warn", "Plugin instance over its memory limit", {
 						instanceId: id,
 						mb: rounded,
@@ -121,7 +129,10 @@ export class MemoryWatch {
 				this.warned.add(id);
 				this.d.warn(
 					id,
-					`Uses ${rounded} MB of memory; it is restarted above ${limits.limitMb} MB`,
+					message("problems.plugin.memoryWarning", {
+						used: rounded,
+						limit: limits.limitMb,
+					}),
 				);
 			} else if (this.warned.has(id) && mb < limits.warnMb * 0.9) {
 				this.warned.delete(id);

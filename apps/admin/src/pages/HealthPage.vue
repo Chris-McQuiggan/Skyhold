@@ -4,7 +4,7 @@ import { onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { HealthView } from "@skyhold/shell/admin-contract";
 import { events, op } from "../api";
-import { formatBytes, formatDuration, formatTime } from "../i18n";
+import { formatBytes, formatDuration, formatTime, problemLines } from "../i18n";
 import { useAction, useOp } from "../use";
 
 const { t } = useI18n();
@@ -48,7 +48,14 @@ const restart = (instanceId: string) =>
 						<td :class="`status-${item.status}`">
 							{{ t(`status.${item.status}`) }}
 						</td>
-						<td>{{ item.reason ?? "" }}</td>
+						<td>
+							<span
+								v-for="line in problemLines(item)"
+								:key="line"
+								class="line"
+								>{{ line }}</span
+							>
+						</td>
 						<td>{{ formatTime(item.since) }}</td>
 					</tr>
 				</tbody>
@@ -62,7 +69,16 @@ const restart = (instanceId: string) =>
 						<td class="mono">{{ p.instanceId }}</td>
 						<td>{{ p.pluginId }}</td>
 						<td :class="`status-${p.status}`">{{ t(`status.${p.status}`) }}</td>
-						<td>{{ p.reason ?? "" }}</td>
+						<td>
+							<span
+								v-for="line in p.status === 'ok' && !p.reason
+									? []
+									: problemLines(p)"
+								:key="line"
+								class="line"
+								>{{ line }}</span
+							>
+						</td>
 						<td>
 							<button
 								type="button"

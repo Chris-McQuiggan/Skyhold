@@ -6,6 +6,7 @@ import type {
 } from "@skyhold/shell/admin-contract";
 import { ref, type Ref } from "vue";
 import { ApiError, op, type OpArgsParam } from "./api";
+import { i18n, messageLines } from "./i18n";
 
 /** An operation's result, loaded on demand; `args` gives its arguments at each load. */
 export function useOp<N extends AdminOperationName>(
@@ -33,10 +34,21 @@ export function useOp<N extends AdminOperationName>(
 }
 
 export function message(e: unknown): string {
-	if (e instanceof ApiError)
-		return e.details?.problems?.length
-			? `${e.message}: ${e.details.problems.join("; ")}`
+	if (e instanceof ApiError) {
+		// Problems the hub sends as messages are shown in the console's language (ADR-043).
+		const lines = e.details?.messages?.length
+			? messageLines(e.details.messages)
+			: (e.details?.problems ?? []);
+		return lines.length
+			? i18n.global.t("errors.withProblems", {
+					message:
+						e.code === "invalid-config"
+							? i18n.global.t("config.notSaved")
+							: e.message,
+					problems: lines.join("; "),
+				})
 			: e.message;
+	}
 	return String((e as Error)?.message ?? e);
 }
 

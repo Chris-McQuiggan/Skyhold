@@ -1,7 +1,8 @@
-import { runPlugin, type PluginDefinition } from "@skyhold/sdk";
+import { hubReasons, runPlugin, type PluginDefinition } from "@skyhold/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PluginInstanceConfig, SdkConnection } from "../src/plugins/host";
 import { makeCore, ui } from "./helpers";
+import { message } from "../src/services/health-text";
 
 afterEach(() => vi.useRealTimers());
 
@@ -93,6 +94,45 @@ describe("plugin host", () => {
 		expect(core.state.get("plugins.instances.wx")).toMatchObject({
 			reason: "Detail more",
 		});
+	});
+
+	it("shows a plugin's reason in the reader's language, and clears it when it is well (ADR-043)", async () => {
+		let report: (ok: boolean) => void = () => {};
+		const core = makeCore({
+			pluginLauncher: inProcess(
+				() => ({
+					...weatherPlugin(),
+					start(ctx) {
+						report = (ok) =>
+							ok
+								? ctx.health("ok")
+								: ctx.health("down", hubReasons.rejected("Immich", "apiKey"));
+					},
+				}),
+				{ launches: 0 },
+			),
+		});
+		core.plugins.add(config());
+		await vi.advanceTimersByTimeAsync(0);
+		report(false);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(core.state.get("health.items")["plugin:wx"]).toMatchObject({
+			status: "down",
+			reason: "Immich rejected the API key",
+			messages: [
+				{
+					key: "problems.service.rejected.apiKey",
+					params: { service: "Immich" },
+					text: "Immich rejected the API key",
+				},
+			],
+		});
+		report(true);
+		await vi.advanceTimersByTimeAsync(0);
+		const item = core.state.get("health.items")["plugin:wx"]!;
+		expect(item.status).toBe("ok");
+		expect(item.messages).toBeUndefined();
+		expect(item.reason).toBeUndefined();
 	});
 
 	it("shows refused data as a degraded instance with stale data until valid data arrives (ADR-041)", async () => {
@@ -209,7 +249,8 @@ describe("plugin host", () => {
 		await vi.advanceTimersByTimeAsync(0);
 		expect(core.state.get("plugins.instances.wx")).toMatchObject({
 			status: "down",
-			reason: "Refused: provides not in its manifest: presence",
+			reason:
+				"Refused, because it claims more than its manifest allows: provides not in its manifest: presence",
 			provides: [],
 		});
 		// Nothing it published reached the core.
@@ -270,7 +311,8 @@ describe("plugin host", () => {
 		await vi.advanceTimersByTimeAsync(0);
 		expect(core.state.get("plugins.instances.wx")).toMatchObject({
 			status: "down",
-			reason: "Refused: version 1.0.0 is not its package.json version 1.0.1",
+			reason:
+				"Refused, because it claims more than its manifest allows: version 1.0.0 is not its package.json version 1.0.1",
 		});
 	});
 
@@ -339,18 +381,24 @@ describe("plugin host", () => {
 		expect(core.plugins.processes()).toEqual([{ instanceId: "wx", pid: 4242 }]);
 		core.plugins.overMemory(
 			"wx",
-			"used 900 MB of memory, over its 512 MB limit",
+			message("problems.plugin.overMemory", { used: 900, limit: 512 }),
 		);
 		expect(core.state.get("plugins.instances.wx")).toMatchObject({
 			status: "degraded",
-			reason: "used 900 MB of memory, over its 512 MB limit",
+			reason: "Used 900 MB of memory, over its 512 MB limit",
+			messages: [
+				{
+					key: "problems.plugin.overMemory",
+					params: { used: 900, limit: 512 },
+				},
+			],
 			restarts: 1,
 		});
 		await vi.advanceTimersByTimeAsync(1000);
 		expect(control.launches).toBe(2);
 		expect(core.state.get("plugins.instances.wx.status")).toBe("ok");
 		// Unknown or stopped instances are ignored.
-		core.plugins.overMemory("nope", "x");
+		core.plugins.overMemory("nope", message("problems.plugin.noHello"));
 	});
 
 	it("restarts a crashed instance with backoff, keeps last-known data, then opens the breaker", async () => {
@@ -402,7 +450,7 @@ describe("plugin host", () => {
 		await vi.advanceTimersByTimeAsync(5000 * 4);
 		expect(core.state.get("plugins.instances.wx")).toMatchObject({
 			status: "degraded",
-			reason: "stopped responding",
+			reason: "Stopped responding",
 		});
 	});
 

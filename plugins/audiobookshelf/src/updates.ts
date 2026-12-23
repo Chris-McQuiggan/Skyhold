@@ -8,6 +8,7 @@ import {
 	RestError,
 	type SpokenCategory,
 	type SpokenLibraryState,
+	hubReasons,
 } from "@skyhold/sdk";
 import { supported } from "./api";
 import type { Connection } from "./connection";
@@ -45,7 +46,11 @@ export class Updates {
 				conn.down = true;
 				ctx.health(
 					"down",
-					`Audiobookshelf ${status.serverVersion ?? "(unknown version)"} is not supported; 2.37.1 or later is needed`,
+					hubReasons.unsupportedVersion(
+						"Audiobookshelf",
+						status.serverVersion ?? "(unknown version)",
+						"2.37.1",
+					),
 				);
 				return false;
 			}

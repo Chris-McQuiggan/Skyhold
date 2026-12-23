@@ -1,4 +1,6 @@
 import { computed, type ComputedRef } from "vue";
+import { useI18n } from "vue-i18n";
+import { healthLines, type HealthMessage } from "@skyhold/core";
 import { useCoreState } from "../bridge/useCore";
 
 export interface HealthItem {
@@ -6,6 +8,7 @@ export interface HealthItem {
 	kind: string;
 	status: string;
 	reason?: string;
+	messages?: HealthMessage[];
 	visibility?: "display" | "admin";
 }
 
@@ -17,4 +20,20 @@ export function useProblems(): ComputedRef<HealthItem[]> {
 			(h) => h.status !== "ok" && h.visibility !== "admin",
 		),
 	);
+}
+
+/**
+ * What an item says, a line per message in the panel's language (ADR-043), or its status when it
+ * gives no reason.
+ */
+export function useProblemLines(): (item: HealthItem) => string[] {
+	const { t, te, locale } = useI18n();
+	return (item) => {
+		const lines = healthLines(
+			item,
+			(key, named) => (te(key) ? t(key, named) : undefined),
+			locale.value,
+		);
+		return lines.length ? lines : [t(`settings.health.${item.status}`)];
+	};
 }

@@ -1,3 +1,4 @@
+import { logText } from "@skyhold/core";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -179,14 +180,13 @@ describe("plugin instance configuration", () => {
 			},
 		};
 		expect(manifestProblem({ manifests }, "ok")).toBeNull();
-		expect(manifestProblem({ manifests }, "none")).toBe(
-			"Plugin none has no manifest",
-		);
-		expect(manifestProblem({ manifests }, "bad")).toBe(
+		const text = (id: string) => logText([manifestProblem({ manifests }, id)!]);
+		expect(text("none")).toBe("Plugin none has no manifest");
+		expect(text("bad")).toBe(
 			"Plugin bad has an invalid manifest: skyhold: missing apiVersion",
 		);
-		expect(manifestProblem({ manifests }, "newer")).toBe(
-			"Plugin newer cannot run here. It needs SDK API 1.999; this hub has 1.5",
+		expect(text("newer")).toBe(
+			"Plugin newer cannot run here: It needs SDK API 1.999; this hub has 1.5",
 		);
 	});
 });

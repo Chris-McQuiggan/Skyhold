@@ -3,6 +3,7 @@
  * `process.parentPort` (ADR-012). A plugin calls `runPlugin` with its handlers; the runtime
  * answers heartbeats and shutdown, and gives the plugin functions to publish data and health.
  */
+import { toHealthReasons, type HealthReason, type HealthWhy } from "./health";
 import { MediaServer, type MediaChannel, type MediaHandler } from "./media";
 import { installNetworkPolicy, type NetworkPolicy } from "./net";
 import type {
@@ -62,11 +63,15 @@ export type CommandHandler = (
 	ctx: PluginContext,
 ) => Promise<unknown> | unknown;
 
-/** Throw from a handler for an explainable failure; `code` reaches the caller's result. */
+/**
+ * Throw from a handler for an explainable failure; `code` reaches the caller's result. With
+ * `health`, passing the error to `ctx.health` shows that reason in the reader's language.
+ */
 export class PluginError extends Error {
 	constructor(
 		readonly code: string,
 		message: string,
+		readonly health?: HealthReason,
 	) {
 		super(message);
 		this.name = "PluginError";
@@ -79,9 +84,13 @@ export interface PluginContext {
 	credentials: Record<string, string>;
 	dataDir: string;
 	publish(capability: string, data: unknown): void;
+	/**
+	 * Its health, with why (ADR-043): a {@link HealthReason} (`hubReasons`, `healthReason`), a
+	 * raised error, whose message is shown where nothing better is known, or English text.
+	 */
 	health(
 		status: PluginHealth,
-		reason?: string,
+		reason?: HealthWhy,
 		visibility?: HealthParams["visibility"],
 	): void;
 	log(level: LogParams["level"], message: string, data?: unknown): void;
@@ -252,12 +261,15 @@ export function runPlugin(
 						dataDir: params.dataDir,
 						publish: (capability, data) =>
 							notify("state.update", { capability, data }),
-						health: (status, reason, visibility) =>
+						health: (status, reason, visibility) => {
+							const r = reason ? toHealthReasons(reason) : undefined;
 							notify("health", {
 								status,
-								...(reason ? { reason } : {}),
+								...(r?.text ? { reason: r.text } : {}),
+								...(r?.reasons.length ? { messages: r.reasons } : {}),
 								...(visibility ? { visibility } : {}),
-							} satisfies HealthParams),
+							} satisfies HealthParams);
+						},
 						log: (level, message, data) =>
 							notify("log", {
 								level,

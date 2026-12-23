@@ -7,6 +7,7 @@ import {
 	RestError,
 	failureFields,
 	type PluginContext,
+	hubReasons,
 } from "@skyhold/sdk";
 import type { ImmichApi } from "./api";
 import type { Settings } from "./settings";
@@ -60,10 +61,10 @@ export class Connection {
 		if (error instanceof RestError && error.kind === "auth") {
 			this.down = true;
 			this.onKeyRejected();
-			ctx?.health("down", "Immich rejected the API key");
+			ctx?.health("down", hubReasons.rejected("Immich", "apiKey"));
 		} else if (!(error instanceof RestError && error.kind === "not-found")) {
 			this.unavailable = true;
-			ctx?.health("degraded", "Immich unavailable");
+			ctx?.health("degraded", hubReasons.unavailable("Immich"));
 		}
 		ctx?.log("warn", `${what} failed`, failureFields(error));
 		throw new PluginError(

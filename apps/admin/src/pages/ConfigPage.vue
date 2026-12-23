@@ -12,7 +12,7 @@ import { computed, onMounted, reactive, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { op } from "../api";
 import { useUnsavedGuard } from "../guard";
-import { formatBytes, formatTime } from "../i18n";
+import { formatBytes, formatTime, messageLines } from "../i18n";
 import { copy, message, useAction, useOp } from "../use";
 import type { Settings } from "@skyhold/core";
 import type {
@@ -636,7 +636,15 @@ function addAllow() {
 	<p class="muted">{{ t("config.intro") }}</p>
 	<p v-if="read.error.value" class="error">{{ read.error.value }}</p>
 	<p v-if="read.data.value?.problems.length" class="banner">
-		{{ t("config.fileProblems") }} {{ read.data.value.problems.join("; ") }}
+		{{ t("config.fileProblems") }}
+		<span
+			v-for="line in read.data.value.messages?.length
+				? messageLines(read.data.value.messages)
+				: read.data.value.problems"
+			:key="line"
+			class="line"
+			>{{ line }}</span
+		>
 	</p>
 	<template v-if="read.data.value">
 		<ConfigSection :title="t('config.hub')" :changed="hubChanged" open>

@@ -637,7 +637,9 @@ creates a user-facing suggestion and does not start a timer. The host mechanism 
 defined in [ADR-012](adr/ADR-012-plugin-hosting.md). An unavailable plugin restarts with exponential backoff (1 s to
 60 s); after repeated failures in a window a circuit breaker marks it `down` until the user taps
 retry. Each instance reports `health: ok | degraded | down` with a reason, and widgets show
-last-known data with its age when a provider is degraded.
+last-known data with its age when a provider is degraded. A reason is a key with params and its
+English text, so it is shown in the reader's language; a raised error's message is shown where no
+key is given ([ADR-043](adr/ADR-043-health-text-in-locale-files.md)).
 
 ### 5.5 Home Assistant plugin (first plugin)
 
@@ -1045,6 +1047,7 @@ is vx.
 | Plugin      | Crash or unresponsive        | Restart with backoff, then circuit-break to `down`                                  |
 | Provider    | Network or auth error        | Show last-known data with age; health `degraded`                                    |
 | Provider    | Sends data that is not valid | Show last-known data with age; health `degraded` until valid data arrives (ADR-041) |
+| Host config | A setting is not valid       | Use the rest; the setting's default, or the admin remote off; `degraded` (ADR-042)  |
 | Core        | Event-loop lag               | Watchdog logs and raises a notice                                                   |
 | Whole app   | Repeated startup crashes     | Safe mode: plugins disabled, health screen shown                                    |
 

@@ -31,7 +31,8 @@ from `skyhold-kiosk.service`, whose `kiosk.env` is world-readable (display setti
   store, which takes precedence over the environment. The hub never writes this file.
 - **Never in other places.** Secrets never go in `config.jsonc`, `kiosk.env`, logs or the
   repository. A value in `config.jsonc` that looks like a secret makes the hub ignore the file
-  (existing behaviour).
+  (existing behaviour). [ADR-042](ADR-042-partial-host-config.md) narrows this: the
+  plugin instance holding it does not start, and the rest of the file applies.
 
 ## Consequences
 

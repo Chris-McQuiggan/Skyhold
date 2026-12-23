@@ -368,7 +368,8 @@
 			"settings": "Settings",
 			"access": "Network and permissions",
 			"connection": "Connection and keys"
-		}
+		},
+		"notSaved": "The configuration was not saved"
 	},
 	"credentials": {
 		"intro": "The hub's own secrets, such as the MQTT password and an update source's keys, and any left by a removed plugin instance. Each plugin instance's URL and keys are on its card on the Configuration page. Secrets are write-only: you can set, replace or clear them, but never see them. A secret set here wins over secrets.env.",
@@ -852,15 +853,15 @@
 			"everyWarning": "With every output in use, a laptop's own screen extends the layout and the panel shows only part of it."
 		},
 		"transform": {
+			"90": "Portrait",
+			"180": "Landscape, upside down",
+			"270": "Portrait",
 			"label": "Rotation",
 			"hint": "Turn the picture to match how the panel hangs. Touch and pen turn with it. The thick line marks the display's normal bottom edge.",
 			"normal": "Landscape",
 			"normalHint": "As the display normally stands",
-			"90": "Portrait",
 			"90Hint": "Normal bottom edge on the right",
-			"180": "Landscape, upside down",
 			"180Hint": "Normal bottom edge at the top",
-			"270": "Portrait",
 			"270Hint": "Normal bottom edge on the left"
 		},
 		"mode": {
@@ -980,10 +981,10 @@
 			"dismiss": "Dismiss"
 		},
 		"transformShort": {
-			"normal": "Landscape",
 			"90": "Portrait (90°)",
 			"180": "Upside down (180°)",
-			"270": "Portrait (270°)"
+			"270": "Portrait (270°)",
+			"normal": "Landscape"
 		}
 	},
 	"wifi": {
@@ -1114,5 +1115,8 @@
 		"keysUnsaved": "keys not saved",
 		"addKey": "Add this key",
 		"tookMs": "· {ms} ms"
+	},
+	"errors": {
+		"withProblems": "{message}: {problems}"
 	}
 }

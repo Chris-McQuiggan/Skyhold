@@ -149,7 +149,7 @@ describe("Jellyfin plugin: connection", () => {
 		});
 		const b = await start({ token: "" });
 		expect(b.core.state.get("plugins.instances.jf.reason")).toMatch(
-			/no access token/,
+			/No access token configured/,
 		);
 		const revoked = fakeJellyfin();
 		revoked.refuse = true;

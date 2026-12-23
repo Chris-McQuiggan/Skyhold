@@ -4,6 +4,7 @@
  */
 
 import { BridgeSession } from "./bridge/server";
+import { message } from "./services/health-text";
 import type { BridgePort } from "./bridge/protocol";
 import { systemClock, type Clock } from "./clock";
 import {
@@ -749,7 +750,7 @@ export class Core {
 	private wireWebWidgets(): void {
 		this.web.onHealth = (instanceId, problem) =>
 			problem
-				? this.health.report(`web:${instanceId}`, "view", "degraded", problem)
+				? this.health.report(`web:${instanceId}`, "view", "degraded", [problem])
 				: this.health.clear(`web:${instanceId}`);
 		this.web.pageOf = (instanceId, id) => this.plugins.webPage(instanceId, id);
 	}
@@ -825,7 +826,9 @@ export class Core {
 	/** Design 9: the core is held up often enough for someone to know. */
 	private reportLag(slow: boolean): void {
 		if (slow) {
-			this.health.report("core", "core", "degraded", "Running slowly");
+			this.health.report("core", "core", "degraded", [
+				message("problems.core.slow"),
+			]);
 			this.notifications.raise(
 				// The renderer words it, from the key.
 				{ key: LAG_KEY, urgency: "notice", title: "Running slowly" },
@@ -871,31 +874,22 @@ export class Core {
 			const result = loadDocument(this.store, type);
 			if (result.status === "loaded") apply(result.value);
 			else if (result.status === "newer") {
-				this.health.report(
-					`store.${type.key}`,
-					"store",
-					"degraded",
-					"Saved data is from a newer version",
-				);
+				this.health.report(`store.${type.key}`, "store", "degraded", [
+					message("problems.store.newer"),
+				]);
 			} else if (result.status === "invalid") {
-				this.health.report(
-					`store.${type.key}`,
-					"store",
-					"degraded",
-					"Saved data could not be read",
-				);
+				this.health.report(`store.${type.key}`, "store", "degraded", [
+					message("problems.store.unreadable"),
+				]);
 				this.log.error("Persisted document invalid", {
 					key: type.key,
 					reason: result.reason,
 				});
 			}
 		} catch (error) {
-			this.health.report(
-				`store.${type.key}`,
-				"store",
-				"degraded",
-				"Saved data could not be read",
-			);
+			this.health.report(`store.${type.key}`, "store", "degraded", [
+				message("problems.store.unreadable"),
+			]);
 			this.log.error("Loading persisted document failed", {
 				key: type.key,
 				error,
@@ -910,12 +904,9 @@ export class Core {
 				if (loadDocument(this.store, type).status === "newer") return;
 				saveDocument(this.store, type, value);
 			} catch (error) {
-				this.health.report(
-					`store.${type.key}`,
-					"store",
-					"degraded",
-					"Changes could not be saved",
-				);
+				this.health.report(`store.${type.key}`, "store", "degraded", [
+					message("problems.store.unsaved"),
+				]);
 				this.log.error("Saving document failed", { key: type.key, error });
 			}
 		};

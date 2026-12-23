@@ -243,12 +243,17 @@ Start the hub with `set -a; . ~/.config/skyhold/dev.env; set +a; pnpm dev` from 
 `https://localhost:8443`, accept the certificate warning, sign in as `admin` with the initial
 password, and choose a new password.
 
-To check a running hub without printing secrets, list the variable names its process sees:
+To check a running hub without printing secrets, list the variable names it was started with.
+Read them from `node start.mjs`, which passes its environment to Electron: Electron overwrites
+the memory that its own `/proc/<pid>/environ` shows, so that lists nothing.
 
 ```sh
-tr '\0' '\n' < /proc/$(pgrep -of 'electron.*apps/shell$')/environ | grep -o '^SKYHOLD_[A-Z_]*'
+tr '\0' '\n' < /proc/$(pgrep -nf 'node start.mjs')/environ | grep -oE '^(SKYHOLD|IMMICH|HA|MEALIE|MA|ABS|JELLYFIN)_[A-Z_]*'
 ss -ltn | grep 8443
 ```
+
+Variables are read only when the hub starts. After changing the dev env file, restart the hub;
+**Try again** on a plugin restarts it with the values the hub already has.
 
 The shell log says which state the remote is in: "Admin remote listening", "Admin remote is
 off" with reason `no-password` or `disabled`, or "Admin remote certificate could not be read".

@@ -17,6 +17,7 @@ import {
 	type ProbeResult,
 	type VideoQueries,
 	type WidgetTemplate,
+	hubReasons,
 } from "@skyhold/sdk";
 import { DiskCache } from "@skyhold/sdk/disk-cache";
 import { authorization, jellyfinApi, supported } from "./api";
@@ -158,7 +159,11 @@ export function createJellyfinPlugin(
 				conn.down = true;
 				ctx.health(
 					"down",
-					`Jellyfin ${info.Version ?? "(unknown version)"} is not supported; 12.4 or later is needed`,
+					hubReasons.unsupportedVersion(
+						"Jellyfin",
+						info.Version ?? "(unknown version)",
+						"12.4",
+					),
 				);
 				return false;
 			}
@@ -172,7 +177,7 @@ export function createJellyfinPlugin(
 		} catch (error) {
 			if (error instanceof RestError && error.kind === "auth")
 				conn.authFailed();
-			else ctx.health("degraded", "Jellyfin unavailable");
+			else ctx.health("degraded", hubReasons.unavailable("Jellyfin"));
 			conn.logError("Connecting to Jellyfin", error);
 			// The cached guide still shows, with its age.
 			if (!conn.down && !conn.notAllowed) tv.showCached();
@@ -324,16 +329,13 @@ export function createJellyfinPlugin(
 			try {
 				conn.settings = parseSettings(context.settings);
 			} catch (error) {
-				context.health("down", `Settings: ${(error as Error).message}`);
+				context.health("down", hubReasons.settings((error as Error).message));
 				return;
 			}
 			const settings = conn.s;
 			const token = context.credentials.accessToken;
 			if (!token) {
-				context.health(
-					"down",
-					"Not signed in to Jellyfin: no access token is set",
-				);
+				context.health("down", hubReasons.missing("accessToken"));
 				return;
 			}
 			const disk = deps.disk !== false && !!context.dataDir;

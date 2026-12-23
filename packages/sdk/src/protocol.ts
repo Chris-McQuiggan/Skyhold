@@ -3,6 +3,7 @@
  * the method list and each method's parameters.
  */
 
+import type { HealthReason } from "./health";
 import type { NetworkPolicy } from "./net";
 
 export const SDK_API_VERSION = 1;
@@ -378,7 +379,10 @@ export interface StateUpdateParams {
 /** Plugin -> host notification. */
 export interface HealthParams {
 	status: PluginHealth;
+	/** English, all of it: shown by a host that does not read `messages` (ADR-043). */
 	reason?: string;
+	/** The same as keyed reasons, each with its own English text, for the reader's language. */
+	messages?: HealthReason[];
 	/**
 	 * Administrative detail is retained for admin views but omitted from the panel. Honoured only
 	 * with `ok`: the host shows a degraded or down instance on the panel whatever this says.

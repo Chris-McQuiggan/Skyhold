@@ -3,7 +3,12 @@
  * and reconnecting with a growing wait, a keep-alive that drops a hung server, and commands whose
  * failures become a `PluginError` (docs/plugins/music-assistant.md, Failure behaviour).
  */
-import { PluginError, keepAlive, type PluginContext } from "@skyhold/sdk";
+import {
+	PluginError,
+	keepAlive,
+	hubReasons,
+	type PluginContext,
+} from "@skyhold/sdk";
 import {
 	MaClient,
 	MaError,
@@ -98,10 +103,11 @@ export class Connection {
 			const e = error as MaError;
 			if (e.kind === "auth" || e.kind === "schema") {
 				this.down = true;
-				ctx.health("down", e.message);
+				// Its message says what was refused; shown as the plugin wrote it.
+				ctx.health("down", e);
 				return;
 			}
-			ctx.health("degraded", "Music Assistant unavailable");
+			ctx.health("degraded", hubReasons.unavailable("Music Assistant"));
 			return this.scheduleReconnect();
 		}
 		this.client = c;

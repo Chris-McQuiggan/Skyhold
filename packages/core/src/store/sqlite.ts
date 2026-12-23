@@ -15,6 +15,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import Database from "better-sqlite3";
+import { message, type HealthMessage } from "../services/health-text";
 import type { DocumentStore, StoredDocument } from "./document-store";
 
 /** Database-level schema version (SQLite `user_version`). */
@@ -78,7 +79,7 @@ function healthyFile(path: string): boolean {
 export interface SqliteStoreResult {
 	store: SqliteDocumentStore;
 	/** Set when the store had to be recovered or opened read-only; raise as a health notice. */
-	notice?: string;
+	notice?: HealthMessage;
 }
 
 export class SqliteDocumentStore implements DocumentStore {
@@ -103,7 +104,7 @@ export class SqliteDocumentStore implements DocumentStore {
 		now: () => number = Date.now,
 		snapshotDir?: string,
 	): SqliteStoreResult {
-		let notice: string | undefined;
+		let notice: HealthMessage | undefined;
 		let db = new Database(path);
 		if (path !== ":memory:" && !SqliteDocumentStore.healthy(db)) {
 			db.close();
@@ -112,13 +113,16 @@ export class SqliteDocumentStore implements DocumentStore {
 			for (const suffix of ["-wal", "-shm"])
 				if (existsSync(path + suffix))
 					renameSync(path + suffix, aside + suffix);
-			notice = `The settings database was damaged and has been kept aside as ${aside}`;
+			notice = message("problems.store.damaged", { file: aside });
 			const snapshot = snapshotDir
 				? listSnapshots(snapshotDir).find((x) => healthyFile(x.path))
 				: undefined;
 			if (snapshot) {
 				copyFileSync(snapshot.path, path);
-				notice = `The settings database was damaged and has been kept aside as ${aside}. The snapshot from ${new Date(snapshot.at).toISOString()} was restored`;
+				notice = message("problems.store.restored", {
+					file: aside,
+					time: new Date(snapshot.at).toISOString(),
+				});
 			}
 			db = new Database(path);
 		}
@@ -130,8 +134,7 @@ export class SqliteDocumentStore implements DocumentStore {
 			const ro = new Database(path, { readonly: true });
 			return {
 				store: new SqliteDocumentStore(ro, true, now),
-				notice:
-					"The settings database is from a newer version of Skyhold and was opened read-only",
+				notice: message("problems.store.readOnly"),
 			};
 		}
 		db.transaction(() => {

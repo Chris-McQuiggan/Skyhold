@@ -1,3 +1,4 @@
+import { logText } from "../src/services/health-text";
 import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -53,7 +54,9 @@ describe("SqliteDocumentStore", () => {
 		const path = join(d, "hub.db");
 		writeFileSync(path, "this is not a database".repeat(100));
 		const { store, notice } = SqliteDocumentStore.open(path, () => 1234);
-		expect(notice).toMatch(/kept aside/);
+		expect(logText([notice!])).toMatch(
+			/kept aside as .*hub\.db\.corrupt-1234$/,
+		);
 		expect(readdirSync(d)).toContain("hub.db.corrupt-1234");
 		store.write("x", 1, 1);
 		store.close();
@@ -81,7 +84,9 @@ describe("snapshots (ADR-009)", () => {
 		writeFileSync(listSnapshots(snaps)[0]!.path, "garbage");
 		writeFileSync(path, "not a database");
 		const reopened = SqliteDocumentStore.open(path, () => t, snaps);
-		expect(reopened.notice).toMatch(/snapshot from .* was restored/);
+		expect(logText([reopened.notice!])).toMatch(
+			/snapshot from .* was restored/,
+		);
 		expect(reopened.store.read("settings")?.value).toEqual({ theme: "light" });
 		reopened.store.close();
 	});

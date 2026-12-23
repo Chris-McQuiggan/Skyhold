@@ -20,6 +20,8 @@ import {
 	probeHttp,
 	type ProbeParams,
 	type ProbeResult,
+	healthReason,
+	hubReasons,
 } from "@skyhold/sdk";
 import {
 	callService,
@@ -131,12 +133,12 @@ async function start(ctx: PluginContext): Promise<void> {
 	try {
 		settings = parseSettings(ctx.settings);
 	} catch (error) {
-		ctx.health("down", `Settings: ${(error as Error).message}`);
+		ctx.health("down", hubReasons.settings((error as Error).message));
 		return;
 	}
 	const token = ctx.credentials.token;
 	if (!token) {
-		ctx.health("down", "No access token configured");
+		ctx.health("down", hubReasons.missing("accessToken"));
 		return;
 	}
 
@@ -157,8 +159,8 @@ async function start(ctx: PluginContext): Promise<void> {
 		ctx.health(
 			"down",
 			auth
-				? "Home Assistant rejected the access token"
-				: "Cannot reach Home Assistant",
+				? hubReasons.rejected("Home Assistant", "accessToken")
+				: hubReasons.unavailable("Home Assistant"),
 		);
 		ctx.log(auth ? "error" : "warn", "Connection to Home Assistant failed", {
 			code: String(error),
@@ -171,7 +173,7 @@ async function start(ctx: PluginContext): Promise<void> {
 		version: connection.haVersion,
 	});
 	connection.addEventListener("disconnected", () =>
-		ctx.health("degraded", "Reconnecting to Home Assistant"),
+		ctx.health("degraded", hubReasons.reconnecting("Home Assistant")),
 	);
 	connection.addEventListener("ready", () => {
 		ctx.health("ok");
@@ -179,7 +181,7 @@ async function start(ctx: PluginContext): Promise<void> {
 	});
 	connection.addEventListener("reconnect-error", (_c, err) => {
 		if (err === ERR_INVALID_AUTH)
-			ctx.health("down", "Home Assistant rejected the access token");
+			ctx.health("down", hubReasons.rejected("Home Assistant", "accessToken"));
 	});
 	// A hung Home Assistant keeps the socket open: ping, and reconnect when it stops answering.
 	const live = connection;
@@ -188,7 +190,7 @@ async function start(ctx: PluginContext): Promise<void> {
 		ping: () => live.ping(),
 		onDead: () => {
 			ctx.log("warn", "Home Assistant stopped answering; reconnecting");
-			ctx.health("degraded", "Reconnecting to Home Assistant");
+			ctx.health("degraded", hubReasons.reconnecting("Home Assistant"));
 			live.reconnect(true);
 		},
 	});
@@ -538,7 +540,12 @@ async function refreshCalendars(
 	);
 	calendarsFailing = failed > 0;
 	if (health === "degraded")
-		ctx.health("degraded", `${failed} calendar(s) could not be read`);
+		ctx.health(
+			"degraded",
+			healthReason("calendars", `${failed} calendar(s) could not be read`, {
+				count: failed,
+			}),
+		);
 	else if (health === "ok") ctx.health("ok");
 	if (failed && !calendarRetry)
 		calendarRetry = setTimeout(() => {

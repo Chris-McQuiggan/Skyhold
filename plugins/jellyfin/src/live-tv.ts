@@ -9,6 +9,7 @@ import {
 	type Programme,
 	type TvLiveState,
 	type VideoQueries,
+	hubReasons,
 } from "@skyhold/sdk";
 import type { Connection } from "./connection";
 import {
@@ -115,7 +116,7 @@ export class LiveTv {
 			.catch((e) => {
 				this.guideFailedAt = this.conn.now();
 				this.conn.logError("Refreshing the guide", e);
-				this.conn.ctx?.health("degraded", "Jellyfin unavailable");
+				this.conn.ctx?.health("degraded", hubReasons.unavailable("Jellyfin"));
 			});
 	}
 

@@ -61,7 +61,7 @@ so. A path it does not list reads as `unknown`. Add a path there when adding it 
 | `settings.wifi`                                                            | `WifiService` (shell)           | The guest Wi-Fi network (design 7.4): `{ ssid, security, hidden }` with `security` `wpa` or `open`, or null while none is set or its password is missing. Never the password                                                                                                                                                                                                                                                                                                           |
 | `settings.adminRemote`                                                     | `HostStatusService` (shell)     | `{ state, reason, urls, fingerprint }`: the admin remote for the read-only page under Settings › System › Advanced (ADR-031)                                                                                                                                                                                                                                                                                                                                                           |
 | `settings.updates`                                                         | `SystemService` (shell updater) | Installed and available versions, notes, whether the update is downloaded and installable, rollback and the last outcome (ADR-026)                                                                                                                                                                                                                                                                                                                                                     |
-| `health.items`, `health.overall`                                           | `HealthModel`                   | Per-item status and the worst status; `visibility: "admin"` items appear in admin health views but not on the panel; only an `ok` item can be admin-only, so a degraded or down plugin always shows                                                                                                                                                                                                                                                                                    |
+| `health.items`, `health.overall`                                           | `HealthModel`                   | Per-item status and the worst status; `messages` (keys with params, shown through the locale files, ADR-043) for people and `reason` in English from the shipped en-GB file; `visibility: "admin"` items appear in admin health views but not on the panel; only an `ok` item can be admin-only, so a degraded or down plugin always shows                                                                                                                                             |
 | `notifications.active`, `notifications.presented`, `notifications.history` | `NotificationService`           | Active notifications; what the UI shows now (toasts, notices, alarm, interrupt, queue counts); the notification center's ended notifications with the unseen count (ADR-038)                                                                                                                                                                                                                                                                                                           |
 | `layout.resume`                                                            | `WidgetService`                 | `{ templateId, until }` while the Resume chip is offered, else `null`                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `presence.idle`                                                            | `IdleService`                   | Last touch and presence, why the view is held, dimmed and asleep flags                                                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -601,6 +601,30 @@ Display text is normalised and cut, never refused:
 | `text`     | Names, titles, labels                | NFC, one line, control characters removed, cut at its bound (1000) |
 | `lines`    | Descriptions, details, notes         | As `text`, keeping line breaks and tabs (20 000)                   |
 | `markdown` | Recipe steps, notes and descriptions | As `lines`; the consumer parses it, reducing any HTML to text      |
+
+### Health reasons
+
+A plugin reports why it is degraded or down through `ctx.health(status, why)` (ADR-043). `why`
+is one of:
+
+- `hubReasons.…` from the SDK: the reasons most plugins share (unavailable, reconnecting, a
+  rejected or missing key or token, an unsupported version, unusable settings). The hub
+  translates them (`problems.service.*`).
+- `healthReason(key, text, params)`: the plugin's own. It is shown as
+  `plugins.<pluginId>.health.<key>`, using the plugin's `health.<key>` from
+  `locales/<tag>/plugin.json` for a locale it ships, and `text` everywhere else.
+- A list of up to four of these, shown a line each.
+- A raised error: its message is the text. A `PluginError` given a reason shows that reason.
+- English text alone, which is shown as it is.
+
+Every reason carries its English `text`, which the hub logs and shows when nothing better is
+known. Keys, params (up to 8, strings cut to 200 characters) and text are checked as untrusted
+input. A reason that does not pass is dropped, and the English is shown instead.
+
+The hub's own health text is in `locales/<bcp47>/problems.json`. The log reads the shipped
+`en-GB` file. A language pack is kept apart from the shipped files and laid over them for display
+only, so it never changes what is logged. Every locale has the same keys and placeholders, and
+tests check this.
 
 A refused update leaves the last good data in place, marked `stale`, and is logged as "Rejected
 capability data". The instance's health item (`plugin:<instanceId>`) is then `degraded` on the

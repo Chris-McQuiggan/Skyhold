@@ -8,6 +8,9 @@
  */
 import {
 	DEFAULT_NOTIFICATION_POLICY,
+	list,
+	message,
+	type HealthMessage,
 	type JsonSchema,
 	type Urgency,
 } from "@skyhold/core";
@@ -48,10 +51,18 @@ export function durationMs(value: string): number | null {
 	return m ? Number(m[1]) * UNIT_MS[m[2] as keyof typeof UNIT_MS] : null;
 }
 
+/** 600 000 → `"10m"`, in the largest whole unit, as config.jsonc writes it; null → `"false"`. */
+export function durationText(ms: number | null): string {
+	if (ms === null) return "false";
+	for (const unit of ["h", "m"] as const)
+		if (ms % UNIT_MS[unit] === 0) return `${ms / UNIT_MS[unit]}${unit}`;
+	return `${ms / UNIT_MS.s}s`;
+}
+
 /** A reason the timeouts cannot be used, once the schema has passed: one is over 24 hours. */
 export function notificationTimeoutsProblem(
 	section?: NotificationsSection,
-): string | undefined {
+): HealthMessage | undefined {
 	const over = URGENCIES.filter((u) => {
 		const value = section?.timeouts?.[u];
 		return (
@@ -59,7 +70,7 @@ export function notificationTimeoutsProblem(
 		);
 	});
 	return over.length
-		? `notifications.timeouts: ${over.join(", ")} longer than 24 hours`
+		? message("problems.config.timeoutsTooLong", { urgencies: list(over) })
 		: undefined;
 }
 

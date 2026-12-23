@@ -1,0 +1,134 @@
+{
+	"schema": {
+		"type": "must be {types}",
+		"const": "must be {value}",
+		"enum": "must be one of {values}",
+		"minLength": "must have at least {limit} characters",
+		"maxLength": "must have at most {limit} characters",
+		"pattern": "must match {pattern}",
+		"minimum": "must be at least {limit}",
+		"maximum": "must be at most {limit}",
+		"minItems": "must have at least {limit} items",
+		"maxItems": "must have at most {limit} items",
+		"required": "is missing",
+		"additionalProperties": "is not a known setting",
+		"anyOf": "is not one of the allowed kinds of value",
+		"oneOf": "is not exactly one of the allowed kinds of value",
+		"types": {
+			"string": "text",
+			"number": "a number",
+			"integer": "a whole number",
+			"boolean": "true or false",
+			"object": "a group of settings",
+			"array": "a list",
+			"null": "null"
+		}
+	},
+	"config": {
+		"problem": "{setting} {why}: {fallback}",
+		"field": "{setting} {why}",
+		"notJson": "config.jsonc is not valid JSON or JSONC, so every setting uses its default",
+		"notObject": "config.jsonc is not a JSON object, so every setting uses its default",
+		"notList": "is not a list",
+		"holdsValue": "holds a value where the name of an environment variable belongs (for example {example}); put the value in that variable",
+		"reusedId": "reuses the instance id {id}",
+		"usedTwice": "is used twice",
+		"tooMany": "has more than {max} instances",
+		"firstOnly": "only the first {max} start",
+		"looksSecret": "looks like a secret: set it on the Credentials page instead",
+		"tooManyBytes": "is longer than {limit} bytes",
+		"notCidr": "has {entry}, which is not local or a CIDR range",
+		"notAddress": "has {entry}, which is not an address or CIDR range",
+		"public": "has {entry}, which is outside private address space; set admin.allowPublic to allow it",
+		"topics": "has a base topic and a discovery prefix that are the same or one inside the other",
+		"timeoutsTooLong": "is longer than 24 hours for {urgencies}",
+		"fallback": {
+			"using": "using {value}",
+			"default": "using its default",
+			"ignored": "ignored",
+			"off": "{name} is off until this is fixed",
+			"defaults": "{name} is on its defaults",
+			"hostName": "using the host name",
+			"updatesCheck": "using true in an installed package, false otherwise",
+			"displayMinutes": "using {presence} with a presence detector and {touch} with touch alone"
+		},
+		"value": {
+			"none": "none",
+			"never": "never",
+			"minutes": "{count} minutes",
+			"pair": "{name} {value}"
+		},
+		"name": {
+			"admin": "the admin remote",
+			"updates": "updates",
+			"displayPower": "display power",
+			"notifications": "notifications",
+			"wifi": "the guest Wi-Fi code",
+			"credentials": "the credential store",
+			"mqtt": "MQTT",
+			"instance": "plugin instance {id}",
+			"thisInstance": "this plugin instance",
+			"everyInstance": "every plugin instance"
+		},
+		"consequence": "{why}: {fallback}"
+	},
+	"core": {
+		"slow": "Running slowly"
+	},
+	"store": {
+		"newer": "Saved data is from a newer version",
+		"unreadable": "Saved data could not be read",
+		"unsaved": "Changes could not be saved",
+		"damaged": "The settings database was damaged and has been kept aside as {file}",
+		"restored": "The settings database was damaged and has been kept aside as {file}. The snapshot from {time} was restored",
+		"readOnly": "The settings database is from a newer version of Skyhold and was opened read-only"
+	},
+	"plugin": {
+		"starting": "Starting",
+		"unknown": "Unknown plugin {plugin}",
+		"refusedData": "Sent data that is not valid, so the last valid data is shown: {capabilities}",
+		"couldNotStart": "Could not start: {detail}",
+		"exited": "Stopped unexpectedly ({detail})",
+		"noHello": "Did not answer when it was started",
+		"refusedHello": "Refused to start: {detail}",
+		"stoppedResponding": "Stopped responding",
+		"refused": "Refused, because it claims more than its manifest allows: {detail}",
+		"overMemory": "Used {used} MB of memory, over its {limit} MB limit",
+		"memoryWarning": "Uses {used} MB of memory; it is restarted above {limit} MB",
+		"noManifest": "Plugin {plugin} has no manifest",
+		"incompatible": "Plugin {plugin} cannot run here: {detail}",
+		"invalidManifest": "Plugin {plugin} has an invalid manifest: {detail}"
+	},
+	"mqtt": {
+		"anyClientAlarms": "Any MQTT client may raise alarms and interrupts",
+		"connecting": "Connecting to the MQTT broker",
+		"unreachable": "MQTT broker unreachable"
+	},
+	"updates": {
+		"available": "Skyhold {version} is available: Settings › System"
+	},
+	"safeMode": "Skyhold stopped several times while starting, so plugins are off",
+	"ui": {
+		"rendererGone": "The screen stopped ({reason}) and is reloading"
+	},
+	"service": {
+		"unavailable": "{service} unavailable",
+		"reconnecting": "Reconnecting to {service}",
+		"rejected": {
+			"apiKey": "{service} rejected the API key",
+			"apiToken": "{service} rejected the API token",
+			"accessToken": "{service} rejected the access token"
+		},
+		"missing": {
+			"apiKey": "No API key configured",
+			"apiToken": "No API token configured",
+			"accessToken": "No access token configured"
+		},
+		"settings": "Settings: {detail}",
+		"unsupportedVersion": "{service} {version} is not supported; {needed} or later is needed"
+	},
+	"web": {
+		"crashed": "{name} stopped working",
+		"failed": "{name} could not be loaded"
+	}
+}

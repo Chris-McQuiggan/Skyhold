@@ -23,6 +23,7 @@
 import type { CommandRegistry, CommandResult } from "../commands/registry";
 import type { EventBus } from "../events";
 import type { Logger } from "../log";
+import { message, type HealthMessage } from "../services/health-text";
 import type { StateTree } from "../state";
 import {
 	discoveryPayload,
@@ -150,10 +151,10 @@ export const TOPIC_PREFIX_PATTERN =
 export function topicProblem(
 	base = DEFAULT_BASE_TOPIC,
 	prefix = DEFAULT_DISCOVERY_PREFIX,
-): string | undefined {
+): HealthMessage | undefined {
 	return `${base}/`.startsWith(`${prefix}/`) ||
 		`${prefix}/`.startsWith(`${base}/`)
-		? "the base topic and the discovery prefix must not be the same or inside one another"
+		? message("problems.config.topics")
 		: undefined;
 }
 
