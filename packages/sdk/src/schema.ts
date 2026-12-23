@@ -42,10 +42,34 @@ export interface JsonSchema {
 	[annotation: `x-${string}`]: unknown;
 }
 
+/** The keyword a value failed, for showing the error in the reader's language. */
+export type SchemaErrorCode =
+	| "type"
+	| "const"
+	| "enum"
+	| "minLength"
+	| "maxLength"
+	| "pattern"
+	| "minimum"
+	| "maximum"
+	| "minItems"
+	| "maxItems"
+	| "required"
+	| "additionalProperties"
+	| "anyOf"
+	| "oneOf";
+
 export interface SchemaError {
 	/** JSON Pointer to the offending value, "" for the root. */
 	path: string;
+	/** English, for logs and plugin authors. Show {@link code} and {@link params} to people. */
 	message: string;
+	code: SchemaErrorCode;
+	/**
+	 * What the keyword asked for: `types` and `values` (lists, values as JSON), `value` (JSON),
+	 * `limit` and `pattern`. Absent for `required`, `additionalProperties`, `anyOf`, `oneOf`.
+	 */
+	params?: Record<string, string | number | string[]>;
 }
 
 export type ValidationResult =
@@ -151,7 +175,12 @@ function check(
 	if (schema.type !== undefined) {
 		const types = Array.isArray(schema.type) ? schema.type : [schema.type];
 		if (!types.some((t) => matchesType(value, t))) {
-			errors.push({ path, message: `must be ${types.join(" or ")}` });
+			errors.push({
+				path,
+				message: `must be ${types.join(" or ")}`,
+				code: "type",
+				params: { types },
+			});
 			return;
 		}
 	}
@@ -159,11 +188,15 @@ function check(
 		errors.push({
 			path,
 			message: `must equal ${JSON.stringify(schema.const)}`,
+			code: "const",
+			params: { value: JSON.stringify(schema.const) },
 		});
 	if (schema.enum && !schema.enum.some((e) => deepEqual(e, value)))
 		errors.push({
 			path,
 			message: `must be one of ${schema.enum.map((e) => JSON.stringify(e)).join(", ")}`,
+			code: "enum",
+			params: { values: schema.enum.map((e) => JSON.stringify(e)) },
 		});
 
 	if (typeof value === "string") {
@@ -172,34 +205,57 @@ function check(
 			errors.push({
 				path,
 				message: `must have at least ${schema.minLength} characters`,
+				code: "minLength",
+				params: { limit: schema.minLength },
 			});
 		if (schema.maxLength !== undefined && length > schema.maxLength)
 			errors.push({
 				path,
 				message: `must have at most ${schema.maxLength} characters`,
+				code: "maxLength",
+				params: { limit: schema.maxLength },
 			});
 		if (
 			schema.pattern !== undefined &&
 			!new RegExp(schema.pattern, "u").test(value)
 		)
-			errors.push({ path, message: `must match ${schema.pattern}` });
+			errors.push({
+				path,
+				message: `must match ${schema.pattern}`,
+				code: "pattern",
+				params: { pattern: schema.pattern },
+			});
 	}
 	if (typeof value === "number") {
 		if (schema.minimum !== undefined && value < schema.minimum)
-			errors.push({ path, message: `must be at least ${schema.minimum}` });
+			errors.push({
+				path,
+				message: `must be at least ${schema.minimum}`,
+				code: "minimum",
+				params: { limit: schema.minimum },
+			});
 		if (schema.maximum !== undefined && value > schema.maximum)
-			errors.push({ path, message: `must be at most ${schema.maximum}` });
+			errors.push({
+				path,
+				message: `must be at most ${schema.maximum}`,
+				code: "maximum",
+				params: { limit: schema.maximum },
+			});
 	}
 	if (Array.isArray(value)) {
 		if (schema.minItems !== undefined && value.length < schema.minItems)
 			errors.push({
 				path,
 				message: `must have at least ${schema.minItems} items`,
+				code: "minItems",
+				params: { limit: schema.minItems },
 			});
 		if (schema.maxItems !== undefined && value.length > schema.maxItems)
 			errors.push({
 				path,
 				message: `must have at most ${schema.maxItems} items`,
+				code: "maxItems",
+				params: { limit: schema.maxItems },
 			});
 		if (schema.items)
 			value.forEach((item, i) =>
@@ -213,6 +269,7 @@ function check(
 				errors.push({
 					path: `${path}/${escapePointer(key)}`,
 					message: "is required",
+					code: "required",
 				});
 		}
 		for (const [key, child] of Object.entries(obj)) {
@@ -221,18 +278,30 @@ function check(
 			const childPath = `${path}/${escapePointer(key)}`;
 			if (sub) check(sub, child, childPath, errors);
 			else if (schema.additionalProperties === false)
-				errors.push({ path: childPath, message: "is not allowed" });
+				errors.push({
+					path: childPath,
+					message: "is not allowed",
+					code: "additionalProperties",
+				});
 			else if (typeof schema.additionalProperties === "object")
 				check(schema.additionalProperties, child, childPath, errors);
 		}
 	}
 	if (schema.anyOf && !schema.anyOf.some((s) => validate(s, value).ok))
-		errors.push({ path, message: "must match at least one allowed shape" });
+		errors.push({
+			path,
+			message: "must match at least one allowed shape",
+			code: "anyOf",
+		});
 	if (
 		schema.oneOf &&
 		schema.oneOf.filter((s) => validate(s, value).ok).length !== 1
 	)
-		errors.push({ path, message: "must match exactly one allowed shape" });
+		errors.push({
+			path,
+			message: "must match exactly one allowed shape",
+			code: "oneOf",
+		});
 }
 
 export function validate(schema: JsonSchema, value: unknown): ValidationResult {

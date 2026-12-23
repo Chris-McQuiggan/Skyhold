@@ -41,6 +41,13 @@ import {
 import type { Logger } from "../log";
 import { busy } from "../services/busy";
 import type { HealthModel, HealthStatus } from "../services/health";
+import {
+	list,
+	logText,
+	message,
+	type HealthMessage,
+} from "../services/health-text";
+import { pluginHealthMessages } from "./health-message";
 import type { StateTree } from "../state";
 import type { CapabilityStore } from "./capability-store";
 
@@ -75,6 +82,8 @@ export interface PluginInstanceConfig {
 	manifest?: PluginManifest;
 	/** The plugin's package.json `version`; with `manifest`, `hello` must report the same. */
 	version?: string;
+	/** Its own text by locale (`locales/<tag>/plugin.json`), for its health reasons (ADR-043). */
+	locales?: Record<string, Record<string, unknown>>;
 	/**
 	 * Level adjustment for the sound this instance plays on the hub, a percentage from 25 to 200
 	 * (ADR-036). Absent is 100.
@@ -120,11 +129,21 @@ export const DEFAULT_SUPERVISION: SupervisionPolicy = {
 	shutdownGraceMs: 2_000,
 };
 
+/** A status with why, in English for the log and as a message for people (ADR-043). */
+const because = (status: HealthStatus, why: HealthMessage) => ({
+	status,
+	reason: logText([why]),
+	messages: [why],
+});
+
 export interface InstanceStatus {
 	instanceId: string;
 	pluginId: string;
 	status: HealthStatus | "starting";
+	/** English, for the log and older readers. */
 	reason?: string;
+	/** The same for people, in their language (ADR-043). */
+	messages?: HealthMessage[];
 	visibility?: "display" | "admin";
 	restarts: number;
 	nextAttemptAt?: number;
@@ -527,7 +546,11 @@ class Supervisor {
 		try {
 			conn = this.host.launcher(this.config);
 		} catch (error) {
-			this.fail(`could not start: ${(error as Error).message}`);
+			this.fail(
+				message("problems.plugin.couldNotStart", {
+					detail: (error as Error).message,
+				}),
+			);
 			return;
 		}
 		this.conn = conn;
@@ -539,11 +562,14 @@ class Supervisor {
 		conn.onMessage((m) => generation === this.generation && this.receive(m));
 		conn.onExit(
 			(reason) =>
-				generation === this.generation && this.fail(`exited (${reason})`),
+				generation === this.generation &&
+				this.fail(message("problems.plugin.exited", { detail: reason })),
 		);
 		const { clock } = this.host;
 		const helloTimeout = clock.setTimeout(
-			() => generation === this.generation && this.fail("did not answer hello"),
+			() =>
+				generation === this.generation &&
+				this.fail(message("problems.plugin.noHello")),
 			this.host.policy.helloTimeoutMs,
 		);
 		void this.request("hello", {
@@ -561,7 +587,11 @@ class Supervisor {
 			clock.clearTimeout(helloTimeout);
 			if (generation !== this.generation) return;
 			if (reply.error)
-				return this.fail(`refused hello: ${reply.error.message}`);
+				return this.fail(
+					message("problems.plugin.refusedHello", {
+						detail: reply.error.message,
+					}),
+				);
 			const hello = reply.result as HelloResult;
 			const refused = this.config.manifest
 				? helloProblems(this.config.manifest, hello)
@@ -733,7 +763,7 @@ class Supervisor {
 	 * Over its memory limit (ADR-035): restarted like a crash, through backoff and the circuit
 	 * breaker, so one that keeps growing ends up down rather than restarting forever.
 	 */
-	exceeded(reason: string): void {
+	exceeded(reason: HealthMessage): void {
 		const { status } = this.status;
 		if (status === "ok" || status === "degraded") this.fail(reason);
 	}
@@ -753,7 +783,7 @@ class Supervisor {
 		this.beatTimer = clock.setTimeout(() => {
 			if (generation !== this.generation) return;
 			if (this.missed >= policy.missedBeats)
-				return this.fail("stopped responding");
+				return this.fail(message("problems.plugin.stoppedResponding"));
 			this.missed++;
 			void this.request("heartbeat", {}).then(() => {
 				if (generation === this.generation) this.missed = 0;
@@ -780,10 +810,13 @@ class Supervisor {
 				reason,
 			},
 		);
-		this.update({ status: "down", reason: `Refused: ${reason}` });
+		this.update(
+			because("down", message("problems.plugin.refused", { detail: reason })),
+		);
 	}
 
-	private fail(reason: string): void {
+	private fail(why: HealthMessage): void {
+		const reason = logText([why]);
 		if (this.stopped) return;
 		const { clock, policy } = this.host;
 		this.generation++;
@@ -802,7 +835,7 @@ class Supervisor {
 				instanceId: this.config.instanceId,
 				reason,
 			});
-			this.update({ status: "down", reason });
+			this.update(because("down", why));
 			return;
 		}
 		const delay = Math.min(
@@ -815,8 +848,7 @@ class Supervisor {
 			delay,
 		});
 		this.update({
-			status: "degraded",
-			reason,
+			...because("degraded", why),
 			restarts: this.status.restarts + 1,
 			nextAttemptAt: now + delay,
 		});
@@ -889,6 +921,11 @@ class Supervisor {
 						typeof params.reason === "string"
 							? normaliseText(params.reason, "text", 200)
 							: undefined;
+					const said = pluginHealthMessages(
+						this.config.pluginId,
+						params.messages,
+						this.config.locales,
+					);
 					// Only a note on a working instance may be admin-only: a degraded or down
 					// instance always shows on the panel, whatever the plugin asks (design 9).
 					const visibility =
@@ -907,7 +944,11 @@ class Supervisor {
 					this.update({
 						status,
 						visibility,
-						...(reason !== undefined ? { reason } : {}),
+						...(said
+							? { reason: logText(said), messages: said }
+							: reason !== undefined
+								? { reason }
+								: {}),
 					});
 					this.host.capabilities.setStale(id, status !== "ok");
 				}
@@ -1013,6 +1054,8 @@ class Supervisor {
 			!("reason" in patch)
 		)
 			delete next.reason;
+		if (!("messages" in patch) && (patch.status || "reason" in patch))
+			delete next.messages;
 		if (patch.status !== "degraded") delete next.nextAttemptAt;
 		this.status = next;
 		this.host.publish();
@@ -1094,7 +1137,7 @@ export class PluginHost implements PluginGrants {
 	}
 
 	/** Restart an instance over its memory limit, through backoff (ADR-035). */
-	overMemory(instanceId: string, reason: string): void {
+	overMemory(instanceId: string, reason: HealthMessage): void {
 		this.supervisors.get(instanceId)?.exceeded(reason);
 	}
 
@@ -1499,7 +1542,7 @@ export class PluginHost implements PluginGrants {
 		);
 		this.state.set("plugins.instances", instances);
 		for (const s of this.supervisors.values()) {
-			const { instanceId, status, reason, visibility } = s.status;
+			const { instanceId, status, reason, messages, visibility } = s.status;
 			const refused = this.capabilities.refusedCapabilities(instanceId);
 			if (status === "ok" && refused.length) {
 				// A working instance whose data is refused is degraded, on the panel too: consumers
@@ -1508,7 +1551,11 @@ export class PluginHost implements PluginGrants {
 					`plugin:${instanceId}`,
 					"plugin",
 					"degraded",
-					`Sent data that is not valid, so the last valid data is shown: ${refused.join(", ")}`,
+					[
+						message("problems.plugin.refusedData", {
+							capabilities: list(refused),
+						}),
+					],
 					"display",
 				);
 				continue;
@@ -1517,7 +1564,11 @@ export class PluginHost implements PluginGrants {
 				`plugin:${instanceId}`,
 				"plugin",
 				status === "starting" ? "degraded" : status,
-				reason ?? (status === "starting" ? "Starting" : undefined),
+				messages ??
+					reason ??
+					(status === "starting"
+						? [message("problems.plugin.starting")]
+						: undefined),
 				visibility ?? "display",
 			);
 		}

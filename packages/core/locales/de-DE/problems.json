@@ -1,0 +1,134 @@
+{
+	"schema": {
+		"type": "muss {types} sein",
+		"const": "muss {value} sein",
+		"enum": "muss einer dieser Werte sein: {values}",
+		"minLength": "muss mindestens {limit} Zeichen haben",
+		"maxLength": "darf höchstens {limit} Zeichen haben",
+		"pattern": "muss zu {pattern} passen",
+		"minimum": "muss mindestens {limit} sein",
+		"maximum": "darf höchstens {limit} sein",
+		"minItems": "muss mindestens {limit} Einträge haben",
+		"maxItems": "darf höchstens {limit} Einträge haben",
+		"required": "fehlt",
+		"additionalProperties": "ist keine bekannte Einstellung",
+		"anyOf": "ist keine der erlaubten Arten von Wert",
+		"oneOf": "ist nicht genau eine der erlaubten Arten von Wert",
+		"types": {
+			"string": "Text",
+			"number": "eine Zahl",
+			"integer": "eine ganze Zahl",
+			"boolean": "true oder false",
+			"object": "eine Gruppe von Einstellungen",
+			"array": "eine Liste",
+			"null": "null"
+		}
+	},
+	"config": {
+		"consequence": "{why}: {fallback}",
+		"problem": "{setting} {why}: {fallback}",
+		"field": "{setting} {why}",
+		"notJson": "config.jsonc ist kein gültiges JSON oder JSONC, daher gelten für alle Einstellungen die Standardwerte",
+		"notObject": "config.jsonc ist kein JSON-Objekt, daher gelten für alle Einstellungen die Standardwerte",
+		"notList": "ist keine Liste",
+		"holdsValue": "enthält einen Wert, wo der Name einer Umgebungsvariable hingehört (zum Beispiel {example}); legen Sie den Wert in dieser Variable ab",
+		"reusedId": "verwendet die Instanz-ID {id} erneut",
+		"usedTwice": "wird zweimal verwendet",
+		"tooMany": "hat mehr als {max} Instanzen",
+		"firstOnly": "nur die ersten {max} starten",
+		"looksSecret": "sieht wie ein Geheimnis aus: legen Sie es stattdessen auf der Seite „Zugangsdaten“ fest",
+		"tooManyBytes": "ist länger als {limit} Byte",
+		"notCidr": "enthält {entry}, das weder local noch ein CIDR-Bereich ist",
+		"notAddress": "enthält {entry}, das weder eine Adresse noch ein CIDR-Bereich ist",
+		"public": "enthält {entry}, das außerhalb privater Adressbereiche liegt; setzen Sie admin.allowPublic, um es zu erlauben",
+		"topics": "hat ein Basis-Topic und ein Discovery-Präfix, die gleich sind oder ineinander liegen",
+		"timeoutsTooLong": "ist für {urgencies} länger als 24 Stunden",
+		"fallback": {
+			"using": "stattdessen gilt {value}",
+			"default": "stattdessen gilt der Standardwert",
+			"ignored": "wird ignoriert",
+			"off": "{name} ist aus, bis das behoben ist",
+			"defaults": "{name} läuft mit den Standardwerten",
+			"hostName": "stattdessen gilt der Hostname",
+			"updatesCheck": "stattdessen gilt true in einem installierten Paket, sonst false",
+			"displayMinutes": "stattdessen gelten {presence} mit Anwesenheitssensor und {touch} nur mit Berührung"
+		},
+		"value": {
+			"none": "keiner",
+			"never": "nie",
+			"minutes": "{count} Minuten",
+			"pair": "{name} {value}"
+		},
+		"name": {
+			"admin": "die Admin-Fernsteuerung",
+			"updates": "die Aktualisierung",
+			"displayPower": "die Bildschirmsteuerung",
+			"notifications": "die Benachrichtigungen",
+			"wifi": "der Gast-WLAN-Code",
+			"credentials": "der Zugangsdatenspeicher",
+			"mqtt": "MQTT",
+			"instance": "die Plugin-Instanz {id}",
+			"thisInstance": "diese Plugin-Instanz",
+			"everyInstance": "jede Plugin-Instanz"
+		}
+	},
+	"core": {
+		"slow": "Läuft langsam"
+	},
+	"store": {
+		"newer": "Gespeicherte Daten stammen aus einer neueren Version",
+		"unreadable": "Gespeicherte Daten konnten nicht gelesen werden",
+		"unsaved": "Änderungen konnten nicht gespeichert werden",
+		"damaged": "Die Einstellungsdatenbank war beschädigt und wurde als {file} beiseitegelegt",
+		"restored": "Die Einstellungsdatenbank war beschädigt und wurde als {file} beiseitegelegt. Die Sicherung vom {time} wurde wiederhergestellt",
+		"readOnly": "Die Einstellungsdatenbank stammt aus einer neueren Skyhold-Version und wurde schreibgeschützt geöffnet"
+	},
+	"plugin": {
+		"starting": "Startet",
+		"unknown": "Unbekanntes Plugin {plugin}",
+		"refusedData": "Hat ungültige Daten gesendet, daher werden die letzten gültigen gezeigt: {capabilities}",
+		"couldNotStart": "Konnte nicht starten: {detail}",
+		"exited": "Unerwartet beendet ({detail})",
+		"noHello": "Hat beim Start nicht geantwortet",
+		"refusedHello": "Hat den Start verweigert: {detail}",
+		"stoppedResponding": "Reagiert nicht mehr",
+		"refused": "Abgelehnt, weil es mehr beansprucht, als sein Manifest erlaubt: {detail}",
+		"overMemory": "Hat {used} MB Speicher belegt, über seiner Grenze von {limit} MB",
+		"memoryWarning": "Belegt {used} MB Speicher; über {limit} MB wird es neu gestartet",
+		"noManifest": "Plugin {plugin} hat kein Manifest",
+		"incompatible": "Plugin {plugin} kann hier nicht laufen: {detail}",
+		"invalidManifest": "Plugin {plugin} hat ein ungültiges Manifest: {detail}"
+	},
+	"mqtt": {
+		"anyClientAlarms": "Jeder MQTT-Client kann Alarme und Unterbrechungen auslösen",
+		"connecting": "Verbindung zum MQTT-Broker wird hergestellt",
+		"unreachable": "MQTT-Broker nicht erreichbar"
+	},
+	"updates": {
+		"available": "Skyhold {version} ist verfügbar: Einstellungen › System"
+	},
+	"safeMode": "Skyhold wurde beim Start mehrmals beendet, daher sind die Plugins aus",
+	"ui": {
+		"rendererGone": "Der Bildschirm wurde beendet ({reason}) und wird neu geladen"
+	},
+	"service": {
+		"unavailable": "{service} nicht erreichbar",
+		"reconnecting": "Verbindung zu {service} wird wiederhergestellt",
+		"rejected": {
+			"apiKey": "{service} hat den API-Schlüssel abgelehnt",
+			"apiToken": "{service} hat das API-Token abgelehnt",
+			"accessToken": "{service} hat das Zugriffstoken abgelehnt"
+		},
+		"missing": {
+			"apiKey": "Kein API-Schlüssel eingerichtet",
+			"apiToken": "Kein API-Token eingerichtet",
+			"accessToken": "Kein Zugriffstoken eingerichtet"
+		},
+		"settings": "Einstellungen: {detail}",
+		"unsupportedVersion": "{service} {version} wird nicht unterstützt; {needed} oder neuer wird benötigt"
+	},
+	"web": {
+		"crashed": "{name} funktioniert nicht mehr",
+		"failed": "{name} konnte nicht geladen werden"
+	}
+}

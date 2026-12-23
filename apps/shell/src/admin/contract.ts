@@ -9,6 +9,7 @@ import type {
 	AudioOutputState,
 	ConfiguredWidget,
 	HealthItem,
+	HealthMessage,
 	HealthStatus,
 	InstanceStatus,
 	JsonSchema,
@@ -259,7 +260,10 @@ export interface ConfigView {
 	revision: string;
 	/** Null while the file does not parse. */
 	config: HostConfig | null;
+	/** English, for older consoles. */
 	problems: string[];
+	/** The same, shown in the reader's language (ADR-043). */
+	messages: HealthMessage[];
 	/** Plugin ids that can be added, and those hidden (experimental while that is off). */
 	plugins: string[];
 	hidden: string[];

@@ -12,6 +12,8 @@ import {
 	type ProbeParams,
 	type ProbeResult,
 	type SpokenQueries,
+	healthReason,
+	hubReasons,
 } from "@skyhold/sdk";
 import { DiskCache } from "@skyhold/sdk/disk-cache";
 import { absApi } from "./api";
@@ -183,7 +185,7 @@ export function createAudiobookshelfPlugin(
 			try {
 				conn.settings = parseSettings(context.settings);
 			} catch (error) {
-				context.health("down", `Settings: ${(error as Error).message}`);
+				context.health("down", hubReasons.settings((error as Error).message));
 				return;
 			}
 			const settings = conn.s;
@@ -191,7 +193,10 @@ export function createAudiobookshelfPlugin(
 			if (!conn.key) {
 				context.health(
 					"down",
-					"No Audiobookshelf API key is set: add this person's key on the admin remote",
+					healthReason(
+						"noKey",
+						"No Audiobookshelf API key is set: add this person's key on the admin remote",
+					),
 				);
 				return;
 			}

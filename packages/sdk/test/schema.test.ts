@@ -102,3 +102,37 @@ describe("isJsonValue", () => {
 		expect(isJsonValue(Number.NaN)).toBe(false);
 	});
 });
+
+describe("error codes", () => {
+	it("name the keyword and what it asked for, so the error can be shown in any language", () => {
+		const result = validate(schema, {
+			type: "",
+			count: 9,
+			zone: "kids",
+			tags: ["A"],
+			extra: 1,
+		});
+		expect(result.ok).toBe(false);
+		if (result.ok) return;
+		expect(
+			result.errors.map(({ path, code, params }) => ({ path, code, params })),
+		).toEqual(
+			expect.arrayContaining([
+				{ path: "/type", code: "minLength", params: { limit: 1 } },
+				{ path: "/count", code: "maximum", params: { limit: 3 } },
+				{
+					path: "/zone",
+					code: "enum",
+					params: { values: ['"adult"', '"shared"'] },
+				},
+				{ path: "/tags/0", code: "pattern", params: { pattern: "^[a-z]+$" } },
+				{ path: "/extra", code: "additionalProperties", params: undefined },
+			]),
+		);
+		const typed = validate({ type: ["string", "null"] }, 1);
+		expect(!typed.ok && typed.errors[0]).toMatchObject({
+			code: "type",
+			params: { types: ["string", "null"] },
+		});
+	});
+});

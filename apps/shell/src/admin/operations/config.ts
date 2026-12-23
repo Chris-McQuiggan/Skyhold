@@ -1,5 +1,11 @@
-import { resolveNetwork, settingsProblems } from "@skyhold/core";
-import { configProblems, parseJsonc } from "../../config";
+import {
+	logText,
+	message,
+	resolveNetwork,
+	settingsProblems,
+	type HealthMessage,
+} from "@skyhold/core";
+import { configMessages, parseJsonc } from "../../config";
 import type { HostConfig, PluginEntry } from "../../config-types";
 import { ConfigConflictError, ConfigFile } from "../../config-file";
 import { connectionUrlProblems, declarationsOf } from "../../plugin-manifest";
@@ -45,15 +51,26 @@ function parseConfig(args: { text?: string; config?: unknown }): {
 		parsed = args.config;
 		text = ConfigFile.render(parsed);
 	}
-	const problems = configProblems(parsed);
-	if (problems.length)
+	const messages = configMessages(parsed);
+	if (messages.length)
 		throw new AdminError(
 			"invalid-config",
 			"The configuration was not saved",
 			400,
-			{ problems },
+			{ problems: messages.map((m) => logText([m])), messages },
 		);
 	return { config: parsed as HostConfig, text };
+}
+
+/** What is wrong with the file on disk, in English and as messages (ADR-043). */
+function problemsOf(parsed: unknown): {
+	problems: string[];
+	messages: HealthMessage[];
+} {
+	const messages = parsed
+		? configMessages(parsed)
+		: [message("problems.config.notJson")];
+	return { problems: messages.map((m) => logText([m])), messages };
 }
 
 /** An instance's keys as the hub would start it: secrets.env, then the credential store. */
@@ -179,7 +196,7 @@ export function configOperations({ services }: OperationDeps) {
 					text: snap.text,
 					revision: snap.revision,
 					config: parsed,
-					problems: parsed ? configProblems(parsed) : ["Not valid JSONC"],
+					...problemsOf(parsed),
 					// Plugins this build bundles, for adding an instance.
 					plugins: services.plugins.bundled(),
 					// Instances of experimental plugins while `experimental` is off: kept in the file but

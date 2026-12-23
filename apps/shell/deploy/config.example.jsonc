@@ -8,8 +8,11 @@
 // This file never holds secrets. Where a plugin needs a URL or a token, name an environment
 // variable here (settingsFromEnv, credentialsFromEnv) and put the value in
 // /etc/skyhold/secrets.env, or set the token in the encrypted credential store from the admin
-// remote; a token in the store wins over the variable. A value that looks like a secret rather than a variable name makes
-// the hub ignore the whole file, and Apps says where.
+// remote; a token in the store wins over the variable. A value that looks like a secret rather
+// than a variable name stops that plugin instance, and Apps says where.
+//
+// A mistake elsewhere does not stop the rest of the file: the hub ignores the setting, uses its
+// default, and says so under Apps. A mistake in "admin" keeps the admin remote off until fixed.
 //
 // Every plugin instance below starts with "enabled": false. Set it to true once its variables
 // are in secrets.env. An enabled instance with missing variables shows under Apps, "Needs

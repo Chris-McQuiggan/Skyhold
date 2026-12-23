@@ -4,6 +4,7 @@
  */
 
 import type { StateTree } from "../state";
+import { logText, type HealthMessage } from "./health-text";
 
 export type HealthStatus = "ok" | "degraded" | "down";
 
@@ -11,8 +12,10 @@ export interface HealthItem {
 	id: string;
 	kind: "core" | "plugin" | "widget" | "view" | "adapter" | "store";
 	status: HealthStatus;
-	/** Short explanation. Never contains credentials. */
+	/** Short explanation in English, for logs and older readers. Never contains credentials. */
 	reason?: string;
+	/** The same explanation for people, shown in their language (ADR-043). */
+	messages?: HealthMessage[];
 	/** Administrative details are visible only in the admin remote, not on the panel. */
 	visibility: "display" | "admin";
 	since: number;
@@ -28,18 +31,25 @@ export class HealthModel {
 		this.publish();
 	}
 
+	/**
+	 * `why` is messages for people (ADR-043), from which the English `reason` is rendered, or
+	 * English alone where the text is not the host's own (a plugin's reason).
+	 */
 	report(
 		id: string,
 		kind: HealthItem["kind"],
 		status: HealthStatus,
-		reason?: string,
+		why?: string | HealthMessage[],
 		visibility: HealthItem["visibility"] = "display",
 	): void {
+		const messages = typeof why === "string" ? undefined : why;
+		const reason = typeof why === "string" ? why : why && logText(why);
 		const previous = this.items.get(id);
 		if (
 			previous &&
 			previous.status === status &&
 			previous.reason === reason &&
+			JSON.stringify(previous.messages) === JSON.stringify(messages) &&
 			previous.visibility === visibility
 		)
 			return;
@@ -51,6 +61,7 @@ export class HealthModel {
 			since: previous?.status === status ? previous.since : this.now(),
 		};
 		if (reason !== undefined) item.reason = reason;
+		if (messages) item.messages = messages;
 		this.items.set(id, item);
 		this.publish();
 	}

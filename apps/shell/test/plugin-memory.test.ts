@@ -1,3 +1,4 @@
+import { logText } from "@skyhold/core";
 import { describe, expect, it } from "vitest";
 import { configProblems } from "../src/config";
 import {
@@ -81,8 +82,10 @@ describe("memory watch", () => {
 		const w = new MemoryWatch({
 			sample: () => samples,
 			limits: () => limits,
-			warn: (id, m) => events.push(m ? `warn:${id}:${m}` : `clear:${id}`),
-			restart: (id, reason) => events.push(`restart:${id}:${reason}`),
+			warn: (id, m) =>
+				events.push(m ? `warn:${id}:${logText([m])}` : `clear:${id}`),
+			restart: (id, reason) =>
+				events.push(`restart:${id}:${logText([reason])}`),
 			log: (_level, message, data) => logs.push({ message, data }),
 			now: () => now,
 		});
@@ -129,7 +132,7 @@ describe("memory watch", () => {
 		expect(w.events.filter((e) => e.startsWith("restart"))).toEqual([]);
 		w.at(530);
 		expect(w.events.filter((e) => e.startsWith("restart"))).toEqual([
-			"restart:p:used 530 MB of memory, over its 500 MB limit",
+			"restart:p:Used 530 MB of memory, over its 500 MB limit",
 		]);
 	});
 

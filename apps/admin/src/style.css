@@ -153,6 +153,11 @@ code,
 	word-break: break-all;
 }
 
+/* One health message per line (ADR-043). */
+.line {
+	display: block;
+}
+
 /* Pages that edit: sections that fold, marked while they have unsaved changes, and the save bar. */
 .section > summary,
 .instance > summary,

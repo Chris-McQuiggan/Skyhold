@@ -67,10 +67,10 @@ describe("notification timeouts (ADR-038)", () => {
 		expect(configProblems({ notifications: ok })).toEqual([]);
 		const over = { timeouts: { info: "86401s", alarm: "25h" } };
 		expect(load(over).problem).toMatch(
-			/notifications.timeouts: info, alarm longer than 24 hours/,
+			/notifications.timeouts is longer than 24 hours for info and alarm/,
 		);
 		expect(configProblems({ notifications: over })).toEqual([
-			"notifications.timeouts: info, alarm longer than 24 hours",
+			"notifications.timeouts is longer than 24 hours for info and alarm",
 		]);
 	});
 

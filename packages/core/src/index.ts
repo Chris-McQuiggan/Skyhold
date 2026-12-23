@@ -19,6 +19,7 @@ export * from "./widgets/service";
 export * from "./widgets/web";
 export * from "./services/display";
 export * from "./services/health";
+export * from "./services/health-text";
 export * from "./services/settings";
 export * from "./services/special-themes";
 export * from "./services/timers";

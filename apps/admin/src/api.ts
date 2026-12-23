@@ -14,13 +14,14 @@ import type {
 	SessionState,
 } from "@skyhold/shell/admin-contract";
 import { reactive } from "vue";
+import type { HealthMessage } from "@skyhold/core";
 
 export class ApiError extends Error {
 	constructor(
 		readonly status: number,
 		readonly code: string,
 		message: string,
-		readonly details?: { problems?: string[] },
+		readonly details?: { problems?: string[]; messages?: HealthMessage[] },
 		readonly retryAfterMs?: number,
 	) {
 		super(message);
@@ -54,7 +55,7 @@ async function read<T>(r: Response): Promise<T> {
 		error?: {
 			code: string;
 			message: string;
-			details?: { problems?: string[] };
+			details?: { problems?: string[]; messages?: HealthMessage[] };
 			retryAfterMs?: number;
 		};
 	};

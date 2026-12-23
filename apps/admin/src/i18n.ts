@@ -5,14 +5,39 @@
  */
 import { ref } from "vue";
 import { createI18n } from "vue-i18n";
+import { healthLines, type HealthMessage } from "@skyhold/core";
 import enGB from "../locales/en-GB/admin.json";
+// Health text, shared with the panel and the hub log (ADR-043).
+import problemsEnGB from "../../../packages/core/locales/en-GB/problems.json";
 
 export const i18n = createI18n({
 	legacy: false,
 	locale: "en-GB",
 	fallbackLocale: "en-GB",
-	messages: { "en-GB": enGB },
+	messages: { "en-GB": { ...enGB, problems: problemsEnGB } },
 });
+
+/**
+ * What a health item says, a line per message (ADR-043), or its status when it gives no reason.
+ */
+export function problemLines(item: {
+	status: string;
+	reason?: string;
+	messages?: HealthMessage[];
+}): string[] {
+	const { t, te, locale } = i18n.global;
+	const lines = healthLines(
+		item,
+		(key, named) => (te(key) ? t(key, named) : undefined),
+		locale.value,
+	);
+	return lines.length ? lines : [t(`status.${item.status}`)];
+}
+
+/** Messages from the hub (ADR-043), a line each in the console's language. */
+export function messageLines(messages: HealthMessage[]): string[] {
+	return problemLines({ status: "", messages });
+}
 
 /** The hub's time zone, from its settings once loaded. */
 export const timeZone = ref<string | undefined>(undefined);

@@ -17,6 +17,7 @@ import type {
 	PluginDefinition,
 	ProbeResult,
 } from "@skyhold/sdk";
+import { healthReason, hubReasons } from "@skyhold/sdk";
 import { privateInterfaces, senderAllowed, type Cidr4 } from "./access";
 import { createFetcher } from "./fetcher";
 import { Gena } from "./gena";
@@ -64,7 +65,7 @@ export function createDlnaPlugin(deps: DlnaDeps = {}): PluginDefinition {
 		try {
 			settings = parseSettings(ctx.settings);
 		} catch (error) {
-			ctx.health("down", `Settings: ${(error as Error).message}`);
+			ctx.health("down", hubReasons.settings((error as Error).message));
 			return;
 		}
 		const uuid = deviceUuid(ctx.dataDir);
@@ -115,8 +116,14 @@ export function createDlnaPlugin(deps: DlnaDeps = {}): PluginDefinition {
 				ctx.health(
 					"down",
 					e.code === "EADDRINUSE"
-						? `Port ${settings.port} is in use`
-						: `Cannot listen: ${e.code ?? e.message}`,
+						? healthReason("portInUse", `Port ${settings.port} is in use`, {
+								port: settings.port,
+							})
+						: healthReason(
+								"cannotListen",
+								`Cannot listen: ${e.code ?? e.message}`,
+								{ detail: e.code ?? e.message },
+							),
 				);
 				resolve(false);
 			});
@@ -137,9 +144,19 @@ export function createDlnaPlugin(deps: DlnaDeps = {}): PluginDefinition {
 		});
 		const report = (failed: string[]) => {
 			if (!local().length)
-				ctx.health("degraded", "Not discoverable: no private network yet");
+				ctx.health(
+					"degraded",
+					healthReason("noNetwork", "Not discoverable: no private network yet"),
+				);
 			else if (failed.length)
-				ctx.health("degraded", `Not discoverable on ${failed.join(", ")}`);
+				ctx.health(
+					"degraded",
+					healthReason(
+						"notDiscoverable",
+						`Not discoverable on ${failed.join(", ")}`,
+						{ interfaces: failed.join(", ") },
+					),
+				);
 			else ctx.health("ok");
 		};
 		report(await ssdp.start());

@@ -8,10 +8,14 @@ import { createI18n } from "vue-i18n";
 
 export const DEFAULT_LOCALE = "en-GB";
 
-const files = import.meta.glob<Record<string, unknown>>("../locales/*/*.json", {
-	eager: true,
-	import: "default",
-});
+const files = import.meta.glob<Record<string, unknown>>(
+	[
+		"../locales/*/*.json",
+		// Health text, shared with the admin remote and the hub log (ADR-043).
+		"../../../packages/core/locales/*/problems.json",
+	],
+	{ eager: true, import: "default" },
+);
 
 function loadMessages(): Record<string, Record<string, unknown>> {
 	const messages: Record<string, Record<string, unknown>> = {};

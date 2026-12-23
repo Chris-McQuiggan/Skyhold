@@ -8,6 +8,7 @@ import {
 	RestError,
 	failureFields,
 	type PluginContext,
+	healthReason,
 } from "@skyhold/sdk";
 import type { JellyfinApi } from "./api";
 import { access, type JItem, type JUser } from "./mapping";
@@ -135,7 +136,10 @@ export class Connection {
 		this.onTokenRefused();
 		this.ctx?.health(
 			"down",
-			"Jellyfin refused the access token (signed out or the device was removed): sign in again",
+			healthReason(
+				"tokenRefused",
+				"Jellyfin refused the access token (signed out or the device was removed): sign in again",
+			),
 		);
 	}
 }

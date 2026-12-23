@@ -5,6 +5,7 @@
  */
 import { isIP } from "node:net";
 import { networkInterfaces, type NetworkInterfaceInfo } from "node:os";
+import { message, type HealthMessage } from "@skyhold/core";
 
 export interface Cidr {
 	family: 4 | 6;
@@ -155,20 +156,21 @@ export function allowed(address: string, ranges: Cidr[]): boolean {
 	return ranges.some((r) => inCidr(address, r));
 }
 
-/** Problems with `admin.allowFrom`: invalid entries, and public ranges without `allowPublic`. */
+/**
+ * Problems with `admin.allowFrom`: invalid entries, and public ranges without `allowPublic`,
+ * for the reader's language (ADR-043).
+ */
 export function allowFromProblems(
 	allowFrom: string[],
 	allowPublic: boolean,
-): string[] {
-	const out: string[] = [];
+): HealthMessage[] {
+	const out: HealthMessage[] = [];
 	for (const entry of allowFrom) {
 		if (entry === "local") continue;
 		const c = parseCidr(entry);
-		if (!c) out.push(`"${entry}" is not "local" or a CIDR range`);
+		if (!c) out.push(message("problems.config.notCidr", { entry }));
 		else if (!allowPublic && !isPrivateRange(c))
-			out.push(
-				`"${entry}" is outside private address space; set admin.allowPublic to allow it`,
-			);
+			out.push(message("problems.config.public", { entry }));
 	}
 	return out;
 }

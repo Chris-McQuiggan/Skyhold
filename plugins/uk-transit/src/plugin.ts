@@ -16,6 +16,9 @@ import {
 	type ProbeParams,
 	type ProbeResult,
 	type TransitLine,
+	healthReason,
+	type HealthReason,
+	MAX_HEALTH_REASONS,
 } from "@skyhold/sdk";
 import { COMPANIES } from "./companies";
 import { board, type StationDepartures } from "./departures";
@@ -197,19 +200,39 @@ export function createUkTransitPlugin(
 	function health(): void {
 		if (!ctx) return;
 		const bad = jobs.filter((j) => j.problem);
-		const reasons = bad.map((j) =>
+		const reasons: HealthReason[] = bad.map((j) =>
 			j.problem === "not-found"
-				? `${j.source} does not know ${j.what}`
-				: `${j.source} ${REASONS[j.problem!]}`,
+				? healthReason("notKnown", `${j.source} does not know ${j.what}`, {
+						source: j.source,
+						what: j.what,
+					})
+				: healthReason(
+						`failure.${j.problem === "rate-limit" ? "rateLimit" : j.problem!}`,
+						`${j.source} ${REASONS[j.problem!]}`,
+						{ source: j.source },
+					),
 		);
 		if (unconfigured.size)
 			reasons.push(
-				"National Rail boards need railKey and railBoardUrl (see the plugin's document)",
+				healthReason(
+					"railNotConfigured",
+					"National Rail boards need railKey and railBoardUrl (see the plugin's document)",
+				),
 			);
 		if (unknownLines.length)
-			reasons.push(`TfL does not know: ${unknownLines.join(", ")}`);
-		const reason = [...new Set(reasons)].join("; ").slice(0, 300);
-		if (!reason) return ctx.health("ok");
+			reasons.push(
+				healthReason(
+					"unknownLines",
+					`TfL does not know: ${unknownLines.join(", ")}`,
+					{ lines: unknownLines.join(", ") },
+				),
+			);
+		// Each reason once, as many as a report keeps.
+		const reason = [...new Map(reasons.map((r) => [r.text, r])).values()].slice(
+			0,
+			MAX_HEALTH_REASONS,
+		);
+		if (!reason.length) return ctx.health("ok");
 		const nothingWorks =
 			(jobs.length > 0 && bad.length === jobs.length) ||
 			(jobs.length === 0 && unconfigured.size > 0);
@@ -355,7 +378,7 @@ export function createUkTransitPlugin(
 			try {
 				settings = parseSettings(c.settings);
 			} catch (error) {
-				c.health("down", (error as Error).message);
+				c.health("down", error as Error);
 				return;
 			}
 			plan(c, settings);

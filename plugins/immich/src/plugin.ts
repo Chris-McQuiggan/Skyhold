@@ -13,6 +13,7 @@ import {
 	type PluginDefinition,
 	type ProbeParams,
 	type ProbeResult,
+	hubReasons,
 } from "@skyhold/sdk";
 import { DiskCache } from "@skyhold/sdk/disk-cache";
 import { immichApi, supported } from "./api";
@@ -63,7 +64,11 @@ export function createImmichPlugin(deps: ImmichDeps = {}): PluginDefinition {
 				conn.down = true;
 				ctx.health(
 					"down",
-					`Immich ${v.major}.${v.minor}.${v.patch} is too old; 3.4 or later is needed`,
+					hubReasons.unsupportedVersion(
+						"Immich",
+						`${v.major}.${v.minor}.${v.patch}`,
+						"3.4",
+					),
 				);
 				return false;
 			}
@@ -75,8 +80,8 @@ export function createImmichPlugin(deps: ImmichDeps = {}): PluginDefinition {
 		} catch (error) {
 			if (error instanceof RestError && error.kind === "auth") {
 				conn.down = true;
-				ctx.health("down", "Immich rejected the API key");
-			} else ctx.health("degraded", "Immich unavailable");
+				ctx.health("down", hubReasons.rejected("Immich", "apiKey"));
+			} else ctx.health("degraded", hubReasons.unavailable("Immich"));
 			// The kind and status only: never the key, a URL with parameters or a response body.
 			ctx.log("warn", "Connecting to Immich failed", {
 				...failureFields(error),
@@ -147,13 +152,13 @@ export function createImmichPlugin(deps: ImmichDeps = {}): PluginDefinition {
 			try {
 				conn.settings = parseSettings(context.settings);
 			} catch (error) {
-				context.health("down", `Settings: ${(error as Error).message}`);
+				context.health("down", hubReasons.settings((error as Error).message));
 				return;
 			}
 			const settings = conn.s;
 			const key = context.credentials.apiKey;
 			if (!key) {
-				context.health("down", "No API key configured");
+				context.health("down", hubReasons.missing("apiKey"));
 				return;
 			}
 			conn.api = immichApi(settings.url, key, deps.fetch);

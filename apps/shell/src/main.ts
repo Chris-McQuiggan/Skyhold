@@ -31,15 +31,15 @@ import {
 	WebContentsView,
 } from "electron";
 import { toBridgePort } from "./bridge-port";
-import {
-	DEFAULT_UPDATE_REPOSITORY,
-	hostConfigPath,
-	loadHostConfig,
-	type HostConfig,
-} from "./config";
+import { hostConfigPath, loadHostConfig, type HostConfig } from "./config";
 import { startAdmin } from "./admin/start";
 import type { SignInMethod } from "./admin/contract";
-import { DEFAULT_DISCOVERY_PREFIX } from "@skyhold/core";
+import {
+	DEFAULT_DISCOVERY_PREFIX,
+	DEFAULT_NOTIFICATION_POLICY,
+	message,
+} from "@skyhold/core";
+import { HOST_DEFAULTS } from "./config-defaults";
 import { applyPendingUndo } from "./backup";
 import {
 	limitsFor,
@@ -149,24 +149,20 @@ function startMqtt(
 	const mqtt = config.mqtt;
 	if (!mqtt) return null;
 	core.notifications.setPolicy({
-		mqttAlarmAllowlist: (mqtt.alarmAllowlist ?? []).map(
-			(user) => `mqtt:${user}`,
-		),
-		allowUnidentifiedAlarms: mqtt.allowUnidentifiedAlarms === true,
+		mqttAlarmAllowlist:
+			mqtt.alarmAllowlist?.map((user) => `mqtt:${user}`) ??
+			DEFAULT_NOTIFICATION_POLICY.mqttAlarmAllowlist,
+		allowUnidentifiedAlarms:
+			mqtt.allowUnidentifiedAlarms ??
+			DEFAULT_NOTIFICATION_POLICY.allowUnidentifiedAlarms,
 	});
 	if (mqtt.allowUnidentifiedAlarms)
-		core.health.report(
-			"mqtt.alarms",
-			"adapter",
-			"degraded",
-			"Any MQTT client may raise alarms and interrupts",
-		);
-	core.health.report(
-		"mqtt",
-		"adapter",
-		"degraded",
-		"Connecting to the MQTT broker",
-	);
+		core.health.report("mqtt.alarms", "adapter", "degraded", [
+			message("problems.mqtt.anyClientAlarms"),
+		]);
+	core.health.report("mqtt", "adapter", "degraded", [
+		message("problems.mqtt.connecting"),
+	]);
 	const password = mqttPassword(credentials).value;
 	return connectMqttBridge(
 		{
@@ -181,7 +177,9 @@ function startMqtt(
 			commands: core.commands,
 			log: core.log.child("mqtt"),
 			homeAssistant: {
-				enabled: mqtt.homeAssistantDiscovery !== false,
+				enabled:
+					mqtt.homeAssistantDiscovery ??
+					HOST_DEFAULTS.mqtt.homeAssistantDiscovery,
 				...(mqtt.discoveryPrefix ? { prefix: mqtt.discoveryPrefix } : {}),
 			},
 			...(mqtt.baseTopic ? { baseTopic: mqtt.baseTopic } : {}),
@@ -191,7 +189,7 @@ function startMqtt(
 					"mqtt",
 					"adapter",
 					connected ? "ok" : "degraded",
-					connected ? undefined : "MQTT broker unreachable",
+					connected ? undefined : [message("problems.mqtt.unreachable")],
 				),
 		},
 	);
@@ -334,7 +332,7 @@ async function main(): Promise<void> {
 	});
 	const loaded = loadHostConfig(hostConfigPath(app.getPath("userData")));
 	let config: HostConfig = loaded.config;
-	const problem = loaded.problem;
+	const problems = loaded.messages;
 	const gc = watchGc();
 	const core = createCore({
 		instanceId: config.instanceId ?? instanceIdFromHostname(),
@@ -367,7 +365,7 @@ async function main(): Promise<void> {
 		offerSetup: kiosk || process.env.SKYHOLD_SETUP === "1",
 		...(config.webViews ? { webViewCap: config.webViews } : {}),
 	});
-	if (notice) core.health.report("store", "store", "degraded", notice);
+	if (notice) core.health.report("store", "store", "degraded", [notice]);
 	// A daily rotating snapshot of the database (ADR-009): checked hourly, taken once a day,
 	// and copied in a worker thread so its disk writes cannot hold up the core.
 	const copySnapshot = copyInWorker(join(here, "snapshot-worker.mjs"), dbPath);
@@ -386,11 +384,13 @@ async function main(): Promise<void> {
 	watchSounds(soundsDir(), (names) => core.sounds.setFiles(names));
 	// A forgotten settings PIN is reset from the host machine only (design 8).
 	if (process.env.SKYHOLD_RESET_PIN === "1") core.pin.reset();
-	if (problem) core.health.report("config", "adapter", "degraded", problem);
+	if (problems) core.health.report("config", "adapter", "degraded", problems);
 	const credentials = await openCredentialStore({
 		dir: app.getPath("userData"),
 		documents: store,
-		allowPlaintext: config.credentials?.allowPlaintext === true,
+		allowPlaintext:
+			config.credentials?.allowPlaintext ??
+			HOST_DEFAULTS.credentials.allowPlaintext,
 		safeStorage,
 		core,
 	});
@@ -400,8 +400,8 @@ async function main(): Promise<void> {
 			config.wifi
 				? {
 						ssid: config.wifi.ssid,
-						security: config.wifi.security ?? "wpa",
-						hidden: config.wifi.hidden === true,
+						security: config.wifi.security ?? HOST_DEFAULTS.wifi.security,
+						hidden: config.wifi.hidden ?? HOST_DEFAULTS.wifi.hidden,
 					}
 				: null,
 			wifiPassword(credentials),
@@ -410,7 +410,8 @@ async function main(): Promise<void> {
 	credentials?.onChange(publishWifi);
 	// Skyhold updates (ADR-026): checked daily, installed through the helper.
 	updater = new Updater({
-		repository: () => config.updates?.repository ?? DEFAULT_UPDATE_REPOSITORY,
+		repository: () =>
+			config.updates?.repository ?? HOST_DEFAULTS.updates.repository,
 		installed: app.getVersion(),
 		arch: debianArch(),
 		updatesDir: helper
@@ -432,19 +433,18 @@ async function main(): Promise<void> {
 		const s = updater.status();
 		// The health checklist shows a notice when an update is available (ADR-026).
 		if (s.available && s.version)
-			core.health.report(
-				"updates",
-				"adapter",
-				"degraded",
-				`Skyhold ${s.version} is available: Settings › System`,
-			);
+			core.health.report("updates", "adapter", "degraded", [
+				message("problems.updates.available", { version: s.version }),
+			]);
 		else core.health.clear("updates");
 	});
 	void updater.refreshHelper();
 	// A development run (not packaged) checks only on demand, unless the config asks: it would
 	// otherwise download a release over the version being worked on.
 	if (config.updates?.check ?? app.isPackaged)
-		updater.schedule(config.updates?.quietHour ?? null);
+		updater.schedule(
+			config.updates?.quietHour ?? HOST_DEFAULTS.updates.quietHour,
+		);
 	if (kiosk && !helper)
 		core.log.warn(
 			"The skyhold-system helper is not installed: the hub cannot reboot or install updates",
@@ -480,12 +480,9 @@ async function main(): Promise<void> {
 	let mqtt = startMqtt(core, config, credentials);
 	if (startup.safeMode) {
 		core.log.error("Safe mode: the last starts failed, so no plugin starts");
-		core.health.report(
-			"safe-mode",
-			"core",
-			"degraded",
-			"Skyhold stopped several times while starting, so plugins are off",
-		);
+		core.health.report("safe-mode", "core", "degraded", [
+			message("problems.safeMode"),
+		]);
 		core.system.setSafeMode(restart);
 	} else startPlugins(core, config, pluginHost);
 	// A retry starts an instance with the keys and settings saved since it started.
@@ -505,12 +502,9 @@ async function main(): Promise<void> {
 		limits: (id) => limitsFor(config, manifests, id),
 		warn: (id, message) =>
 			message
-				? core.health.report(
-						`plugin-memory:${id}`,
-						"plugin",
-						"degraded",
+				? core.health.report(`plugin-memory:${id}`, "plugin", "degraded", [
 						message,
-					)
+					])
 				: core.health.clear(`plugin-memory:${id}`),
 		restart: (id, reason) => core.plugins.overMemory(id, reason),
 		log: (level, message, data) => core.log[level](message, data),
@@ -535,10 +529,12 @@ async function main(): Promise<void> {
 				void core.idle.setPolicy(idlePolicyFrom(next.displayPower));
 			core.notifications.setPolicy({
 				defaultTimeoutMs: notificationTimeoutsFrom(next.notifications),
-				mqttAlarmAllowlist: (next.mqtt?.alarmAllowlist ?? []).map(
-					(user) => `mqtt:${user}`,
-				),
-				allowUnidentifiedAlarms: next.mqtt?.allowUnidentifiedAlarms === true,
+				mqttAlarmAllowlist:
+					next.mqtt?.alarmAllowlist?.map((user) => `mqtt:${user}`) ??
+					DEFAULT_NOTIFICATION_POLICY.mqttAlarmAllowlist,
+				allowUnidentifiedAlarms:
+					next.mqtt?.allowUnidentifiedAlarms ??
+					DEFAULT_NOTIFICATION_POLICY.allowUnidentifiedAlarms,
 			});
 		},
 		credentials,
@@ -551,10 +547,12 @@ async function main(): Promise<void> {
 					...(config.mqtt.baseTopic
 						? { baseTopic: config.mqtt.baseTopic }
 						: {}),
-					discoveryPrefix:
-						config.mqtt.homeAssistantDiscovery === false
-							? null
-							: (config.mqtt.discoveryPrefix ?? DEFAULT_DISCOVERY_PREFIX),
+					discoveryPrefix: !(
+						config.mqtt.homeAssistantDiscovery ??
+						HOST_DEFAULTS.mqtt.homeAssistantDiscovery
+					)
+						? null
+						: (config.mqtt.discoveryPrefix ?? DEFAULT_DISCOVERY_PREFIX),
 				},
 			);
 			core.health.clear("mqtt");
@@ -699,12 +697,9 @@ async function main(): Promise<void> {
 	});
 	wc.on("render-process-gone", (_event, details) => {
 		// Fail soft (design 9): the core keeps running; reload the UI.
-		core.health.report(
-			"ui",
-			"view",
-			"degraded",
-			`UI renderer ${details.reason}`,
-		);
+		core.health.report("ui", "view", "degraded", [
+			message("problems.ui.rendererGone", { reason: details.reason }),
+		]);
 		setTimeout(() => wc.reload(), 1000);
 	});
 	wc.on("did-finish-load", () => core.health.report("ui", "view", "ok"));

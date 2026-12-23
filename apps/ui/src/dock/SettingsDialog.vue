@@ -37,7 +37,7 @@ import AudioOutputSettings from "./AudioOutputSettings.vue";
 import TimeZoneSettings from "./TimeZoneSettings.vue";
 import SoundSettings from "./SoundSettings.vue";
 import SystemSettings from "./SystemSettings.vue";
-import { useProblems } from "./problems";
+import { useProblemLines, useProblems } from "./problems";
 
 export type SettingsTab =
 	"general" | "display" | "dock" | "media" | "security" | "system" | "status";
@@ -62,6 +62,7 @@ const { t } = useI18n();
 const invoke = useInvoke();
 const settings = useSettings();
 const problems = useProblems();
+const problemLines = useProblemLines();
 
 const current = ref<SettingsTab>("general");
 watch(
@@ -156,8 +157,8 @@ const unlock = () => void unlockWithPin(client);
 							<SkyIcon name="alert" :size="28" />
 							<span class="settings__status-text">
 								<strong>{{ item.id }}</strong>
-								<span>{{
-									item.reason ?? t(`settings.health.${item.status}`)
+								<span v-for="line in problemLines(item)" :key="line">{{
+									line
 								}}</span>
 							</span>
 							<SkyButton

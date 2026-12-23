@@ -32,6 +32,7 @@
 import { onMediaInterrupts } from "../services/media-interrupts";
 import type { WebWidgetDecl } from "@skyhold/sdk";
 import type { Clock } from "../clock";
+import { message, type HealthMessage } from "../services/health-text";
 import type { CommandRegistry } from "../commands/registry";
 import { CommandError } from "../commands/registry";
 import type { EventBus } from "../events";
@@ -191,7 +192,8 @@ export class WebWidgetService {
 	/** Instances whose health was last reported as not well. */
 	private unwell = new Set<string>();
 	/** What is wrong with an instance's web app, or null when nothing is; set by the core. */
-	onHealth: (instanceId: string, problem: string | null) => void = () => {};
+	onHealth: (instanceId: string, problem: HealthMessage | null) => void =
+		() => {};
 	/** Called when a web widget becomes audible, so other hub sources pause (ADR-022). */
 	onPlaying: () => void = () => {};
 	/** The shell's: put a press of the on-screen keyboard into a web view. */
@@ -422,13 +424,14 @@ export class WebWidgetService {
 
 	/** An instance is as well as its web apps: one with none open has nothing wrong. */
 	private reportHealth(views: Record<string, WebView>): void {
-		const problems = new Map<string, string>();
+		const problems = new Map<string, HealthMessage>();
 		for (const [id, v] of Object.entries(views)) {
 			const s = this.status.get(id);
 			const name = this.widgets.widgetType(v.type)?.name ?? v.type;
-			if (s?.crashed) problems.set(v.instanceId, `${name} stopped working`);
+			if (s?.crashed)
+				problems.set(v.instanceId, message("problems.web.crashed", { name }));
 			else if (s?.failed && !problems.has(v.instanceId))
-				problems.set(v.instanceId, `${name} could not be loaded`);
+				problems.set(v.instanceId, message("problems.web.failed", { name }));
 		}
 		for (const [id, problem] of problems) this.onHealth(id, problem);
 		for (const id of this.unwell)

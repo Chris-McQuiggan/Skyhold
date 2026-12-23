@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted } from "vue";
 import { useI18n } from "vue-i18n";
-import { formatDuration, formatTime } from "../i18n";
+import { formatDuration, formatTime, problemLines } from "../i18n";
 import { useOp } from "../use";
 
 const { t } = useI18n();
@@ -42,7 +42,9 @@ onMounted(load);
 		<ul v-else>
 			<li v-for="item in data.attention" :key="item.id">
 				<strong :class="`status-${item.status}`">{{ item.id }}</strong>
-				— {{ item.reason ?? t(`status.${item.status}`) }}
+				<span v-for="line in problemLines(item)" :key="line" class="line">{{
+					line
+				}}</span>
 			</li>
 		</ul>
 		<h2>{{ t("overview.address") }}</h2>
