@@ -87,7 +87,8 @@
 	"scripts": {
 		"build": "node build.mjs",
 		"typecheck": "tsc -p tsconfig.json",
-		"test": "vitest run"
+		"test": "vitest run",
+		"openapi:subset": "node scripts/openapi-subset.mjs"
 	},
 	"dependencies": {
 		"@skyhold/sdk": "workspace:*"

@@ -1,6 +1,6 @@
 /**
  * A fake Immich server for tests: a `fetch` answering the endpoints the plugin uses from
- * in-memory data shaped like Immich v3.4 responses (checked against
+ * in-memory data shaped like Immich v4.0 responses (checked against
  * `fixtures/openapi-subset.json`). No real keys or personal photos.
  */
 import type {
@@ -225,33 +225,36 @@ export function fakeImmich(): FakeImmich {
 					{ timeBucket: "2024-07-01T00:00:00.000Z", count: 1 },
 				]);
 			if (path === "/search/metadata") {
+				// Immich's `SearchFilter` for the fields the plugin sends; the cursor is opaque, here an offset.
+				const f = (body.filter ?? {}) as Record<
+					string,
+					{ eq?: unknown; any?: string[]; all?: string[] }
+				>;
 				let items = assets.filter((a) =>
-					body.visibility ? a.visibility === body.visibility : true,
+					f.visibility ? a.visibility === f.visibility.eq : true,
 				);
-				if (body.isFavorite) items = items.filter((a) => a.isFavorite);
-				if (body.type) items = items.filter((a) => a.type === body.type);
-				if (body.albumIds)
+				if (f.isFavorite?.eq) items = items.filter((a) => a.isFavorite);
+				if (f.type) items = items.filter((a) => a.type === f.type!.eq);
+				if (f.albumIds)
 					items = items.filter(
 						(a) => a.id === assets[0]!.id || a.id === assets[1]!.id,
 					);
-				if (body.personIds)
+				if (f.personIds?.all)
 					items = items.filter((a) =>
-						a.people?.some((p) => (body.personIds as string[]).includes(p.id)),
+						f.personIds!.all!.every((id) => a.people?.some((p) => p.id === id)),
 					);
-				if (body.city)
-					items = items.filter((a) => a.exifInfo?.city === body.city);
+				if (f.city)
+					items = items.filter((a) => a.exifInfo?.city === f.city!.eq);
 				const size = Number(body.size ?? 250);
-				const page = Number(body.page ?? 1);
-				const slice = items.slice((page - 1) * size, page * size);
+				const offset = Number(body.cursor ?? 0);
+				const slice = items.slice(offset, offset + size);
 				return json({
-					albums: { items: [], total: 0, count: 0, facets: [] },
 					assets: {
 						items: slice,
-						total: items.length,
 						count: slice.length,
-						facets: [],
-						nextCursor: null,
-						nextPage: page * size < items.length ? String(page + 1) : null,
+						nextCursor:
+							offset + size < items.length ? String(offset + size) : null,
+						nextPage: null,
 					},
 				});
 			}

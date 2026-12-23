@@ -122,10 +122,10 @@ describe("Immich photo search", () => {
 		const f = fake({
 			post: {
 				"/search/smart": () => ({
-					assets: { items: [a("s1")], nextPage: "2" },
+					assets: { items: [a("s1")], nextCursor: "c2", nextPage: null },
 				}),
 				"/search/metadata": () => ({
-					assets: { items: [a("m1")], nextPage: null, total: 1 },
+					assets: { items: [a("m1")], nextCursor: null, nextPage: null },
 				}),
 			},
 		});
@@ -140,27 +140,36 @@ describe("Immich photo search", () => {
 			place: { country: "UK", region: "Wales", city: "Cardiff" },
 			favourite: true,
 		} as never);
-		expect(smart).toMatchObject({ nextCursor: "2" });
+		expect(smart).toMatchObject({ nextCursor: "c2" });
 		expect(f.posted[0]).toEqual([
 			"/search/smart",
 			{
-				visibility: "timeline",
+				filter: {
+					visibility: { eq: "timeline" },
+					albumIds: { any: ["al"] },
+					personIds: { all: ["p2"] },
+					tagIds: { all: ["t1"] },
+					isFavorite: { eq: true },
+					type: { eq: "VIDEO" },
+					takenAt: {
+						gte: "2026-01-01T00:00:00.000Z",
+						lte: "2026-02-01T23:59:59.999Z",
+					},
+					country: { eq: "UK" },
+					state: { eq: "Wales" },
+					city: { eq: "Cardiff" },
+				},
 				withExif: true,
-				albumIds: ["al"],
-				type: "VIDEO",
-				takenAfter: "2026-01-01T00:00:00.000Z",
-				takenBefore: "2026-02-01T23:59:59.999Z",
-				personIds: ["p2"],
-				tagIds: ["t1"],
-				country: "UK",
-				state: "Wales",
-				city: "Cardiff",
-				isFavorite: true,
 				query: "beach",
 				size: 60,
-				page: 1,
 			},
 		]);
+		// The next page sends back the cursor Immich gave.
+		await createSearch(f.conn, features(true)).list({
+			text: "beach",
+			cursor: "c2",
+		} as never);
+		expect(f.posted[1]![1]).toMatchObject({ query: "beach", cursor: "c2" });
 		const meta = await createSearch(f.conn, features(false)).list({
 			text: "beach",
 			sources: [{ kind: "person", id: "p1" }],
@@ -169,25 +178,35 @@ describe("Immich photo search", () => {
 		} as never);
 		expect(meta).toEqual({
 			assets: [expect.objectContaining({ id: "m1" })],
-			total: 1,
 		});
-		expect(f.posted[1]![1]).toMatchObject({
-			personIds: ["p1", "p2"],
-			order: "asc",
+		expect(f.posted[2]![1]).toMatchObject({
+			filter: { personIds: { all: ["p1", "p2"] } },
+			orderBy: { field: "fileCreatedAt", direction: "asc" },
 		});
+		expect(f.posted[2]![1]).not.toHaveProperty("cursor");
 		await createSearch(f.conn, features()).list({
 			sources: [{ kind: "tag", id: "t" }],
 			tagIds: ["u"],
 			kinds: ["image"],
 		} as never);
-		expect(f.posted[2]![1]).toMatchObject({
-			tagIds: ["t", "u"],
-			type: "IMAGE",
+		expect(f.posted[3]![1]).toMatchObject({
+			filter: { tagIds: { all: ["t", "u"] }, type: { eq: "IMAGE" } },
 		});
 		await createSearch(f.conn, features()).list({
 			sources: [{ kind: "favourites", id: "" }],
 		} as never);
-		expect(f.posted[3]![1]).toMatchObject({ isFavorite: true, order: "desc" });
+		expect(f.posted[4]![1]).toMatchObject({
+			filter: { isFavorite: { eq: true } },
+			orderBy: { direction: "desc" },
+		});
+		// A person chosen as the source and again in the filter is sent once.
+		await createSearch(f.conn, features()).list({
+			sources: [{ kind: "person", id: "p1" }],
+			personIds: ["p1"],
+		} as never);
+		expect(f.posted[5]![1]).toMatchObject({
+			filter: { personIds: { all: ["p1"] } },
+		});
 	});
 
 	it("builds a slideshow from every page, sampling a source too large to read", async () => {
@@ -199,8 +218,7 @@ describe("Immich photo search", () => {
 					return {
 						assets: {
 							items: [a(`p${page}a`), a(`p${page}b`)],
-							nextPage: page < 3 ? String(page + 1) : null,
-							total: 6,
+							nextCursor: page < 3 ? `after-p${page}` : null,
 						},
 					};
 				},
@@ -210,6 +228,11 @@ describe("Immich photo search", () => {
 		const s = createSearch(f.conn, features());
 		const all = await s.deck({ filter: {} } as never);
 		expect(all.items).toHaveLength(6);
+		expect(f.posted.map(([, body]) => body.cursor)).toEqual([
+			undefined,
+			"after-p1",
+			"after-p2",
+		]);
 		expect(all.truncated).toBe(false);
 		page = 0;
 		const sampled = await s.deck({ filter: {}, limit: 2 } as never);
@@ -231,9 +254,8 @@ describe("Immich photo search", () => {
 			post: {
 				"/search/metadata": (body) => ({
 					assets: {
-						items: page(Number(body.page)),
-						nextPage: String(Number(body.page) + 1),
-						total: 1_000_000,
+						items: page(Number(body.cursor ?? 0)),
+						nextCursor: String(Number(body.cursor ?? 0) + 1),
 					},
 				}),
 				"/search/random": (body) => {
@@ -257,9 +279,8 @@ describe("Immich photo search", () => {
 			post: {
 				"/search/metadata": (body) => ({
 					assets: {
-						items: page(Number(body.page)),
-						nextPage: String(Number(body.page) + 1),
-						total: 1_000_000,
+						items: page(Number(body.cursor ?? 0)),
+						nextCursor: String(Number(body.cursor ?? 0) + 1),
 					},
 				}),
 				"/search/random": (body) => {
@@ -281,7 +302,7 @@ describe("Immich photo search", () => {
 			get: { "/view/folder": () => [a("f1"), a("shared")] },
 			post: {
 				"/search/metadata": () => ({
-					assets: { items: [a("shared"), a("al1")], nextPage: null, total: 2 },
+					assets: { items: [a("shared"), a("al1")], nextCursor: null },
 				}),
 			},
 		});

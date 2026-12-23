@@ -36,7 +36,8 @@ export interface IExif {
 
 export interface IPerson {
 	id: string;
-	name: string;
+	/** `null` for an unnamed person from Immich 4.0 (`""` before). */
+	name: string | null;
 	isHidden?: boolean;
 	isFavorite?: boolean;
 }
@@ -284,7 +285,7 @@ export function detail(
 		if (f.person?.id) boxes.set(f.person.id, box);
 	}
 	const people = (a.people ?? [])
-		.filter((p) => p.name && !p.isHidden)
+		.filter((p): p is IPerson & { name: string } => !!p.name && !p.isHidden)
 		.map((p) => ({
 			id: p.id,
 			name: p.name,

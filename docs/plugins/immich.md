@@ -278,9 +278,13 @@ Immich REST API, authenticated with the `x-api-key` header. Official references:
 [OpenAPI document](https://github.com/immich-app/immich/blob/main/open-api/immich-openapi-specs.json)
 and [obtaining an API key](https://docs.immich.app/features/command-line-interface/#obtain-the-api-key).
 
-**Supported versions.** Immich v3.4 (current release v3.4.2). The plugin reads
-`GET /api/server/version` at startup and reports `down` with a reason below the minimum. The
-endpoints below were checked against the v3.4.2 OpenAPI document.
+**Supported versions.** Immich v3.4 and v4.0 (current release v4.0.1). The plugin reads
+`GET /api/server/version` at startup and reports `down` with a reason below v3.4. The endpoints
+below were checked against the v3.4.2 and v4.0.1 OpenAPI documents (v4 publishes OpenAPI 3.1).
+None of the v4 breaking changes affects the plugin: search responses lost `total`, `albums` and
+`facets` (unused), the `original` thumbnail size and the asset's `resized` went (never used), and
+empty text fields such as an unnamed person's name are now `null` rather than `""` (both are
+treated as absent).
 
 | Purpose                    | Endpoint                                                                  | Permission                 |
 | -------------------------- | ------------------------------------------------------------------------- | -------------------------- |
@@ -291,7 +295,7 @@ endpoints below were checked against the v3.4.2 OpenAPI document.
 | Tags                       | `GET /api/tags`                                                           | `tag.read`                 |
 | Folders                    | `GET /api/view/folder/unique-paths`, `GET /api/view/folder?path=`         | `folder.read`              |
 | Timeline                   | `GET /api/timeline/buckets`                                               | `asset.read`               |
-| Lists, search and decks    | `POST /api/search/metadata` (cursor paging, up to 1000 per page)          | `asset.read`               |
+| Lists, search and decks    | `POST /api/search/metadata` (`filter`, cursor paging, up to 1000 a page)  | `asset.read`               |
 | Large-source sampling      | `POST /api/search/random`                                                 | `asset.read`               |
 | Description search         | `POST /api/search/smart` (only when `smartSearch` is enabled)             | `asset.read`               |
 | Asset detail               | `GET /api/assets/{id}` (EXIF, people, tags)                               | `asset.read`               |
@@ -391,7 +395,9 @@ Health states are the core's `ok | degraded | down` ([design 5.4](../skyhold.md#
 
 ## Implementation notes
 
-Checked against a fake server and a real Immich 3.4.1 server (not yet on the panel):
+Checked against a fake server, against a real Immich 3.4.1 server on the panel (qualification
+checks 9.10 to 9.14), and on a development machine against real Immich 3.4.2 and 4.0 servers
+after the move to `filter` and cursor search:
 
 - **`GET /api/memories`** takes `for` as a plain date (`YYYY-MM-DD`); Immich 3.4 answers 400 to a
   full timestamp, which made the plugin report itself unavailable at start-up. It sends the date
@@ -413,7 +419,11 @@ Checked against a fake server and a real Immich 3.4.1 server (not yet on the pan
   the EXIF size, swapped for orientations 5 to 8. It takes Immich's own `width` and `height` as
   already oriented.
 - **Search:** metadata search by source, dates, place and favourites; description search only
-  when the server reports `smartSearch`. Several sources in one list use the first; decks merge
+  when the server reports `smartSearch`. Requests use Immich's `filter` object, `orderBy` and the
+  opaque `cursor` (v3.2 and later), not the top-level fields and `page` numbers deprecated in
+  v3.2. People and tags use `all`, as those fields did, and a tag also matches its sub-tags. Immich
+  3.x returns no cursor for description search in this form, so there it shows one page; 4.0
+  pages it. Several sources in one list use the first; decks merge
   every source. People and tag filters from the detail view open that source's list.
 - **Photo detail:** pinch, double-tap and **Zoom in** and **Zoom out** (up to 5
   times; the full-size image loads once zoomed, and the screen one stays until it has); a finger pans
@@ -423,9 +433,11 @@ Checked against a fake server and a real Immich 3.4.1 server (not yet on the pan
   doorbell, the one-audible-source rule and Now playing apply. The session's title is only "Video",
   because it may leave the hub and photo details must not. No place is kept and no progress sent.
 - In `pnpm dev:ui` there is no media path, so the Photos element keeps its placeholder there.
-- `test/fixtures/openapi-subset.json` records the schema fields and query parameters the plugin
-  uses, from the OpenAPI document on Immich's main branch (3.4.0-rc.0 at the time); recheck
-  against v3.4.2.
+- `test/fixtures/openapi-subset.json` records the paths, query parameters and schema fields the
+  plugin uses, with each schema's deprecated fields, from the v4.0.1 OpenAPI document. The tests
+  fail if a request sends a field missing from it or deprecated in it. To recheck against a new
+  release, download that tag's `open-api/immich-openapi-specs.json` and run
+  `pnpm --filter @skyhold/plugin-immich openapi:subset <file> <tag>`.
 
 ## Future work
 
@@ -443,21 +455,22 @@ Checked against a fake server and a real Immich 3.4.1 server (not yet on the pan
 - [x] ADR-019 and ADR-020 implemented.
 - [x] Connects with a scoped API key, checks the server version and features, and reports the
       `features` the key allows.
-- [ ] The ambient element shows a shuffled, non-repeating slideshow from the configured sources,
+- [x] The ambient element shows a shuffled, non-repeating slideshow from the configured sources,
       with face-aware cropping, portrait (or landscape) pairing and cross-fades without partial
       images.
-- [ ] Live photo motion plays once, muted; videos are skipped unless enabled.
+- [x] Live photo motion plays once, muted; videos are skipped unless enabled.
 - [x] `photos.next`, `previous`, `pause`, `resume`, `show` and `restore` work from the UI and
       MQTT, and `photos.show` by a person's name changes the slideshow without changing settings.
-- [ ] The slideshow keeps running from the cache while Immich is unreachable (`degraded`); a
+- [x] The slideshow keeps running from the cache while Immich is unreachable (`degraded`); a
       rejected key reports `down` without retrying.
-- [ ] The Photos widget browses the timeline, albums, people, tags, folders and places, searches,
+- [x] The Photos widget browses the timeline, albums, people, tags, folders and places, searches,
       and resumes where it was left within the resume window.
-- [ ] The detail view shows date and time with time zone, place, people, tags, albums,
+- [x] The detail view shows date and time with time zone, place, people, tags, albums,
       description and camera details, and plays videos through the media session.
 - [ ] Video playback verified on the Raspberry Pi 5 with Immich-transcoded H.264 at 1080p
       (non-blocking, [design section 13](../skyhold.md#13-hardware-qualification)).
 - [x] The API key never reaches the renderer or the logs; no Immich URL reaches the renderer.
 - [ ] Tests run against a fake Immich server built from recorded responses of the pinned version,
       with no real keys or personal photos in fixtures.
-- [ ] Checked against a real Immich instance, read-only.
+- [x] Checked against a real Immich instance, read-only (3.4.1 on the panel; 3.4.2 and 4.0 on a
+      development machine).
