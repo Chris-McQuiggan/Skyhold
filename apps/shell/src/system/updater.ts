@@ -19,7 +19,16 @@ import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { UpdateController, UpdatesState } from "@skyhold/core";
+import {
+	ExplainedError,
+	logText,
+	message,
+	saysOf,
+	type HealthMessage,
+	type HealthParam,
+	type UpdateController,
+	type UpdatesState,
+} from "@skyhold/core";
 import { VERSION_PATTERN, type UpdateState } from "@skyhold/system/protocol";
 import {
 	packageName,
@@ -27,6 +36,14 @@ import {
 	VerifyError,
 } from "@skyhold/system/verify";
 import type { HelperClient } from "./helper-client";
+
+/** An update problem, worded from the shipped locale files (ADR-043). */
+const updates = (key: string, params?: Record<string, HealthParam>) =>
+	message(`problems.updates.${key}`, params);
+const fail = (key: string, params?: Record<string, HealthParam>) => {
+	const says = updates(key, params);
+	return new ExplainedError(says, logText([says]));
+};
 
 /** A GitHub repository, `owner/name`. */
 export const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
@@ -170,7 +187,7 @@ export class Updater implements UpdateController {
 				...(s.last ? { last: s.last } : {}),
 			};
 			let canRollback = false;
-			let blocked: string | undefined;
+			let blocked: HealthMessage | undefined;
 			if (s.previous) {
 				const deb = join(
 					this.d.updatesDir,
@@ -184,18 +201,18 @@ export class Updater implements UpdateController {
 						)
 					: null;
 				const reads = field ? parseDataVersions(field) : null;
-				if (!existsSync(deb))
-					blocked =
-						"The earlier version's package is not on this hub (it was not installed by an update); restore a backup to go back";
-				else if (!reads)
-					blocked =
-						"The earlier version does not say which data it reads; restore a backup to go back";
+				if (!existsSync(deb)) blocked = updates("rollbackNoPackage");
+				else if (!reads) blocked = updates("rollbackUnknownData");
 				else if (!readsAll(reads, this.d.documentVersions))
-					blocked =
-						"The earlier version cannot read today's data; restore a backup to go back";
+					blocked = updates("rollbackCannotRead");
 				else canRollback = true;
 			}
-			this.set({ ...patch, canRollback, rollbackBlocked: blocked });
+			this.set({
+				...patch,
+				canRollback,
+				rollbackBlocked: blocked && logText([blocked]),
+				rollbackBlockedSays: blocked,
+			});
 		} catch (error) {
 			this.d.log.warn("Could not read the system helper's update state", {
 				error: (error as Error).message,
@@ -205,7 +222,7 @@ export class Updater implements UpdateController {
 
 	async check(): Promise<UpdatesState> {
 		if (this.state.busy) return this.status();
-		this.set({ busy: true, problem: undefined });
+		this.set({ busy: true, problem: undefined, problemSays: undefined });
 		// Know the kept earlier version first, so the clean-up after a download keeps it.
 		await this.refreshHelper();
 		// The stage a failure is logged under: checking GitHub, or fetching what it found.
@@ -234,7 +251,11 @@ export class Updater implements UpdateController {
 				stage === "check" ? "Update check failed" : "Update download failed",
 				{ error: message },
 			);
-			this.set({ checkedAt: this.now(), problem: message });
+			this.set({
+				checkedAt: this.now(),
+				problem: message,
+				problemSays: saysOf(error),
+			});
 		} finally {
 			this.set({ busy: false });
 		}
@@ -244,23 +265,18 @@ export class Updater implements UpdateController {
 
 	private async latest(): Promise<Release | null> {
 		const repository = this.d.repository();
-		if (!REPOSITORY.test(repository))
-			throw new Error("The update repository is not valid");
+		if (!REPOSITORY.test(repository)) throw fail("badRepository");
 		const r = await this.fetch(`${API}/repos/${repository}/releases/latest`, {
 			headers: this.headers("application/vnd.github+json"),
 			signal: AbortSignal.timeout(30_000),
 		});
 		if (r.status === 404) {
 			// GitHub answers 404 for a private repository without a token, as for one with none.
-			if (!this.d.token())
-				throw new Error(
-					`No release found in ${repository}. If the repository is private, set a token for updates`,
-				);
+			if (!this.d.token()) throw fail("noRelease", { repository });
 			return null;
 		}
-		if (r.status === 401 || r.status === 403)
-			throw new Error("GitHub refused the update token");
-		if (!r.ok) throw new Error(`GitHub answered HTTP ${r.status}`);
+		if (r.status === 401 || r.status === 403) throw fail("tokenRefused");
+		if (!r.ok) throw fail("httpStatus", { status: r.status });
 		const body = (await r.json()) as {
 			tag_name?: string;
 			body?: string;
@@ -293,29 +309,24 @@ export class Updater implements UpdateController {
 		);
 		if (r.status >= 300 && r.status < 400) {
 			const location = r.headers.get("location");
-			if (!location) throw new Error("GitHub redirected without a location");
+			if (!location) throw fail("noLocation");
 			r = await this.fetch(location, {
 				headers: { "User-Agent": "skyhold-updater" },
 				signal: AbortSignal.timeout(10 * 60_000),
 			});
 		}
-		if (!r.ok)
-			throw new Error(`Downloading a release file failed (HTTP ${r.status})`);
+		if (!r.ok) throw fail("downloadFailed", { status: r.status });
 		return Buffer.from(await r.arrayBuffer());
 	}
 
 	private async download(release: Release): Promise<void> {
-		if (!this.d.arch)
-			throw new Error("Packages are not built for this architecture");
+		if (!this.d.arch) throw fail("noArchitecture");
 		const publicKeyPem = this.d.publicKey();
-		if (!publicKeyPem)
-			throw new Error(
-				`Skyhold ${release.version} is available, but this hub cannot verify it, so it is not downloaded: the release signing key that comes with the installed package is missing. When running from source, set SKYHOLD_RELEASE_KEY to a copy of the key.`,
-			);
+		if (!publicKeyPem) throw fail("noKey", { version: release.version });
 		const file = packageName(release.version, this.d.arch);
 		const names = [file, "SHA256SUMS", "SHA256SUMS.sig"];
 		for (const n of names)
-			if (!release.assets.has(n)) throw new Error(`The release has no ${n}`);
+			if (!release.assets.has(n)) throw fail("missingAsset", { file: n });
 		const dir = join(this.d.updatesDir, release.version);
 		await mkdir(dir, { recursive: true, mode: 0o750 });
 		const have = (await readdir(dir).catch(() => [] as string[])).filter((n) =>
@@ -335,9 +346,9 @@ export class Updater implements UpdateController {
 		} catch (error) {
 			await rm(dir, { recursive: true, force: true });
 			if (error instanceof VerifyError)
-				throw new Error(
+				throw new ExplainedError(
+					updates("verifyFailed"),
 					`The downloaded update failed its check: ${error.message}`,
-					{ cause: error },
 				);
 			throw error;
 		}
@@ -361,9 +372,8 @@ export class Updater implements UpdateController {
 	}
 
 	async install(): Promise<void> {
-		if (!this.d.helper) throw new Error("Installing needs the system helper");
-		if (!this.state.version || !this.state.downloaded)
-			throw new Error("No verified update is ready to install");
+		if (!this.d.helper) throw fail("installNeedsHelper");
+		if (!this.state.version || !this.state.downloaded) throw fail("notReady");
 		this.d.log.warn("Installing a Skyhold update", {
 			version: this.state.version,
 		});
@@ -382,7 +392,7 @@ export class Updater implements UpdateController {
 	}
 
 	async rollback(): Promise<void> {
-		if (!this.d.helper) throw new Error("Going back needs the system helper");
+		if (!this.d.helper) throw fail("rollbackNeedsHelper");
 		this.d.log.warn("Rolling Skyhold back", { to: this.state.previous });
 		this.set({ busy: true });
 		try {

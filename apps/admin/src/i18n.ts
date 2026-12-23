@@ -5,16 +5,18 @@
  */
 import { ref } from "vue";
 import { createI18n } from "vue-i18n";
-import { healthLines, type HealthMessage } from "@skyhold/core";
+import { healthLines, healthText, type HealthMessage } from "@skyhold/core";
 import enGB from "../locales/en-GB/admin.json";
 // Health text, shared with the panel and the hub log (ADR-043).
 import problemsEnGB from "../../../packages/core/locales/en-GB/problems.json";
+// The hub's own API text, shipped with the shell, which logs from the same file (ADR-043).
+import apiEnGB from "../../shell/locales/en-GB/api.json";
 
 export const i18n = createI18n({
 	legacy: false,
 	locale: "en-GB",
 	fallbackLocale: "en-GB",
-	messages: { "en-GB": { ...enGB, problems: problemsEnGB } },
+	messages: { "en-GB": { ...enGB, problems: problemsEnGB, api: apiEnGB } },
 });
 
 /**
@@ -37,6 +39,28 @@ export function problemLines(item: {
 /** Messages from the hub (ADR-043), a line each in the console's language. */
 export function messageLines(messages: HealthMessage[]): string[] {
 	return problemLines({ status: "", messages });
+}
+
+/** One message from the hub in the console's language (ADR-043), or its English when it has none. */
+export function saysText(
+	says: HealthMessage | undefined,
+	english: string,
+): string;
+export function saysText(
+	says: HealthMessage | undefined,
+	english: string | undefined,
+): string | undefined;
+export function saysText(
+	says: HealthMessage | undefined,
+	english: string | undefined,
+): string | undefined {
+	if (!says) return english;
+	const { t, te, locale } = i18n.global;
+	return healthText(
+		says,
+		(key, named) => (te(key) ? t(key, named) : undefined),
+		locale.value,
+	);
 }
 
 /** The hub's time zone, from its settings once loaded. */

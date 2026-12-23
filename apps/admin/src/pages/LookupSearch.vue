@@ -8,6 +8,7 @@ import type { LookupItem } from "@skyhold/sdk";
 import { computed, onBeforeUnmount, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { op } from "../api";
+import { saysText } from "../i18n";
 import { message } from "../use";
 
 const props = withDefaults(
@@ -54,7 +55,7 @@ async function ask(query?: string) {
 		} else {
 			items.value = [];
 			notice.value = "";
-			error.value = r.message;
+			error.value = saysText("says" in r ? r.says : undefined, r.message);
 		}
 	} catch (e) {
 		if (mine === asked) error.value = message(e);

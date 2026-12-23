@@ -4,6 +4,13 @@
  * sets cookies, serves the GUI's static files and limits request rates. Everything else goes to
  * the admin host through a `HostLink`; the server holds no state and never sees the password hash.
  */
+import { api, englishOf, protocol } from "./errors";
+
+const backupTooLargeSays = api("backup.tooLarge", { size: "100 MB" });
+const backupTooLarge = {
+	message: englishOf(backupTooLargeSays),
+	details: { says: backupTooLargeSays },
+};
 import {
 	createServer as createHttpServer,
 	type IncomingMessage,
@@ -150,7 +157,7 @@ export function createAdminServer(
 		void handle(req, res).catch(() => {
 			if (!res.headersSent)
 				send(res, 500, {
-					error: { code: "internal", message: "Server error" },
+					error: { ...protocol("internal") },
 				});
 			else res.destroy();
 		});
@@ -235,22 +242,20 @@ export function createAdminServer(
 		if (client.viaProxy && req.headers["x-forwarded-proto"] !== "https")
 			return send(res, 400, {
 				error: {
-					code: "proxy-https-required",
-					message: "The proxy must send X-Forwarded-Proto: https",
+					...protocol("proxy-https-required"),
 				},
 			});
 		if (!allowed(client.address, ranges()))
 			return send(res, 403, {
 				error: {
-					code: "address-not-allowed",
-					message: "This address may not use the admin remote",
+					...protocol("address-not-allowed"),
 				},
 			});
 		if (!rateOk(client.address))
 			return send(
 				res,
 				429,
-				{ error: { code: "rate-limited", message: "Too many requests" } },
+				{ error: { ...protocol("rate-limited") } },
 				{ "Retry-After": "1" },
 			);
 
@@ -274,7 +279,7 @@ export function createAdminServer(
 		if (path === "/healthz") {
 			if (!settings.healthz || method !== "GET")
 				return send(res, 404, {
-					error: { code: "not-found", message: "Not found" },
+					error: { ...protocol("not-found") },
 				});
 			const r = await link.request(
 				{ ...ctx, sessionId: undefined },
@@ -326,7 +331,7 @@ export function createAdminServer(
 				const op = DOWNLOADS[path.slice("/api/download/".length)];
 				if (!op)
 					return send(res, 404, {
-						error: { code: "not-found", message: "Not found" },
+						error: { ...protocol("not-found") },
 					});
 				const args = Object.fromEntries(
 					[...url.searchParams].filter(([k]) =>
@@ -341,8 +346,7 @@ export function createAdminServer(
 					405,
 					{
 						error: {
-							code: "method-not-allowed",
-							message: "Method not allowed",
+							...protocol("method-not-allowed"),
 						},
 					},
 					{ Allow: "GET, POST" },
@@ -353,16 +357,13 @@ export function createAdminServer(
 				req.headers["x-skyhold-admin"] !== "1"
 			)
 				return send(res, 403, {
-					error: { code: "cross-site", message: "Request refused" },
+					error: { ...protocol("cross-site") },
 				});
 			if (path === "/api/upload/backup") {
 				const data = await readBody(req, MAX_UPLOAD);
 				if (data === null)
 					return send(res, 413, {
-						error: {
-							code: "too-large",
-							message: "A backup file is at most 100 MB",
-						},
+						error: { code: "too-large", ...backupTooLarge },
 					});
 				return reply(
 					await link.request(ctx, {
@@ -376,12 +377,12 @@ export function createAdminServer(
 				!/^application\/json\b/.test(String(req.headers["content-type"] ?? ""))
 			)
 				return send(res, 415, {
-					error: { code: "json-required", message: "Send JSON" },
+					error: { ...protocol("json-required") },
 				});
 			const raw = await readBody(req, JSON_LIMIT);
 			if (raw === null)
 				return send(res, 413, {
-					error: { code: "too-large", message: "The request is too large" },
+					error: { ...protocol("too-large") },
 				});
 			let body: Record<string, unknown>;
 			try {
@@ -390,7 +391,7 @@ export function createAdminServer(
 					throw new Error();
 			} catch {
 				return send(res, 400, {
-					error: { code: "bad-json", message: "The request is not valid JSON" },
+					error: { ...protocol("bad-json") },
 				});
 			}
 			switch (path) {
@@ -432,12 +433,12 @@ export function createAdminServer(
 			if (op)
 				return reply(await link.request(ctx, { kind: "op", op, args: body }));
 			return send(res, 404, {
-				error: { code: "not-found", message: "Not found" },
+				error: { ...protocol("not-found") },
 			});
 		}
 		if (method !== "GET" && method !== "HEAD")
 			return send(res, 405, {
-				error: { code: "method-not-allowed", message: "Method not allowed" },
+				error: { ...protocol("method-not-allowed") },
 			});
 		return serveStatic(res, path, method === "HEAD");
 	}
@@ -447,7 +448,7 @@ export function createAdminServer(
 		let file = asset ? resolveStatic(init.staticRoot, path) : null;
 		if (asset && !file)
 			return send(res, 404, {
-				error: { code: "not-found", message: "Not found" },
+				error: { ...protocol("not-found") },
 			});
 		// Every GUI route (/, /login, /account/password, /config …) is the single page.
 		file ??= resolveStatic(init.staticRoot, "index.html")!;
@@ -464,7 +465,7 @@ export function createAdminServer(
 			});
 			res.end(head ? undefined : body);
 		} catch {
-			send(res, 404, { error: { code: "not-found", message: "Not found" } });
+			send(res, 404, { error: { ...protocol("not-found") } });
 		}
 	}
 

@@ -15,6 +15,8 @@
  * `undo` puts back. Whole-file replacement (the database) happens at the next start, before the
  * database is opened.
  */
+import type { HealthMessage } from "@skyhold/core";
+import { api, englishOf } from "./admin/errors";
 import { gunzipSync, gzipSync } from "node:zlib";
 import {
 	cpSync,
@@ -92,9 +94,10 @@ export class BackupError extends Error {
 			| "invalid"
 			| "wrong-passphrase"
 			| "passphrase",
-		message: string,
+		/** What went wrong (ADR-043); its English, from the shipped file, is the message. */
+		readonly says: HealthMessage,
 	) {
-		super(message);
+		super(englishOf(says));
 		this.name = "BackupError";
 	}
 }
@@ -137,7 +140,7 @@ export async function createBackup(input: {
 	let sealed: SealedCredentials | null = null;
 	if (input.passphrase !== undefined && input.passphrase !== "") {
 		const problem = checkPassphrase(input.passphrase);
-		if (problem) throw new BackupError("passphrase", problem);
+		if (problem) throw new BackupError("passphrase", problem.says);
 		const contents: SealedContents = {
 			credentials: input.credentials,
 			documents: pick(SEALED_DOCUMENTS),
@@ -170,7 +173,10 @@ export function parseBackup(
 	},
 ): ParsedBackup {
 	if (data.byteLength > MAX_BACKUP_BYTES)
-		throw new BackupError("too-large", "A backup file is at most 100 MB");
+		throw new BackupError(
+			"too-large",
+			api("backup.tooLarge", { size: "100 MB" }),
+		);
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(
@@ -179,33 +185,33 @@ export function parseBackup(
 			),
 		);
 	} catch {
-		throw new BackupError("not-a-backup", "This is not a Skyhold backup file");
+		throw new BackupError("not-a-backup", api("backup.notBackup"));
 	}
 	const file = isObject(parsed) ? parsed : {};
 	const { version, appVersion, documents, config } = file;
 	if (file.format !== BACKUP_FORMAT || typeof version !== "number")
-		throw new BackupError("not-a-backup", "This is not a Skyhold backup file");
+		throw new BackupError("not-a-backup", api("backup.notBackup"));
 	if (version > BACKUP_VERSION)
-		throw new BackupError(
-			"newer-version",
-			"This backup was made by a newer Skyhold; update this hub first",
-		);
+		throw new BackupError("newer-version", api("backup.newer"));
 	if (
 		typeof appVersion === "string" &&
 		compareVersions(appVersion, current.appVersion) > 0
 	)
 		throw new BackupError(
 			"newer-version",
-			`This backup was made by Skyhold ${appVersion.slice(0, 20)}, newer than this hub's ${current.appVersion}; update this hub first`,
+			api("backup.newerVersion", {
+				version: appVersion.slice(0, 20),
+				current: current.appVersion,
+			}),
 		);
 	if (!documents || typeof documents !== "object")
-		throw new BackupError("invalid", "The backup's settings are missing");
+		throw new BackupError("invalid", api("backup.noSettings"));
 	const checked: ParsedBackup["documents"] = {};
 	for (const [key, doc] of Object.entries(documents)) {
 		if (!(PLAIN_DOCUMENTS as readonly string[]).includes(key))
 			throw new BackupError(
 				"invalid",
-				`The backup holds an unexpected part (${key.slice(0, 40)})`,
+				api("backup.unexpectedPart", { part: key.slice(0, 40) }),
 			);
 		const known = current.documentVersions[key];
 		const { schemaVersion, value } = isObject(doc) ? doc : {};
@@ -214,14 +220,11 @@ export function parseBackup(
 			typeof schemaVersion !== "number" ||
 			schemaVersion > known
 		)
-			throw new BackupError(
-				"newer-version",
-				"This backup holds data from a newer Skyhold; update this hub first",
-			);
+			throw new BackupError("newer-version", api("backup.newerData"));
 		checked[key] = { schemaVersion, value };
 	}
 	if (config !== null && typeof config !== "string")
-		throw new BackupError("invalid", "The backup's configuration is not valid");
+		throw new BackupError("invalid", api("backup.configInvalid"));
 	return {
 		format: BACKUP_FORMAT,
 		version,
@@ -269,11 +272,8 @@ export async function openSealed(
 		opened = await openCredentials(file.sealed, passphrase);
 	} catch (error) {
 		if ((error as { code?: string }).code === "wrong-passphrase")
-			throw new BackupError(
-				"wrong-passphrase",
-				"The backup passphrase is not right",
-			);
-		throw new BackupError("invalid", "The backup's sealed part is not valid");
+			throw new BackupError("wrong-passphrase", api("backup.wrongPassphrase"));
+		throw new BackupError("invalid", api("backup.sealedInvalid"));
 	}
 	const credentials: SealedContents["credentials"] = {};
 	if (isObject(opened.credentials))
@@ -309,14 +309,11 @@ export function restoredConfig(
 	try {
 		parsed = parseJsonc(backupConfig);
 	} catch {
-		throw new BackupError(
-			"invalid",
-			"The backup's configuration is not valid JSONC",
-		);
+		throw new BackupError("invalid", api("backup.configNotJson"));
 	}
 	// Anything but an object would restore as an empty configuration.
 	if (!isObject(parsed))
-		throw new BackupError("invalid", "The backup's configuration is not valid");
+		throw new BackupError("invalid", api("backup.configInvalid"));
 	const { admin: _ignored, ...rest } = parsed;
 	return current.admin ? { ...rest, admin: current.admin } : rest;
 }
@@ -367,7 +364,7 @@ export function latestSafetyCopy(
 /** Ask the next start to put the newest safety copy back. */
 export function scheduleUndo(dataDir: string): number {
 	const copy = latestSafetyCopy(dataDir);
-	if (!copy) throw new BackupError("invalid", "There is no restore to undo");
+	if (!copy) throw new BackupError("invalid", api("backup.nothingToUndo"));
 	writeFileSync(
 		join(dataDir, SAFETY_DIR, UNDO_MARKER),
 		JSON.stringify({ copy: copy.at }),

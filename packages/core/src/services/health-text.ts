@@ -127,3 +127,26 @@ export function healthLines(
 		return item.messages.map((m) => healthText(m, translate, locale));
 	return item.reason ? [item.reason] : [];
 }
+
+/**
+ * An error that says why in the reader's language (`says`) as well as in English (its message,
+ * which is what is logged). Any error may carry `says`; one without it shows its English.
+ */
+export class ExplainedError extends Error {
+	constructor(
+		readonly says: HealthMessage,
+		english: string,
+	) {
+		super(english);
+	}
+}
+
+/** The message an error carries for people, if it has one. */
+export function saysOf(error: unknown): HealthMessage | undefined {
+	const says = (error as { says?: unknown } | null)?.says;
+	return says &&
+		typeof says === "object" &&
+		typeof (says as HealthMessage).key === "string"
+		? (says as HealthMessage)
+		: undefined;
+}

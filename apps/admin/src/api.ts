@@ -21,7 +21,11 @@ export class ApiError extends Error {
 		readonly status: number,
 		readonly code: string,
 		message: string,
-		readonly details?: { problems?: string[]; messages?: HealthMessage[] },
+		readonly details?: {
+			problems?: string[];
+			messages?: HealthMessage[];
+			says?: HealthMessage;
+		},
 		readonly retryAfterMs?: number,
 	) {
 		super(message);
@@ -55,7 +59,11 @@ async function read<T>(r: Response): Promise<T> {
 		error?: {
 			code: string;
 			message: string;
-			details?: { problems?: string[]; messages?: HealthMessage[] };
+			details?: {
+				problems?: string[];
+				messages?: HealthMessage[];
+				says?: HealthMessage;
+			};
 			retryAfterMs?: number;
 		};
 	};

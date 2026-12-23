@@ -41,6 +41,10 @@ raised error as their reason rather than a prepared message.
 - **English is always the fallback:** a raised error is a valid reason, and its message is the
   text. When no locale has the key, people see the text, and the log always records it. The host
   checks keys, params and text, and drops any reason that does not pass in favour of the English.
+- **The admin remote's own text** follows the same rule: an operation error, a credential store
+  notice, an update problem or a backup restore error is a message. Its English, which the audit
+  log and the hub log record, comes from a shipped file of the hub's own that the admin console
+  reads too. The admin server's protocol errors are worded by their error code.
 - **Schema errors** name the keyword that failed and what it asked for, so validation problems
   can be shown in any language. English messages stay for logs and plugin authors.
 
@@ -65,8 +69,8 @@ raised error as their reason rather than a prepared message.
   English until the plugins ship locale files.
 - Technical detail inside a message (an error from a service, a manifest problem, a system error
   code) stays in English.
-- Text the admin remote shows from its own API (operation errors, credential store notices,
-  update status, backup restore errors) is not covered by this change and is still English.
+- The audit log and the hub log stay in English by design, including the detail an audit record
+  shows on the Security page.
 
 ## Alternatives Considered
 

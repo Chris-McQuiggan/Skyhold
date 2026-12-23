@@ -2,7 +2,7 @@ import { gzipSync } from "node:zlib";
 import { LOG_LEVELS, redact, type LogEntry } from "@skyhold/core";
 import { DEFAULT_UPDATE_REPOSITORY } from "../../config";
 import type { Download, LogsFilter } from "../contract";
-import { AdminError, notAvailable } from "../errors";
+import { AdminError, api, notAvailable, passOn } from "../errors";
 import type { AdminServices } from "../services";
 import { KIOSK_EDITABLE } from "@skyhold/system/protocol";
 import { HelperCallError } from "../../system/helper-client";
@@ -34,9 +34,9 @@ async function helperCall<T>(fn: () => Promise<T>): Promise<T> {
 		return await fn();
 	} catch (error) {
 		if (error instanceof HelperCallError)
-			throw new AdminError(
+			throw passOn(
 				error.code,
-				error.message,
+				error,
 				error.code === "unavailable" || error.code === "timeout" ? 503 : 400,
 			);
 		throw error;
@@ -48,18 +48,14 @@ async function kioskCall<T>(
 	services: AdminServices,
 	fn: (k: NonNullable<AdminServices["kiosk"]>) => Promise<T>,
 ): Promise<T> {
-	if (!services.kiosk) throw notAvailable("Kiosk settings");
+	if (!services.kiosk) throw notAvailable("kiosk");
 	return helperCall(() => fn(services.kiosk!));
 }
 
 function backupError(error: unknown): never {
 	const code = (error as { code?: string }).code;
 	if ((error as Error)?.name === "BackupError" && code)
-		throw new AdminError(
-			code,
-			(error as Error).message,
-			code === "too-large" ? 413 : 400,
-		);
+		throw passOn(code, error, code === "too-large" ? 413 : 400);
 	throw error;
 }
 
@@ -118,11 +114,11 @@ export function systemOperations({ services, internals }: OperationDeps) {
 					.runningConfig()
 					.plugins?.find((x) => x.instanceId === instanceId);
 				if (p && isHidden(services, p.plugin))
-					throw new AdminError("not-found", "No such plugin instance", 404);
+					throw new AdminError("not-found", api("noInstance"), 404);
 				try {
 					await services.plugins.restart(instanceId);
 				} catch {
-					throw new AdminError("not-found", "No such plugin instance", 404);
+					throw new AdminError("not-found", api("noInstance"), 404);
 				}
 			},
 		},
@@ -143,8 +139,7 @@ export function systemOperations({ services, internals }: OperationDeps) {
 			args: NONE,
 			reauth: true,
 			run: async () => {
-				if (!services.system.installUpdate)
-					throw notAvailable("Installing updates");
+				if (!services.system.installUpdate) throw notAvailable("install");
 				const install = services.system.installUpdate;
 				await helperCall(() => install());
 			},
@@ -153,7 +148,7 @@ export function systemOperations({ services, internals }: OperationDeps) {
 			args: NONE,
 			reauth: true,
 			run: async () => {
-				if (!services.system.rollback) throw notAvailable("Rolling back");
+				if (!services.system.rollback) throw notAvailable("rollback");
 				const rollback = services.system.rollback;
 				await helperCall(() => rollback());
 			},
@@ -173,8 +168,7 @@ export function systemOperations({ services, internals }: OperationDeps) {
 			args: NONE,
 			audit: false,
 			run: async () => {
-				if (!services.system.osUpdates)
-					throw notAvailable("Operating system updates");
+				if (!services.system.osUpdates) throw notAvailable("osUpdates");
 				return {
 					...(await services.system.osUpdates()),
 					canReboot: !!services.system.reboot,
@@ -185,7 +179,7 @@ export function systemOperations({ services, internals }: OperationDeps) {
 			args: NONE,
 			reauth: true,
 			run: async () => {
-				if (!services.system.reboot) throw notAvailable("Rebooting the host");
+				if (!services.system.reboot) throw notAvailable("reboot");
 				const reboot = services.system.reboot;
 				setTimeout(() => void reboot(), 500);
 				return { rebooting: true };
@@ -263,7 +257,7 @@ export function systemOperations({ services, internals }: OperationDeps) {
 			args: obj({ since: { type: "integer", minimum: 0 } }, ["since"]),
 			audit: false,
 			run: async ({ since }: { since: number }) => {
-				if (!services.system.journal) throw notAvailable("The system journal");
+				if (!services.system.journal) throw notAvailable("journal");
 				const lines = await services.system.journal(since);
 				return lines.slice(-5000).map((l) => String(redactLine(l)));
 			},
@@ -370,8 +364,7 @@ export function systemOperations({ services, internals }: OperationDeps) {
 		"storage.clearUpdates": {
 			args: NONE,
 			run: async () => {
-				if (!services.storage.clearUpdates)
-					throw notAvailable("Update downloads");
+				if (!services.storage.clearUpdates) throw notAvailable("downloads");
 				return { removed: await services.storage.clearUpdates() };
 			},
 		},

@@ -3,6 +3,8 @@
  * way. The socket's file permissions are the authentication; the hub sends only the fixed
  * operations and patterned arguments the helper accepts.
  */
+import type { HealthMessage } from "@skyhold/core";
+import { api } from "../admin/errors";
 import { existsSync } from "node:fs";
 import { connect } from "node:net";
 import {
@@ -12,13 +14,46 @@ import {
 } from "@skyhold/system/protocol";
 
 export class HelperCallError extends Error {
+	/** The refusal in the reader's language (ADR-043), from its code; the message is English. */
+	readonly says?: HealthMessage;
 	constructor(
 		readonly code: string,
 		message: string,
 	) {
 		super(message);
 		this.name = "HelperCallError";
+		this.says = helperSays(code, message);
 	}
+}
+
+/**
+ * The helper's refusals by code (it answers in English only). Detail that only its message has
+ * (apt's output, versions) is taken from there and shown as written.
+ */
+function helperSays(code: string, english: string): HealthMessage | undefined {
+	const known = new Set([
+		"timeout",
+		"bad-reply",
+		"unavailable",
+		"not-downloaded",
+		"invalid-release",
+		"no-key",
+		"verify-signature",
+		"verify-missing",
+		"verify-hash",
+		"journal-failed",
+		"no-previous",
+		"too-large",
+	]);
+	if (known.has(code)) return api(`helper.${code}`);
+	if (code === "install-failed")
+		return api("helper.install-failed", {
+			detail: english.replace(/^apt-get failed: /, ""),
+		});
+	const newer = /^Version (\S+) is not newer than (\S+)$/.exec(english);
+	if (code === "not-newer" && newer)
+		return api("helper.not-newer", { version: newer[1]!, current: newer[2]! });
+	return undefined;
 }
 
 export interface HelperClient {

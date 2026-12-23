@@ -105,7 +105,23 @@
 		"unreachable": "MQTT-Broker nicht erreichbar"
 	},
 	"updates": {
-		"available": "Skyhold {version} ist verfügbar: Einstellungen › System"
+		"available": "Skyhold {version} ist verfügbar: Einstellungen › System",
+		"badRepository": "Das Repository für Aktualisierungen ist ungültig",
+		"noRelease": "In {repository} wurde keine Version gefunden. Ist das Repository privat, lege ein Token für Aktualisierungen fest",
+		"tokenRefused": "GitHub hat das Token für Aktualisierungen abgelehnt",
+		"httpStatus": "GitHub antwortete mit HTTP {status}",
+		"noLocation": "GitHub hat ohne Ziel weitergeleitet",
+		"downloadFailed": "Eine Datei der Version konnte nicht heruntergeladen werden (HTTP {status})",
+		"noArchitecture": "Für diese Architektur werden keine Pakete gebaut",
+		"noKey": "Skyhold {version} ist verfügbar, aber dieser Hub kann es nicht prüfen und lädt es daher nicht herunter: Der Signaturschlüssel, der mit dem installierten Paket kommt, fehlt. Beim Start aus dem Quellcode setze SKYHOLD_RELEASE_KEY auf eine Kopie des Schlüssels.",
+		"missingAsset": "Der Version fehlt {file}",
+		"verifyFailed": "Die heruntergeladene Aktualisierung hat die Prüfung nicht bestanden",
+		"installNeedsHelper": "Zum Installieren wird der Systemhelfer gebraucht",
+		"notReady": "Keine geprüfte Aktualisierung ist bereit zur Installation",
+		"rollbackNeedsHelper": "Zum Zurückgehen wird der Systemhelfer gebraucht",
+		"rollbackNoPackage": "Das Paket der früheren Version ist nicht auf diesem Hub (es wurde nicht durch eine Aktualisierung installiert); stelle eine Sicherung wieder her, um zurückzugehen",
+		"rollbackUnknownData": "Die frühere Version gibt nicht an, welche Daten sie liest; stelle eine Sicherung wieder her, um zurückzugehen",
+		"rollbackCannotRead": "Die frühere Version kann die heutigen Daten nicht lesen; stelle eine Sicherung wieder her, um zurückzugehen"
 	},
 	"safeMode": "Skyhold wurde beim Start mehrmals beendet, daher sind die Plugins aus",
 	"ui": {

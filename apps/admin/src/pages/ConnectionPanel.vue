@@ -23,6 +23,7 @@ import { op } from "../api";
 import { formatTime } from "../i18n";
 import PasswordInput from "../PasswordInput.vue";
 import { messagesFor, pluginText } from "../pluginText";
+import { saysText } from "../i18n";
 import { message } from "../use";
 import AboutService from "./AboutService.vue";
 import SignInCard from "./SignInCard.vue";
@@ -192,7 +193,9 @@ async function test(c?: ManifestConnection) {
 			? { state: "ok", ms: Math.round(performance.now() - started) }
 			: {
 					state: "failed",
-					message: r.message ?? t(`config.tests.${r.code ?? "error"}`),
+					message:
+						saysText(r.says, r.message) ??
+						t(`config.tests.${r.code ?? "error"}`),
 				};
 	} catch (e) {
 		results[at] = { state: "failed", message: message(e) };

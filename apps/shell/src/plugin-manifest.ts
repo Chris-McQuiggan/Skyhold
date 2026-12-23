@@ -28,6 +28,7 @@ import {
 	type SdkConnection,
 	type WebWidgetDecl,
 } from "@skyhold/core";
+import { said, type Said } from "./admin/errors";
 import { isObject } from "./json";
 
 export type { PluginManifest };
@@ -54,8 +55,8 @@ export function declarationsOf(
 export function connectionUrlProblems(
 	manifest: PluginManifest | undefined,
 	settings: Record<string, unknown> | undefined,
-): string[] {
-	const problems: string[] = [];
+): Said[] {
+	const problems: Said[] = [];
 	for (const c of manifest?.connections ?? []) {
 		if (!c.url) continue;
 		const value = settings?.[c.url];
@@ -70,7 +71,11 @@ export function connectionUrlProblems(
 			}
 		if (!ok)
 			problems.push(
-				`${c.name}: settings.${c.url} must start with ${c.origin}/`,
+				said("connectionUrl", {
+					connection: c.name,
+					setting: `settings.${c.url}`,
+					origin: `${c.origin}/`,
+				}),
 			);
 	}
 	return problems;

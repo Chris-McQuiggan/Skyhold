@@ -4,6 +4,8 @@
  * passphrase, the restored configuration) is checked before the safety copy is taken and the core
  * is stopped. A restore restarts the hub; undo is applied at the next start.
  */
+import { list } from "@skyhold/core";
+import { api } from "./errors";
 import { randomBytes } from "node:crypto";
 import type { DocumentStore, Logger } from "@skyhold/core";
 import {
@@ -20,7 +22,7 @@ import {
 	type ParsedBackup,
 	type SealedContents,
 } from "../backup";
-import { configProblems, parseJsonc, type HostConfig } from "../config";
+import { configMessages, parseJsonc, type HostConfig } from "../config";
 import { ConfigFile } from "../config-file";
 import type { CredentialStore } from "../credentials/store";
 import type { AdminServices } from "./services";
@@ -104,29 +106,25 @@ export function backupService(d: BackupDeps): AdminServices["backup"] {
 				upload.id !== uploadId ||
 				now() - upload.at > UPLOAD_TTL_MS
 			)
-				throw new BackupError("invalid", "Upload the backup file again");
+				throw new BackupError("invalid", api("backup.uploadAgain"));
 			const file = upload.file;
 			let sealed: SealedContents | null = null;
 			if (file.sealed && !options.withoutCredentials) {
 				if (!options.passphrase)
-					throw new BackupError(
-						"passphrase",
-						"Enter the backup passphrase, or restore without credentials",
-					);
+					throw new BackupError("passphrase", api("backup.needPassphrase"));
 				sealed = await openSealed(file, options.passphrase, d.documentVersions);
 			}
 			if (sealed && Object.keys(sealed.credentials).length && !d.credentials)
-				throw new BackupError(
-					"invalid",
-					"The credential store is not available, so credentials cannot be restored. Restore without credentials",
-				);
+				throw new BackupError("invalid", api("backup.noCredentialStore"));
 			const config = restoredConfig(file.config, currentConfig());
 			if (config) {
-				const problems = configProblems(config);
+				const problems = configMessages(config);
 				if (problems.length)
 					throw new BackupError(
 						"invalid",
-						`The backup's configuration is not valid here: ${problems.slice(0, 3).join("; ")}`,
+						api("backup.configInvalidHere", {
+							problems: list(problems.slice(0, 3)),
+						}),
 					);
 			}
 			d.flush();

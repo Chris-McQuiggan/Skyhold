@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { SignInResult } from "@skyhold/core";
 import { pluginScope } from "../../credentials/resolve";
-import { AdminError } from "../errors";
+import { AdminError, api } from "../errors";
 import {
 	afterCredentialChange,
 	credentialError,
@@ -40,20 +40,12 @@ export function signInOperations({ services }: OperationDeps) {
 			(x) => x.instanceId === instanceId,
 		);
 		if (!p || isHidden(services, p.plugin))
-			throw new AdminError("not-found", "No such plugin instance", 404);
+			throw new AdminError("not-found", api("noInstance"), 404);
 		const methods = services.plugins.signInMethods?.(p.plugin) ?? [];
 		if (!methods.length || !services.plugins.signIn)
-			throw new AdminError(
-				"not-supported",
-				"This plugin is not signed in from here",
-				400,
-			);
+			throw new AdminError("not-supported", api("notSignedInHere"));
 		if (!services.credentials)
-			throw new AdminError(
-				"unavailable",
-				"The credential store is not available",
-				503,
-			);
+			throw new AdminError("unavailable", api("noCredentialStore"), 503);
 		return { p, methods, signIn: services.plugins.signIn };
 	};
 	/** Store what a finished sign-in returned and restart the instance. */
@@ -133,19 +125,11 @@ export function signInOperations({ services }: OperationDeps) {
 			) => {
 				const { p, methods, signIn } = signInInstance(args.instanceId);
 				if (!methods.includes(args.method))
-					throw new AdminError(
-						"not-supported",
-						"Not offered for this plugin",
-						400,
-					);
+					throw new AdminError("not-supported", api("notOffered"));
 				const settings = savedSettings(services, p);
 				if (args.method === "password") {
 					if (!args.username || !args.password)
-						throw new AdminError(
-							"invalid-args",
-							"Enter the username and password",
-							400,
-						);
+						throw new AdminError("invalid-args", api("enterUsernamePassword"));
 					const r = await signIn(p.plugin, p.instanceId, {
 						settings,
 						action: "password",
@@ -168,7 +152,7 @@ export function signInOperations({ services }: OperationDeps) {
 						: { status: "failed", code: "error", message: "Signing in failed" };
 				sweepSignIns();
 				if (pendingSignIns.size >= MAX_PENDING_SIGN_INS)
-					throw new AdminError("busy", "Too many sign-ins waiting", 429);
+					throw new AdminError("busy", api("tooManySignIns"), 429);
 				const signInId = randomBytes(18).toString("base64url");
 				const ttl = Math.min(
 					SIGN_IN_TTL_MS,
@@ -270,18 +254,9 @@ export function signInOperations({ services }: OperationDeps) {
 			reauth: true,
 			run: async ({ instanceId }: { instanceId: string }, ctx) => {
 				const web = services.web;
-				if (!web)
-					throw new AdminError(
-						"not-supported",
-						"Web widgets are not available on this hub",
-						400,
-					);
+				if (!web) throw new AdminError("not-supported", api("noWebWidgets"));
 				if (!web.instances().some((i) => i.instanceId === instanceId))
-					throw new AdminError(
-						"not-found",
-						"No web widget instance with that id",
-						404,
-					);
+					throw new AdminError("not-found", api("noWebWidget"), 404);
 				await web.clearSiteData(instanceId);
 				ctx.detail = `${instanceId} signed out and site data cleared`;
 				return { cleared: true };

@@ -12,7 +12,7 @@ import { computed, onMounted, reactive } from "vue";
 import { useI18n } from "vue-i18n";
 import type { CredentialRow } from "@skyhold/shell/admin-contract";
 import { op } from "../api";
-import { formatTime } from "../i18n";
+import { formatTime, saysText } from "../i18n";
 import PasswordInput from "../PasswordInput.vue";
 import { useAction, useOp } from "../use";
 
@@ -97,9 +97,11 @@ async function acknowledge() {
 				</button>
 			</template>
 			<p v-if="data.storage.problem" class="banner">
-				{{ data.storage.problem }}
+				{{ saysText(data.storage.problemSays, data.storage.problem) }}
 			</p>
-			<p v-if="data.storage.notice" class="banner">{{ data.storage.notice }}</p>
+			<p v-if="data.storage.notice" class="banner">
+				{{ saysText(data.storage.noticeSays, data.storage.notice) }}
+			</p>
 		</div>
 		<p v-if="action.error.value" class="error" role="alert">
 			{{ action.error.value }}

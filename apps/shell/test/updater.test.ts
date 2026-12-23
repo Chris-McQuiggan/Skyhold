@@ -198,6 +198,10 @@ describe("updater (ADR-026)", () => {
 		});
 		const refused = await make(github({ status: 401 }).fetch, null).check();
 		expect(refused.problem).toMatch(/refused the update token/);
+		// The same in the reader's language (ADR-043).
+		expect(refused.problemSays).toEqual({
+			key: "problems.updates.tokenRefused",
+		});
 		expect(JSON.stringify(refused)).not.toContain(TOKEN);
 	});
 
@@ -257,6 +261,9 @@ describe("updater (ADR-026)", () => {
 		await u.refreshHelper();
 		expect(u.status()).toMatchObject({ canRollback: false });
 		expect(u.status().rollbackBlocked).toMatch(/cannot read today's data/);
+		expect(u.status().rollbackBlockedSays).toEqual({
+			key: "problems.updates.rollbackCannotRead",
+		});
 	});
 
 	it("rolls back through the helper, and blocks it when the old package names no data", async () => {

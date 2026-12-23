@@ -24,6 +24,12 @@ describe("health message keys", () => {
 								(m) => `problems.config.${m[1]!}`,
 							)
 						: []),
+					// The updater names its keys relative to problems.updates.
+					...(file.endsWith("updater.ts")
+						? [...text.matchAll(/\b(?:updates|fail)\(\s*"(\w+)"/g)].map(
+								(m) => `problems.updates.${m[1]!}`,
+							)
+						: []),
 				];
 				for (const key of keys) {
 					found++;

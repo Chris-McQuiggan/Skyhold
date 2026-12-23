@@ -1,6 +1,6 @@
 import { computed, type ComputedRef } from "vue";
 import { useI18n } from "vue-i18n";
-import { healthLines, type HealthMessage } from "@skyhold/core";
+import { healthLines, healthText, type HealthMessage } from "@skyhold/core";
 import { useCoreState } from "../bridge/useCore";
 
 export interface HealthItem {
@@ -36,4 +36,20 @@ export function useProblemLines(): (item: HealthItem) => string[] {
 		);
 		return lines.length ? lines : [t(`settings.health.${item.status}`)];
 	};
+}
+
+/** One message in the panel's language (ADR-043), or the English the hub sent when it has none. */
+export function useSays(): (
+	says: HealthMessage | undefined,
+	english: string | undefined,
+) => string | undefined {
+	const { t, te, locale } = useI18n();
+	return (says, english) =>
+		says
+			? healthText(
+					says,
+					(key, named) => (te(key) ? t(key, named) : undefined),
+					locale.value,
+				)
+			: english;
 }

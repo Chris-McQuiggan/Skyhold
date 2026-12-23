@@ -216,6 +216,8 @@ describe("re-auth", () => {
 		expect(await h.op(s, "pin.set", { pin: "1234" })).toMatchObject({
 			status: 403,
 			code: "reauth-required",
+			// The console words it from its own locale file (ADR-043).
+			details: { says: { key: "api.reauth" } },
 		});
 		const wrong = await h.host.handle(h.ctx({ sessionId: s }), {
 			kind: "reauth",
@@ -379,7 +381,7 @@ describe("grants from the manifest's requests (ADR-035)", () => {
 			code: "invalid-config",
 			details: {
 				problems: [
-					"ha: home-assistant does not request wipe.start (it requests notify.raise, timers.start)",
+					"ha: home-assistant does not request wipe.start (it requests notify.raise and timers.start)",
 				],
 			},
 		});
@@ -427,8 +429,8 @@ describe("settings checked against the plugin's schema (ADR-035)", () => {
 			code: "invalid-config",
 			details: {
 				problems: [
-					"recipes: settings.refreshMinutes: must be at least 1",
-					"recipes: settings.colour: is not allowed",
+					"recipes: settings.refreshMinutes must be at least 1",
+					"recipes: settings.colour is not a known setting",
 				],
 			},
 		});

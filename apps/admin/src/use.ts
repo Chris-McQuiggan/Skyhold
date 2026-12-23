@@ -6,7 +6,7 @@ import type {
 } from "@skyhold/shell/admin-contract";
 import { ref, type Ref } from "vue";
 import { ApiError, op, type OpArgsParam } from "./api";
-import { i18n, messageLines } from "./i18n";
+import { i18n, messageLines, saysText } from "./i18n";
 
 /** An operation's result, loaded on demand; `args` gives its arguments at each load. */
 export function useOp<N extends AdminOperationName>(
@@ -33,6 +33,19 @@ export function useOp<N extends AdminOperationName>(
 	return { data, error, loading, load };
 }
 
+/**
+ * What a failed request means, in the console's language (ADR-043): the hub's own wording when it
+ * sent one, else the wording for its error code, else the English message.
+ */
+function said(e: ApiError): string {
+	if (e.details?.says) return saysText(e.details.says, e.message);
+	const { t, te } = i18n.global;
+	const key = `api.code.${e.code}`;
+	return te(key)
+		? t(key, { seconds: Math.ceil((e.retryAfterMs ?? 0) / 1000) })
+		: e.message;
+}
+
 export function message(e: unknown): string {
 	if (e instanceof ApiError) {
 		// Problems the hub sends as messages are shown in the console's language (ADR-043).
@@ -44,10 +57,10 @@ export function message(e: unknown): string {
 					message:
 						e.code === "invalid-config"
 							? i18n.global.t("config.notSaved")
-							: e.message,
+							: said(e),
 					problems: lines.join("; "),
 				})
-			: e.message;
+			: said(e);
 	}
 	return String((e as Error)?.message ?? e);
 }
