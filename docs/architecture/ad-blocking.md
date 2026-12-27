@@ -28,7 +28,7 @@ YouTube's desktop site. Each video was watched for 12 to 45 seconds.
 | --------------------------------------------------- | ------------- | -------- | ------------------------ |
 | No blocking                                         | 13            | 4        | 0 of the 9 without ads   |
 | A short script of our own that removes the schedule | 14            | 0        | 9, two of them over 14 s |
-| Ghostery engine with uBlock Origin's lists          | 4             | 0        | 4, one of them over 14 s |
+| Ghostery engine with uBlock Origin's lists          | 4             | 0        | 4, two of them over 14 s |
 
 Moving to another video inside the page was also free of ads with both methods. With the Ghostery
 engine blocking addresses only, one such move showed 13.5 seconds of ads. YouTube never showed its
