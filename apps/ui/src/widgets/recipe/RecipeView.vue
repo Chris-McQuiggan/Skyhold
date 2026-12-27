@@ -136,6 +136,11 @@ function startCooking() {
 	changed.value = false;
 	goTo(props.snapshot.stepIndex ?? 0);
 }
+/** Back to the recipe's overview; the widget no longer holds the view. */
+function stopCooking() {
+	showAll.value = false;
+	save({ view: "overview" });
+}
 
 // The provider is told which step shows, and may offer a timer for it (design 4.5).
 watch(
@@ -370,6 +375,14 @@ const time = (seconds?: number, text?: string) =>
 					</SkyScrollArea>
 				</div>
 				<div class="recipe__row recipe__nav">
+					<!-- The step is kept, so Start carries on from it. -->
+					<SkyButton
+						class="recipe__exit"
+						icon="recipe"
+						:label="t('widgets.recipe.toRecipe')"
+						data-recipe-exit
+						@click="stopCooking"
+					/>
 					<SkyButton
 						:label="
 							showAll
@@ -397,7 +410,7 @@ const time = (seconds?: number, text?: string) =>
 						variant="primary"
 						icon="check"
 						:label="t('widgets.recipe.done')"
-						@click="save({ view: 'overview' })"
+						@click="stopCooking"
 					/>
 				</div>
 			</div>
@@ -615,6 +628,10 @@ const time = (seconds?: number, text?: string) =>
 .recipe__nav {
 	justify-content: flex-end;
 }
+/* Apart from Previous, so neither is pressed for the other. */
+.recipe__exit {
+	margin-inline-end: auto;
+}
 /* A size container, so the cooking layout follows the zone it was given, not the panel. */
 .recipe__cook {
 	container: recipe-cook / size;
@@ -682,6 +699,18 @@ const time = (seconds?: number, text?: string) =>
 	}
 	.recipe__cook-timers {
 		align-self: stretch;
+	}
+	/* Its icon only, so the navigation keeps to one row; the label stays for screen readers. */
+	.recipe__exit {
+		padding-inline: 0;
+	}
+	.recipe__exit :deep(.sky-button__label) {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 }
 .recipe__offer {

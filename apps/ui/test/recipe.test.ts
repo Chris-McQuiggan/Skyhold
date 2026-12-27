@@ -110,6 +110,25 @@ describe("Recipe widget", () => {
 		core.stop();
 	});
 
+	it("leaves cooking for the recipe at any step, and Start carries on from it", async () => {
+		const { frame, core, widgetId } = await openRecipes();
+		await frame().get(".card").trigger("click");
+		await settle();
+		await buttonByText(frame() as never, "Start").trigger("click");
+		await settle();
+		await buttonByText(frame() as never, "Next step").trigger("click");
+		await settle();
+		await frame().get("[data-recipe-exit]").trigger("click");
+		await settle();
+		expect(frame().text()).toContain("4 servings");
+		expect(frame().text()).not.toContain("Step 2 of 3");
+		expect(core.state.get(`widgets.instances.${widgetId}.holds`)).toBe(false);
+		await buttonByText(frame() as never, "Start").trigger("click");
+		await settle();
+		expect(frame().text()).toContain("Step 2 of 3");
+		core.stop();
+	});
+
 	it("reopens at the same step after being minimised", async () => {
 		const { frame, core, widgetId } = await openRecipes();
 		await core.invoke(
