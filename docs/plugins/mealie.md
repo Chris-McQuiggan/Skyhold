@@ -173,7 +173,7 @@ This is the working layout's reference case (design 8.2):
 |  For this step       |  Start 12 min timer |
 |  1 tbsp plain flour  |  Start 5 min timer  |
 |  300 ml chicken stock|                     |
-|  [x] [Expand]   [< Previous]  [Next step >]|
+|  [Back to recipe] [< Previous] [Next step >]|
 +--------------------------------------------+
 ```
 
@@ -192,6 +192,9 @@ This is the working layout's reference case (design 8.2):
   A suggestion already started or dismissed for that step is not offered again while the recipe
   stays open. The offer never starts anything by itself (design 4.5).
 - **Notes** from the recipe are shown after the last step, and **Done** returns to the overview.
+- **Back to recipe** returns to the overview from any step, and ends the hold. The step is kept, so
+  **Start** carries on from it. In a short space it is its icon alone, so the navigation keeps to
+  one row.
 - **Holding:** while cooking, the widget holds the view (design 4.7; "Recipe is staying open").
   Browsing and the overview hold only while touched within the hold period, like other widgets.
 
