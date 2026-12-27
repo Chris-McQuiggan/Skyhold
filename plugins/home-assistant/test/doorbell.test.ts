@@ -5,6 +5,7 @@ import {
 	doorbellNotification,
 	parseStillRef,
 	rang,
+	RingWatch,
 } from "../src/doorbell";
 import type { HaState } from "../src/mapping";
 import { parseSettings } from "../src/settings";
@@ -38,6 +39,32 @@ describe("doorbell", () => {
 		expect(rang(b, state(b, "off"), state(b, "on"))).toBe(true);
 		expect(rang(b, state(b, "on"), state(b, "on"))).toBe(false);
 		expect(rang(b, state(b, "unavailable"), state(b, "on"))).toBe(false);
+	});
+
+	it("does not ring again for an old event after the bell was unavailable", () => {
+		const e = "event.front";
+		const watch = new RingWatch();
+		const next = (s: string) => watch.rang(e, state(e, s));
+		expect(next("08:00")).toBe(false);
+		expect(next("08:05")).toBe(true);
+		expect(next("unavailable")).toBe(false);
+		expect(next("08:05")).toBe(false);
+		expect(next("unavailable")).toBe(false);
+		expect(next("unknown")).toBe(false);
+		expect(next("08:09")).toBe(true);
+		// Unavailable as the plugin starts: the time it comes back with is not a new ring.
+		const late = new RingWatch();
+		expect(late.rang(e, state(e, "unavailable"))).toBe(false);
+		expect(late.rang(e, state(e, "08:05"))).toBe(false);
+		// A bell nobody has ever pressed: its first press counts.
+		const fresh = new RingWatch();
+		expect(fresh.rang(e, state(e, "unknown"))).toBe(false);
+		expect(fresh.rang(e, state(e, "08:05"))).toBe(true);
+		const b = "binary_sensor.bell";
+		expect(watch.rang(b, state(b, "off"))).toBe(false);
+		expect(watch.rang(b, state(b, "on"))).toBe(true);
+		expect(watch.rang(b, state(b, "unavailable"))).toBe(false);
+		expect(watch.rang(b, state(b, "on"))).toBe(false);
 	});
 
 	it("raises an interrupt with the first camera and a two-minute downgrade", () => {

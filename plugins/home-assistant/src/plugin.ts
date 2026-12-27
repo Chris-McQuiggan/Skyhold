@@ -54,7 +54,7 @@ import {
 	cameraInfos,
 	doorbellNotification,
 	parseStillRef,
-	rang,
+	RingWatch,
 } from "./doorbell";
 import {
 	todoCommands,
@@ -274,13 +274,12 @@ async function start(ctx: PluginContext): Promise<void> {
 			},
 		);
 	}
+	const rings = new RingWatch();
 	subscribeEntities(connection, (entities) => {
-		const previous = latest;
 		latest = entities;
 		for (const d of settings.doorbells) {
-			const before = previous[d.entity] as unknown as HaState | undefined;
 			const now = entities[d.entity] as unknown as HaState | undefined;
-			if (rang(d.entity, before, now)) void ring(ctx, d, now);
+			if (rings.rang(d.entity, now)) void ring(ctx, d, now);
 		}
 		{
 			const infos = entityInfos(entities, settings.entities, registry, areas);
