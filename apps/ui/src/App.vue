@@ -16,6 +16,7 @@ import {
 } from "vue";
 import {
 	activeSpecialTheme,
+	type AlarmRinging,
 	type DisplayState,
 	volumeGain,
 } from "@skyhold/core";
@@ -49,7 +50,6 @@ import { TIMER_UI, type TimerUi } from "./overlay/timerUi";
 import WifiDialog from "./wifi/WifiDialog.vue";
 import { useSettings } from "./settings";
 import { useNow } from "./time";
-import { useTimers } from "./timers";
 
 const { locale } = useI18n();
 const invoke = useInvoke();
@@ -125,12 +125,12 @@ function activity() {
 	lastActivity = now;
 	void invoke("presence.activity", {});
 }
-const { finished } = useTimers();
-const presented = useCoreState<{ alarm: unknown } | null>(
-	"notifications.presented",
+// Every alarm is audible as well as visual (design 4.4), finished timers included. The core says
+// when one rings: the administrator sets for how long, and how soon again (ADR-044).
+const ringing = useCoreState<AlarmRinging | null>(
+	"notifications.ringing",
 	null,
 );
-// Every alarm is audible as well as visual (design 4.4); finished timers raise alarms too.
 // The chosen timer sound: a shipped tone, or a file still in the sounds folder; otherwise the
 // default tone.
 const sounds = useCoreState<{ files: Array<{ id: string }> }>(
@@ -142,20 +142,17 @@ const alarmSound = computed(() => {
 	if (isTone(id)) return id === "default" ? null : id;
 	return id && sounds.value.files.some((f) => f.id === id) ? id : null;
 });
-// A finished timer rings at the Alarms volume; the doorbell and other alarms at Notifications
-// (ADR-036).
+// A finished timer rings at the Alarms volume; other alarms at Notifications (ADR-036).
 const audio = useCoreState<{ volumes?: Record<string, number> } | null>(
 	"settings.audio",
 	null,
 );
 useAlarm(
-	computed(() => finished.value.length > 0 || !!presented.value?.alarm),
+	computed(() => ringing.value !== null),
 	alarmSound,
 	computed(() =>
 		volumeGain(
-			audio.value?.volumes?.[
-				finished.value.length > 0 ? "alarms" : "notifications"
-			] ?? 100,
+			audio.value?.volumes?.[ringing.value?.category ?? "alarms"] ?? 100,
 		),
 	),
 );

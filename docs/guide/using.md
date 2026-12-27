@@ -60,7 +60,8 @@ bar.
 - On the home screen, the timers area also offers your most recent timer, with its name.
 - Tap a running timer to pause it, add a minute, cancel it or give it a name.
 - When a timer finishes, it sounds and shows **Done**. **Stop** silences it; **+1 min** gives it
-  another minute; **Stop all done** stops every finished timer.
+  another minute; **Stop all done** stops every finished timer. It rings until stopped, unless the
+  administrator has set it to go quiet after a time and ring again later. It shows either way.
 
 Timers keep running if Skyhold restarts. The alarm sound is chosen under
 **Settings › General › Timer sound**.
@@ -68,19 +69,23 @@ Timers keep running if Skyhold restarts. The alarm sound is chosen under
 ## Cooking from a recipe
 
 Open **Recipes**, choose a recipe and tap **Start**. Each step shows the ingredients it
-needs, and offers a timer for each time it mentions; only your tap starts one. The recipe keeps the
+needs, and offers a timer for each time it mentions; only your tap starts one. **Back to recipe**
+leaves the steps at any point, and **Start** carries on where you were. The recipe keeps the
 screen from going back to the home screen while someone is in the room.
 
 ## Notifications
 
 - **Information** shows briefly and goes away by itself.
 - **Notices** stay until dismissed or until they time out.
-- **Alarms**, such as a finished timer, sound and pulse until stopped.
+- **Alarms**, such as a finished timer, sound and pulse until stopped. The administrator can set
+  how long they sound for, and how soon they sound again.
 - **Interrupts**, such as the doorbell, cover the screen with the camera picture and pause what is
   playing, which carries on when you dismiss it.
 
 Dismiss and Stop buttons are always low down, so anyone can reach them. Notifications that time
 out before anyone sees them go to the notification centre: the number on **Apps** counts them.
+Finished timers are not listed there, because they stay on the screen, and the administrator can
+leave the doorbell out too.
 
 ## Music, books, video and casting
 
@@ -110,7 +115,8 @@ password** is tapped.
 The screen dims, then turns off, after a while without anyone touching it or, with a presence
 sensor, when nobody is in the room. A touch wakes it, and so do alarms, the doorbell and anything
 starting to play. The touch that wakes it presses nothing, and the screen ignores touches for a
-moment after it comes on, while the panel lights up. A video playing on screen keeps it on. The administrator sets these times on the
+moment after it comes on, while the panel lights up. A video playing on screen keeps it on, and so
+does an alarm while it sounds. The administrator sets these times on the
 admin remote.
 
 Next: [Panel settings](settings.md).

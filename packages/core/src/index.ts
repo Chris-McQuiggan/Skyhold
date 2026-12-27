@@ -24,6 +24,7 @@ export * from "./services/settings";
 export * from "./services/special-themes";
 export * from "./services/timers";
 export * from "./services/notifications";
+export * from "./services/alarm-ringer";
 export * from "./services/idle";
 export * from "./store/document-store";
 export * from "./store/documents";

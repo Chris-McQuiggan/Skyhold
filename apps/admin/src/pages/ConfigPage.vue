@@ -24,7 +24,7 @@ import { messagesFor } from "../pluginText";
 import ConfigSection from "./ConfigSection.vue";
 import ConnectionPanel from "./ConnectionPanel.vue";
 import DisplayPowerFields from "./DisplayPowerFields.vue";
-import NotificationTimeoutFields from "./NotificationTimeoutFields.vue";
+import NotificationFields from "./NotificationFields.vue";
 import InstanceAccess from "./InstanceAccess.vue";
 import InstanceLevel from "./InstanceLevel.vue";
 import InstanceMemory from "./InstanceMemory.vue";
@@ -470,7 +470,10 @@ function assemble(): HostConfig {
 	}
 	// The hub checks these too; this says so before the round trip.
 	const UNIT_S = { s: 1, m: 60, h: 3600 } as const;
-	for (const v of Object.values(next.notifications?.timeouts ?? {})) {
+	for (const v of [
+		...Object.values(next.notifications?.timeouts ?? {}),
+		...Object.values(next.notifications?.alarms ?? {}),
+	]) {
 		if (v === false) continue;
 		const m = /^([1-9][0-9]{0,4})([smh])$/.exec(v);
 		if (!m || Number(m[1]) * UNIT_S[m[2] as keyof typeof UNIT_S] > 86_400)
@@ -904,10 +907,10 @@ function addAllow() {
 		<ConfigSection
 			:title="t('config.notifications.title')"
 			:changed="notificationsChanged"
-			data-notification-timeouts
+			data-notifications
 			open
 		>
-			<NotificationTimeoutFields v-model="draft.notifications" />
+			<NotificationFields v-model="draft.notifications" />
 		</ConfigSection>
 
 		<ConfigSection :title="t('config.admin')" :changed="adminChanged" open>

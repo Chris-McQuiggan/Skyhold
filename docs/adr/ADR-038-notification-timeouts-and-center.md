@@ -6,6 +6,9 @@ Accepted
 
 Date: 2026-12-11
 
+[ADR-044](ADR-044-alarm-ringing-and-center-contents.md) amends what the notification center keeps
+and the entry a repeated interrupt leaves.
+
 ## Context
 
 [Design 4.4](../skyhold.md#44-notifications) had notices that stay until someone dismisses them,

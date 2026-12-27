@@ -5,6 +5,7 @@
  */
 import type { StateTree } from "../state";
 import type { WebWidgetService } from "../widgets/web";
+import type { AlarmRinger } from "./alarm-ringer";
 import type { CastService } from "./cast";
 import type { HubPlayerService } from "./hub-player";
 import type { IdleService } from "./idle";
@@ -24,6 +25,7 @@ export interface MediaSources {
 	cast: CastService;
 	video: VideoService;
 	web: WebWidgetService;
+	alarmRinger: AlarmRinger;
 }
 
 /** Connect the hub's media sources to each other and to the session the hub shows. */
@@ -58,8 +60,10 @@ export function connectMediaSession(s: MediaSources): void {
 	// A playing video never goes away, and keeps the display on (design 4.7).
 	s.idle.watching = () => s.web.watching() ?? s.video.watching();
 	// Any media playing keeps the display on, and wakes it as it starts: a panel with no other
-	// speaker plays through the display (design 4.7). The Photos slideshow is not media here.
+	// speaker plays through the display (design 4.7). The Photos slideshow is not media here. An
+	// alarm keeps it on while it rings for the same reason: nobody would hear it otherwise.
 	s.idle.playing = () =>
+		s.alarmRinger.ringing() ||
 		s.hubPlayer.playing() ||
 		s.cast.playing() ||
 		s.web.engagedNow() ||

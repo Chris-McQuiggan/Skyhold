@@ -3,6 +3,7 @@
  * read and its owner's write agree. A path that may be absent says so with `| undefined`. A
  * path this map does not list reads as `unknown`.
  */
+import type { AlarmRinging } from "./services/alarm-ringer";
 import type { PendingConfirmation } from "./commands/confirmations";
 import type { StatePath } from "./state";
 import type {
@@ -92,6 +93,8 @@ export interface StatePaths {
 	"notifications.active": ActiveNotification[];
 	"notifications.presented": PresentedNotifications;
 	"notifications.history": NotificationHistory;
+	/** What alarm sounds now (ADR-044), or null. */
+	"notifications.ringing": AlarmRinging | null;
 	"notifications.confirmations": PendingConfirmation[];
 	"presence.idle": IdleState;
 	/** Absent without a fresh presence provider. */

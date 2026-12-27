@@ -12,6 +12,7 @@ import {
 	DEFAULT_BASE_TOPIC,
 	DEFAULT_DISCOVERY_PREFIX,
 	DEFAULT_IDLE_POLICY,
+	DEFAULT_ALARM_RING_POLICY,
 	DEFAULT_NOTIFICATION_POLICY,
 	DEFAULT_WEB_VIEW_CAP,
 	displayTimings,
@@ -31,6 +32,7 @@ import { DEFAULT_UPDATE_REPOSITORY, HOST_DEFAULTS } from "./config-defaults";
 import type { AdminSection, HostConfig } from "./config-types";
 import { DISPLAY_POWER_SCHEMA } from "./display-power";
 import {
+	alarmTimesTooLong,
 	durationText,
 	NOTIFICATIONS_SCHEMA,
 	notificationTimeoutsProblem,
@@ -249,6 +251,11 @@ export const CONFIG_DEFAULTS = {
 				([urgency, ms]) => [urgency, durationText(ms)],
 			),
 		),
+		alarms: {
+			ringFor: durationText(DEFAULT_ALARM_RING_POLICY.ringForMs),
+			ringAgainAfter: durationText(DEFAULT_ALARM_RING_POLICY.ringAgainAfterMs),
+		},
+		center: { interrupts: DEFAULT_NOTIFICATION_POLICY.keepInterrupts },
 	},
 	wifi: HOST_DEFAULTS.wifi,
 	credentials: HOST_DEFAULTS.credentials,
@@ -563,6 +570,16 @@ function usable(parsed: Record<string, unknown>): {
 			),
 		);
 	}
+	for (const key of alarmTimesTooLong(config.notifications)) {
+		delete config.notifications!.alarms![key];
+		problems.push(
+			problem(
+				`notifications.alarms.${key}`,
+				at("timeTooLong"),
+				fallbackFor(["notifications", "alarms", key]),
+			),
+		);
+	}
 	if (config.wifi && ssidTooLong(config.wifi.ssid)) {
 		delete config.wifi;
 		problems.push(
@@ -692,6 +709,13 @@ export function configMessages(parsed: unknown): HealthMessage[] {
 	const timeouts = notificationTimeoutsProblem(config.notifications);
 	if (timeouts)
 		out.push(at("field", { setting: "notifications.timeouts", why: timeouts }));
+	for (const key of alarmTimesTooLong(config.notifications))
+		out.push(
+			at("field", {
+				setting: `notifications.alarms.${key}`,
+				why: at("timeTooLong"),
+			}),
+		);
 	if (config.wifi && ssidTooLong(config.wifi.ssid))
 		out.push(at("field", { setting: "wifi.ssid", why: ssidTooLong.why }));
 	const ids = new Set<string>();

@@ -5,11 +5,12 @@
  * first, until it is archived. Opening it, and anything that ends while it is open, marks the
  * unattended ones as seen, which clears the badge on Apps and on the center's button.
  */
-import type {
-	ActiveNotification,
-	NotificationHistory,
-	NotificationRecord,
-	Urgency,
+import {
+	isTimerAlarm,
+	type ActiveNotification,
+	type NotificationHistory,
+	type NotificationRecord,
+	type Urgency,
 } from "@skyhold/core";
 import { SkyButton, SkyDialog, SkyIcon } from "@skyhold/ui-kit";
 import { computed, watch } from "vue";
@@ -30,9 +31,12 @@ const history = useCoreState<NotificationHistory>("notifications.history", {
 	unseen: 0,
 });
 
-// Info toasts raised from the screen confirm what someone just did; they are not listed.
+// Info toasts raised from the screen confirm what someone just did, and a finished timer shows
+// where the timers are until it is stopped; neither is listed.
 const showing = computed(() =>
-	active.value.filter((n) => !(n.urgency === "info" && n.channel === "ui")),
+	active.value.filter(
+		(n) => !(n.urgency === "info" && n.channel === "ui") && !isTimerAlarm(n),
+	),
 );
 const empty = computed(
 	() => !showing.value.length && !history.value.items.length,
@@ -55,7 +59,6 @@ type Entry = Pick<NotificationRecord, "title" | "key" | "source">;
 function titleOf(n: Entry): string {
 	if (n.key === "core:lag" && n.source === "core:watchdog")
 		return t("notifications.coreSlow");
-	if (!n.title && n.key?.startsWith("timer:")) return t("timers.untitled");
 	return n.title;
 }
 /** Today's as a time; earlier ones with their day. */

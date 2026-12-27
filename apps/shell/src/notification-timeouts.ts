@@ -1,15 +1,18 @@
 /**
  * How long notifications show before they time out into the notification center (design 4.4,
- * ADR-038), from the `notifications` section of config.jsonc. Administrator only: the panel's own
- * settings do not show them. Applied to the core's notification policy at start and on each save.
+ * ADR-038), how long alarms ring and whether the center keeps interrupts (ADR-044), from the
+ * `notifications` section of config.jsonc. Administrator only: the panel's own settings do not
+ * show them. Applied to the core at start and on each save.
  *
- * Each timeout names its own unit: `"30s"`, `"10m"` or `"2h"`, from 1 second to 24 hours, or
- * false to never time out.
+ * Each time names its own unit: `"30s"`, `"10m"` or `"2h"`, from 1 second to 24 hours, or false
+ * for never (a timeout, ringing again) or until dismissed (ringing).
  */
 import {
+	DEFAULT_ALARM_RING_POLICY,
 	DEFAULT_NOTIFICATION_POLICY,
 	list,
 	message,
+	type AlarmRingPolicy,
 	type HealthMessage,
 	type JsonSchema,
 	type Urgency,
@@ -40,6 +43,16 @@ export const NOTIFICATIONS_SCHEMA: JsonSchema = {
 				interrupt: timeout,
 			},
 		},
+		alarms: {
+			type: "object",
+			additionalProperties: false,
+			properties: { ringFor: timeout, ringAgainAfter: timeout },
+		},
+		center: {
+			type: "object",
+			additionalProperties: false,
+			properties: { interrupts: { type: "boolean" } },
+		},
 	},
 };
 
@@ -59,16 +72,23 @@ export function durationText(ms: number | null): string {
 	return `${ms / UNIT_MS.s}s`;
 }
 
+const tooLong = (value?: TimeoutSetting) =>
+	typeof value === "string" && (durationMs(value) ?? 0) > MAX_TIMEOUT_MS;
+
+/** The `alarms` times over 24 hours, once the schema has passed. */
+export function alarmTimesTooLong(
+	section?: NotificationsSection,
+): Array<"ringFor" | "ringAgainAfter"> {
+	return (["ringFor", "ringAgainAfter"] as const).filter((k) =>
+		tooLong(section?.alarms?.[k]),
+	);
+}
+
 /** A reason the timeouts cannot be used, once the schema has passed: one is over 24 hours. */
 export function notificationTimeoutsProblem(
 	section?: NotificationsSection,
 ): HealthMessage | undefined {
-	const over = URGENCIES.filter((u) => {
-		const value = section?.timeouts?.[u];
-		return (
-			typeof value === "string" && (durationMs(value) ?? 0) > MAX_TIMEOUT_MS
-		);
-	});
+	const over = URGENCIES.filter((u) => tooLong(section?.timeouts?.[u]));
 	return over.length
 		? message("problems.config.timeoutsTooLong", { urgencies: list(over) })
 		: undefined;
@@ -96,3 +116,24 @@ export function notificationTimeoutsFrom(
 		interrupt: ms("interrupt"),
 	};
 }
+
+/** How alarms ring for a `notifications` section; what is left out uses its default. */
+export function alarmRingPolicyFrom(
+	section?: NotificationsSection,
+): AlarmRingPolicy {
+	const d = DEFAULT_ALARM_RING_POLICY;
+	const ms = (value: TimeoutSetting | undefined, fallback: number | null) =>
+		value === undefined
+			? fallback
+			: value === false
+				? null
+				: (durationMs(value) ?? fallback);
+	return {
+		ringForMs: ms(section?.alarms?.ringFor, d.ringForMs),
+		ringAgainAfterMs: ms(section?.alarms?.ringAgainAfter, d.ringAgainAfterMs),
+	};
+}
+
+/** Whether the notification center keeps ended interrupts. */
+export const keepInterruptsFrom = (section?: NotificationsSection): boolean =>
+	section?.center?.interrupts ?? DEFAULT_NOTIFICATION_POLICY.keepInterrupts;

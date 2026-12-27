@@ -147,6 +147,13 @@ export class AudioOutputService {
 		});
 	}
 
+	/** The chosen output, or with automatic any output, was there when last listed. */
+	ready(): boolean {
+		return this.chosen === null
+			? this.sinks.length > 0
+			: this.sinks.some((s) => s.id === this.chosen);
+	}
+
 	/** What `settings.audio` shows. */
 	current(): AudioOutputState {
 		return this.view();

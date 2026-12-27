@@ -5,7 +5,9 @@ import { DEFAULT_NOTIFICATION_POLICY } from "@skyhold/core";
 import { describe, expect, it } from "vitest";
 import { configProblems, loadHostConfig } from "../src/config";
 import {
+	alarmRingPolicyFrom,
 	durationMs,
+	keepInterruptsFrom,
 	notificationTimeoutsFrom,
 } from "../src/notification-timeouts";
 
@@ -82,5 +84,32 @@ describe("notification timeouts (ADR-038)", () => {
 		expect(bad({ notice: "5d" })).toMatch(/notifications/);
 		expect(bad({ alarm: true })).toMatch(/notifications/);
 		expect(bad({ doorbell: "1m" })).toMatch(/notifications/);
+	});
+});
+
+describe("alarms and the notification center (ADR-044)", () => {
+	it("rings until dismissed, and keeps interrupts, by default", () => {
+		expect(alarmRingPolicyFrom(undefined).ringForMs).toBeNull();
+		expect(alarmRingPolicyFrom({ alarms: { ringFor: "2m" } })).toEqual({
+			ringForMs: 120_000,
+			ringAgainAfterMs: 300_000,
+		});
+		expect(
+			alarmRingPolicyFrom({
+				alarms: { ringFor: "30s", ringAgainAfter: false },
+			}),
+		).toEqual({ ringForMs: 30_000, ringAgainAfterMs: null });
+		expect(keepInterruptsFrom(undefined)).toBe(true);
+		expect(keepInterruptsFrom({ center: { interrupts: false } })).toBe(false);
+	});
+
+	it("refuses times over 24 hours, and on load drops only that one", () => {
+		const section = { alarms: { ringFor: "25h", ringAgainAfter: "10m" } };
+		expect(configProblems({ notifications: section })).toEqual([
+			"notifications.alarms.ringFor is longer than 24 hours",
+		]);
+		const { config, problem } = load(section);
+		expect(problem).toMatch(/notifications.alarms.ringFor is longer/);
+		expect(config.notifications?.alarms).toEqual({ ringAgainAfter: "10m" });
 	});
 });

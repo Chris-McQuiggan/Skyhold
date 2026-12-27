@@ -136,8 +136,8 @@ export class IdleService {
 	/** The widget playing a video on screen, if any; set by the core. */
 	watching: () => string | null = () => null;
 	/**
-	 * Media plays on the hub, in front or not (the hub player, a cast, a web app, native video);
-	 * set by the core. The display stays on while it plays, since a panel's audio may go with it.
+	 * Media plays on the hub, in front or not (the hub player, a cast, a web app, native video),
+	 * or an alarm rings; set by the core. The display stays on while it plays, since a panel's audio may go with it.
 	 * It does not hold the view.
 	 */
 	playing: () => boolean = () => false;

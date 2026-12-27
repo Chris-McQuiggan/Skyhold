@@ -32,22 +32,22 @@ If the Overview page then recommends removing the first password from the hub, d
 
 ## Its pages
 
-| Page            | What it is for                                                                            |
-| --------------- | ----------------------------------------------------------------------------------------- |
-| Overview        | Version, health at a glance, available updates and security notes                         |
-| Health          | Each service and part of the hub: working, degraded or down, with Retry and Restart       |
-| Logs            | The hub's log, live or from earlier starts, with filters and download                     |
-| Configuration   | Service connections, MQTT, display power, sound, notification timeouts and special themes |
-| Hub credentials | The state of the hub's encrypted key store, and keys that belong to the hub itself        |
-| Apps            | The apps the panel offers: names, icons and which services each one uses                  |
-| App order       | The order of the panel's Apps menu                                                        |
-| Layout          | The default home screen layout that the panel's **Reset to default** puts back            |
-| Panel           | The household settings the panel also has: mounting height, reach zones, dock and timers  |
-| Wi-Fi           | The guest Wi-Fi network the panel shows as a QR code                                      |
-| Kiosk           | Screen output, rotation, resolution, scale and touch offset                               |
-| Updates         | Install Skyhold updates or roll one back, and see the operating system's update state     |
-| Security        | Your account, signed-in sessions, allowed networks, the settings PIN and the audit log    |
-| System          | Restart Skyhold, reboot, download or restore a backup, download diagnostics, tidy storage |
+| Page            | What it is for                                                                                |
+| --------------- | --------------------------------------------------------------------------------------------- |
+| Overview        | Version, health at a glance, available updates and security notes                             |
+| Health          | Each service and part of the hub: working, degraded or down, with Retry and Restart           |
+| Logs            | The hub's log, live or from earlier starts, with filters and download                         |
+| Configuration   | Service connections, MQTT, display power, sound, notifications and alarms, and special themes |
+| Hub credentials | The state of the hub's encrypted key store, and keys that belong to the hub itself            |
+| Apps            | The apps the panel offers: names, icons and which services each one uses                      |
+| App order       | The order of the panel's Apps menu                                                            |
+| Layout          | The default home screen layout that the panel's **Reset to default** puts back                |
+| Panel           | The household settings the panel also has: mounting height, reach zones, dock and timers      |
+| Wi-Fi           | The guest Wi-Fi network the panel shows as a QR code                                          |
+| Kiosk           | Screen output, rotation, resolution, scale and touch offset                                   |
+| Updates         | Install Skyhold updates or roll one back, and see the operating system's update state         |
+| Security        | Your account, signed-in sessions, allowed networks, the settings PIN and the audit log        |
+| System          | Restart Skyhold, reboot, download or restore a backup, download diagnostics, tidy storage     |
 
 On pages that edit, nothing changes until you press **Save** in the bar at the bottom, and the
 page warns you before you leave with unsaved changes.

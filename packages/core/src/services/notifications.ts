@@ -15,7 +15,9 @@
  * - `notifications.history`: every notification that has ended, newest first, until it is
  *   archived (at most 100, archived by themselves after 7 days), and how many ended without
  *   anyone dismissing or acting on them since the center was last opened. Info toasts raised
- *   from the UI are feedback to the person at the screen and are not kept.
+ *   from the UI are feedback to the person at the screen and are not kept. Neither are timer
+ *   alarms, which show until dismissed (ADR-044), nor interrupts if the administrator says so.
+ *   A repeated interrupt (one visitor ringing again) keeps one entry, its latest.
  *
  * Media pausing, wipe mode and camera content are applied by their owners on the events this
  * service emits (`notification.raised`, `.updated`, `.ended`, `.downgraded`).
@@ -131,6 +133,8 @@ export interface NotificationPolicy {
 	/** Entries older than this are archived by themselves. */
 	historyMaxAgeMs: number;
 	maxActive: number;
+	/** Keep ended interrupts, such as the doorbell, in the notification center (ADR-044). */
+	keepInterrupts: boolean;
 }
 
 export const DEFAULT_NOTIFICATION_POLICY: NotificationPolicy = {
@@ -145,7 +149,18 @@ export const DEFAULT_NOTIFICATION_POLICY: NotificationPolicy = {
 	historyLimit: 100,
 	historyMaxAgeMs: 7 * 24 * 60 * 60_000,
 	maxActive: 50,
+	keepInterrupts: true,
 };
+
+/**
+ * An interrupt raised again under the same key this soon after the last one ended is the same
+ * event: another press, or a second route delivering it after someone dismissed the first.
+ */
+const SAME_EVENT_MS = 60_000;
+
+/** A finished timer's alarm (`Core.raiseTimerAlarm`). The timer itself stays until dismissed. */
+export const isTimerAlarm = (n: { key?: string; source: string }): boolean =>
+	n.source === "core:timers" && !!n.key?.startsWith("timer:");
 
 const RANK: Record<Urgency, number> = {
 	info: 0,
@@ -231,7 +246,7 @@ export class NotificationService {
 	/** The saved history, at start-up. Entries that are too old are archived at once. */
 	restore(doc: NotificationHistoryDocument): void {
 		this.history = doc.items
-			.filter(isRecord)
+			.filter((r) => isRecord(r) && !isTimerAlarm(r))
 			.sort((a, b) => b.endedAt - a.endedAt);
 		this.publish();
 	}
@@ -336,6 +351,8 @@ export class NotificationService {
 			});
 			return { id: existing.id, updated: true };
 		}
+		if (input.urgency === "interrupt" && input.key)
+			this.forgetEarlier(input.key, now);
 		if (this.active.size >= this.policy.maxActive) this.evictOldestLow();
 		const id = `n-${now.toString(36)}-${(++this.counter).toString(36)}`;
 		const notification: ActiveNotification = {
@@ -544,7 +561,12 @@ export class NotificationService {
 		// An info toast raised from the screen confirms what the person there just did (for
 		// example "The photo frame now shows Sam"), so it is not kept.
 		const feedback = n.urgency === "info" && n.channel === "ui";
-		if (!feedback) this.record(n, reason);
+		const interrupt = n.urgency === "interrupt" || n.downgradedAt !== undefined;
+		const kept =
+			!feedback &&
+			!isTimerAlarm(n) &&
+			(!interrupt || this.policy.keepInterrupts);
+		if (kept) this.record(n, reason);
 		else this.publish();
 		this.events.emit("notification.ended", {
 			id,
@@ -576,6 +598,19 @@ export class NotificationService {
 		if (n.body !== undefined) entry.body = n.body;
 		if (n.downgradedAt !== undefined) entry.downgradedAt = n.downgradedAt;
 		this.history = [entry, ...this.history];
+		this.changedHistory();
+	}
+
+	/** An interrupt that repeats takes over its earlier entry: one event, one entry. */
+	private forgetEarlier(key: string, now: number): void {
+		const kept = this.history.filter(
+			(r) =>
+				r.key !== key ||
+				r.urgency !== "interrupt" ||
+				now - r.endedAt > SAME_EVENT_MS,
+		);
+		if (kept.length === this.history.length) return;
+		this.history = kept;
 		this.changedHistory();
 	}
 
