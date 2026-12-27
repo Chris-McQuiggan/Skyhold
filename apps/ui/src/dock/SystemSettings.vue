@@ -9,7 +9,7 @@ import type {
 	CredentialStorageState,
 	UpdatesState,
 } from "@skyhold/core";
-import { SkyButton } from "@skyhold/ui-kit";
+import { SkyButton, SkyProgress, SkySpinner } from "@skyhold/ui-kit";
 import { computed, ref } from "vue";
 import { useInstanceEntries } from "../capabilities";
 import { dataCredits } from "./credits";
@@ -18,7 +18,7 @@ import { useI18n } from "vue-i18n";
 import { useCoreState, useInvoke } from "../bridge/useCore";
 
 const emit = defineEmits<{ setup: [] }>();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const says = useSays();
 const credentials = useCoreState<CredentialStorageState | null>(
 	"settings.credentials",
@@ -34,9 +34,26 @@ const advanced = ref(false);
 const updates = useCoreState<UpdatesState | null>("settings.updates", null);
 const invoke = useInvoke();
 const outcome = ref("");
-async function run(commandId: string) {
+/** Download progress, from 0 to 1; null while nothing is downloading or its size is unknown. */
+const share = computed(() => {
+	const u = updates.value;
+	return u?.phase === "downloading" && u.sizeBytes
+		? Math.min(1, (u.receivedBytes ?? 0) / u.sizeBytes)
+		: null;
+});
+const megabytes = (bytes: number) =>
+	new Intl.NumberFormat(locale.value, {
+		style: "unit",
+		unit: "megabyte",
+		maximumFractionDigits: 1,
+	}).format(bytes / 1024 / 1024);
+const percent = (value: number) =>
+	new Intl.NumberFormat(locale.value, { style: "percent" }).format(
+		Math.floor(value * 100) / 100,
+	);
+async function run(commandId: string, args: Record<string, unknown> = {}) {
 	outcome.value = "";
-	const r = await invoke(commandId, {});
+	const r = await invoke(commandId, args);
 	if (r.status === "failed" || r.status === "rejected")
 		outcome.value = t("settings.system.updates.failed");
 }
@@ -83,24 +100,85 @@ const remoteText = computed(() => {
 					}}</strong>
 				</p>
 				<p v-if="updates.notes" class="system__notes">{{ updates.notes }}</p>
-				<p v-if="!updates.downloaded" class="system__caption">
-					{{ t("settings.system.updates.notDownloaded") }}
+				<p v-if="updates.downloaded" class="system__caption">
+					{{ t("settings.system.updates.downloaded") }}
 				</p>
-				<p v-else-if="!updates.canInstall" class="system__caption">
+				<p
+					v-else-if="updates.sizeBytes"
+					class="system__caption"
+					data-update-size
+				>
+					{{
+						t("settings.system.updates.size", {
+							size: megabytes(updates.sizeBytes),
+						})
+					}}
+				</p>
+				<p v-if="updates.skipped" class="system__caption">
+					{{ t("settings.system.updates.skipped") }}
+				</p>
+				<SkyButton
+					v-if="updates.canInstall"
+					variant="primary"
+					icon="check"
+					:label="
+						updates.downloaded
+							? t('settings.system.updates.install')
+							: t('settings.system.updates.downloadAndInstall')
+					"
+					:disabled="updates.busy"
+					@click="run('system.update')"
+				/>
+				<p
+					v-else-if="!updates.problem && !updates.busy"
+					class="system__caption"
+				>
 					{{ t("settings.system.updates.noHelper") }}
 				</p>
 				<SkyButton
-					v-else
-					variant="primary"
-					icon="check"
-					:label="t('settings.system.updates.install')"
+					:label="
+						updates.skipped
+							? t('settings.system.updates.unskip')
+							: t('settings.system.updates.skip')
+					"
 					:disabled="updates.busy"
-					@click="run('system.update')"
+					@click="
+						run('system.skip-update', {
+							version: updates.version,
+							skip: !updates.skipped,
+						})
+					"
 				/>
 			</template>
 			<p v-else-if="updates.checkedAt" class="system__caption">
 				{{ t("settings.system.updates.upToDate") }}
 			</p>
+			<div
+				v-if="updates.phase"
+				class="system__activity"
+				data-update-activity
+				:data-phase="updates.phase"
+			>
+				<p class="system__working" role="status">
+					<SkySpinner />
+					<span>{{ t(`settings.system.updates.phase.${updates.phase}`) }}</span>
+				</p>
+				<template v-if="share !== null">
+					<SkyProgress
+						:value="share"
+						:label="t('settings.system.updates.phase.downloading')"
+					/>
+					<p class="system__caption">
+						{{
+							t("settings.system.updates.progress", {
+								received: megabytes(updates.receivedBytes ?? 0),
+								size: megabytes(updates.sizeBytes ?? 0),
+								percent: percent(share),
+							})
+						}}
+					</p>
+				</template>
+			</div>
 			<p v-if="updates.problem" class="system__caption">
 				{{ says(updates.problemSays, updates.problem) }}
 			</p>
@@ -190,6 +268,18 @@ const remoteText = computed(() => {
 	flex-direction: column;
 	gap: var(--sky-space-1);
 	align-items: flex-start;
+}
+.system__activity {
+	display: flex;
+	flex-direction: column;
+	gap: var(--sky-space-1);
+	inline-size: 100%;
+}
+.system__working {
+	display: flex;
+	align-items: center;
+	gap: var(--sky-space-1);
+	margin: 0;
 }
 .system__updates h3 {
 	margin: 0;

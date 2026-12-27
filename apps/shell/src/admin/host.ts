@@ -66,6 +66,7 @@ export class AdminHost {
 		this.sessions = new SessionStore(
 			o.settings().sessionIdleMinutes * 60_000,
 			this.now,
+			o.documents,
 		);
 		this.backoff = new SignInBackoff(this.now);
 		this.audit = new AuditLog(o.documents, this.now);
@@ -197,7 +198,7 @@ export class AdminHost {
 			};
 		}
 		this.backoff.succeed(ctx.address);
-		const session = this.sessions.create(
+		const { session, token } = this.sessions.create(
 			ctx.address,
 			ctx.userAgent,
 			result === "initial",
@@ -206,7 +207,7 @@ export class AdminHost {
 		this.record(ctx, "account.login", "ok");
 		return {
 			ok: true,
-			setSession: session.id,
+			setSession: token,
 			result: { mustChangePassword: session.mustChangePassword },
 		};
 	}
@@ -402,7 +403,7 @@ export class AdminHost {
 			offs.push(this.o.services.logs.onEntry((e) => emit("logs", e)));
 		// End the stream when the session ends (expiry, sign-out, revocation).
 		const check = setInterval(() => {
-			if (!this.sessions.use(session.id, false)) {
+			if (!this.sessions.valid(session.id)) {
 				stop();
 				end();
 			}

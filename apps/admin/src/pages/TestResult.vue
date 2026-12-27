@@ -5,7 +5,7 @@
  * out politely by screen readers (a live region that stays in the page), and still without
  * motion for people who ask for less.
  */
-import { SkyIcon } from "@skyhold/ui-kit";
+import { SkyIcon, SkySpinner } from "@skyhold/ui-kit";
 import { useI18n } from "vue-i18n";
 
 export type TestState =
@@ -25,11 +25,7 @@ const { t } = useI18n();
 			:class="`test-result__pill--${result.state}`"
 			:data-state="result.state"
 		>
-			<span
-				v-if="result.state === 'testing'"
-				class="test-result__spinner"
-				aria-hidden="true"
-			/>
+			<SkySpinner v-if="result.state === 'testing'" :size="16" />
 			<SkyIcon
 				v-else
 				:name="result.state === 'ok' ? 'check' : 'alert'"
@@ -82,19 +78,6 @@ const { t } = useI18n();
 	font-weight: normal;
 	opacity: 0.85;
 }
-.test-result__spinner {
-	inline-size: 1rem;
-	block-size: 1rem;
-	border-radius: 50%;
-	border: 2px solid currentColor;
-	border-block-start-color: transparent;
-	animation: test-result-spin 0.8s linear infinite;
-}
-@keyframes test-result-spin {
-	to {
-		transform: rotate(1turn);
-	}
-}
 @keyframes test-result-in {
 	from {
 		opacity: 0;
@@ -104,11 +87,6 @@ const { t } = useI18n();
 @media (prefers-reduced-motion: reduce) {
 	.test-result__pill {
 		animation: none;
-	}
-	.test-result__spinner {
-		animation: none;
-		border-block-start-color: currentColor;
-		opacity: 0.6;
 	}
 }
 </style>

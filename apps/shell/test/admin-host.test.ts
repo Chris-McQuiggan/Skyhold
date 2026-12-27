@@ -6,6 +6,7 @@ import { HelperCallError } from "../src/system/helper-client";
 import type { HostConfig } from "../src/config";
 import { ConfigFile } from "../src/config-file";
 import { DEFAULT_UPDATE_REPOSITORY } from "../src/config";
+import { HOLD_MS, SESSIONS_DOC, SessionStore } from "../src/admin/sessions";
 import { harness, INITIAL, NEW_PASSWORD, type Harness } from "./admin-helpers";
 
 let h: Harness;
@@ -192,6 +193,45 @@ describe("sessions", () => {
 		await h.op(s, "sessions.revoke", { handle });
 		expect(await h.op(other, "settings.read")).toMatchObject({ status: 401 });
 		expect(await h.op(s, "settings.read")).toMatchObject({ ok: true });
+	});
+
+	it("survive an update's restart once, without their password window or their tokens on disk", async () => {
+		h = await harness();
+		const s = await h.ready();
+		const other = await h.signIn(NEW_PASSWORD);
+		const next = () =>
+			new SessionStore(30 * 60_000, () => h.clock.t, h.documents);
+		h.host.sessions.hold();
+		expect(everything()).not.toContain(s);
+		const held = h.documents.read(SESSIONS_DOC)?.value;
+		expect(JSON.stringify(held)).not.toContain(s);
+		// Signed out while the restart is awaited: still signed out after it.
+		await h.host.handle(h.ctx({ sessionId: other }), { kind: "logout" });
+		h.clock.t += 2 * 60_000;
+		const after = next();
+		const session = after.use(s)!;
+		expect(session).toMatchObject({ address: "192.168.1.10" });
+		expect(after.reauthValid(session)).toBe(false);
+		expect(after.use(other)).toBeNull();
+		// An ordinary restart afterwards signs everyone out.
+		expect(next().use(s)).toBeNull();
+	});
+
+	it("are not kept when no restart came, too late, or on the initial password", async () => {
+		h = await harness();
+		const s = await h.ready();
+		const next = () =>
+			new SessionStore(120 * 60_000, () => h.clock.t, h.documents);
+		h.host.sessions.hold()();
+		expect(next().use(s)).toBeNull();
+		h.host.sessions.hold();
+		h.clock.t += HOLD_MS;
+		expect(next().use(s)).toBeNull();
+		h.cleanup();
+		h = await harness();
+		const initial = await h.signIn();
+		h.host.sessions.hold();
+		expect(next().use(initial)).toBeNull();
 	});
 
 	it("signs out", async () => {

@@ -353,10 +353,17 @@ export function hubServices(d: HubDeps): AdminServices {
 			restartHub: d.restartHub,
 			...(d.helper ? { reboot: () => d.platform.system.reboot() } : {}),
 			osUpdates: os.read,
-			updatesStatus: async () =>
-				d.updater ? d.updater.status() : { ...updates },
-			checkUpdates: async () =>
-				d.updater ? d.updater.check() : { ...updates, checkedAt: Date.now() },
+			updatesStatus: async () => d.core.system.updates() ?? { ...updates },
+			checkUpdates: async () => {
+				await d.updater?.check();
+				return d.core.system.updates() ?? { ...updates, checkedAt: Date.now() };
+			},
+			...(d.updater
+				? {
+						skipUpdate: (version: string, skip: boolean) =>
+							d.core.system.skip(version, skip),
+					}
+				: {}),
 			...(d.helper && d.updater
 				? {
 						installUpdate: () => d.updater!.install(),

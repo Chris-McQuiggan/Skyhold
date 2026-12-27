@@ -76,6 +76,7 @@ export function startAdmin(o: StartAdminOptions): {
 	// A forgotten admin password is reset from the host only (admin remote design).
 	if ((o.env ?? process.env).SKYHOLD_RESET_ADMIN === "1") {
 		host.account.reset();
+		host.sessions.revokeAll();
 		log.warn(
 			"Admin password reset from the host: sign in with the initial password",
 		);

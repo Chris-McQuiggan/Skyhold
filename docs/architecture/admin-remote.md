@@ -216,7 +216,10 @@ separate from the settings PIN.
 ### Sessions
 
 - A session is a random 256-bit id in a cookie: `__Host-fh_admin`, `HttpOnly`, `Secure`,
-  `SameSite=Strict`, `Path=/`. It is held in memory, so restarting the hub signs everyone out.
+  `SameSite=Strict`, `Path=/`. Sessions are held in memory, so restarting the hub signs everyone out,
+  except the restart an install or rollback makes: the hub stores a hash of each token just before
+  it, and the next start uses them once, within 30 minutes, without the re-auth window
+  ([ADR-045](../adr/ADR-045-updates-when-asked.md)).
   With `tls: "off"` and no proxy, the cookie is named `fh_admin` and is not `Secure`, because
   browsers refuse `__Host-` cookies over HTTP.
 - A session expires after 30 minutes without a request (`admin.sessionIdleMinutes`) and always
@@ -493,20 +496,23 @@ partition's contents.
 This reuses [ADR-026](../adr/ADR-026-packaging-and-updates.md) (accepted). The admin
 remote adds no second update path.
 
-- The page shows the installed version, the last check and its time, the newest release's version
-  and notes, and whether the package is downloaded and verified.
+- The page shows the installed version, the last check and its time, and the newest release's
+  version, notes and size. A check downloads nothing
+  ([ADR-045](../adr/ADR-045-updates-when-asked.md)).
 - **Check now** runs `system.checkUpdates()`.
-- **Install** (re-auth) asks the helper's `update.install` operation to install it. The helper
+- **Skip this version** stops the notice on the panel and the Overview page. The version can still
+  be installed, and skipping can be taken back.
+- **Download and install** (re-auth) downloads and verifies the package, showing its progress, then asks the helper's `update.install` operation to install it. The helper
   checks the signature and hash again. The kiosk restarts, so the admin server restarts too. The
-  GUI shows "Installing, reconnecting…" and reconnects. The result is stored before the restart,
-  so the page then shows success or the failure reason.
+  page follows each step, waits for the hub and reloads itself, still signed in. A failure is
+  shown with its reason.
 - **Roll back** (re-auth) appears only when ADR-026 allows it.
 - **Where updates come from:** the GitHub repository (`updates.repository`; the official one
   when unset, with **Use the official repository** to go back) and an optional token for a
   private repository (`hub:updates` / `token`), saved through `config.update` and
   `credentials.set`. The page says that releases must be signed with the key the hub was
   installed with.
-- The **Install in a quiet hour** setting from ADR-026 can be changed here.
+- The quiet hour from ADR-026 (`updates.quietHour`) is set in the configuration.
 
 ## Health and logs (R7)
 
@@ -623,7 +629,7 @@ channel can reach them.
 | Sign-in     | `signIn.status`, `signIn.start`, `signIn.poll`, `signIn.cancel`, `signIn.signOut`                                                                | Start, sign out                                                                  |
 | Web sign-in | `webData.status`, `webData.clear`                                                                                                                | Clear                                                                            |
 | Kiosk       | `kiosk.read`, `kiosk.apply`, `kiosk.confirm`, `kiosk.revert`                                                                                     | Apply when it changes the GPU (`WLR_DRM_DEVICES`)                                |
-| Updates     | `updates.status`, `updates.check`, `updates.install`, `updates.rollback`, `osUpdates.read`                                                       | Install, roll back                                                               |
+| Updates     | `updates.status`, `updates.check`, `updates.install`, `updates.skip`, `updates.rollback`, `osUpdates.read`                                       | Install, roll back                                                               |
 | System      | `system.restart`, `system.reboot`                                                                                                                | Both                                                                             |
 | Observe     | `health.read`, `logs.read`, `host.stats`, `logs.journal`, `audit.list`, and the `health` and `logs` watch topics                                 |                                                                                  |
 | Export      | `logs.export`, `diagnostics.export`, `backup.export`                                                                                             | Backup                                                                           |

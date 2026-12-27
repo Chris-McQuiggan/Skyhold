@@ -1,5 +1,11 @@
 import { gzipSync } from "node:zlib";
-import { LOG_LEVELS, redact, type LogEntry } from "@skyhold/core";
+import {
+	CommandError,
+	LOG_LEVELS,
+	redact,
+	saysOf,
+	type LogEntry,
+} from "@skyhold/core";
 import { DEFAULT_UPDATE_REPOSITORY } from "../../config";
 import type { Download, LogsFilter } from "../contract";
 import { AdminError, api, notAvailable, passOn } from "../errors";
@@ -39,6 +45,8 @@ async function helperCall<T>(fn: () => Promise<T>): Promise<T> {
 				error,
 				error.code === "unavailable" || error.code === "timeout" ? 503 : 400,
 			);
+		// The updater's own problems, such as a download that failed.
+		if (saysOf(error)) throw passOn("update-failed", error);
 		throw error;
 	}
 }
@@ -142,6 +150,30 @@ export function systemOperations({ services, internals }: OperationDeps) {
 				if (!services.system.installUpdate) throw notAvailable("install");
 				const install = services.system.installUpdate;
 				await helperCall(() => install());
+			},
+		},
+		"updates.skip": {
+			args: obj(
+				{
+					version: { type: "string", minLength: 1, maxLength: 64 },
+					skip: { type: "boolean" },
+				},
+				["version", "skip"],
+			),
+			run: async (
+				{ version, skip }: { version: string; skip: boolean },
+				ctx,
+			) => {
+				if (!services.system.skipUpdate) throw notAvailable("install");
+				ctx.detail = `${skip ? "skipped" : "no longer skipped"} ${version}`;
+				try {
+					services.system.skipUpdate(version, skip);
+				} catch (error) {
+					if (error instanceof CommandError)
+						throw new AdminError("not-found", api("updateNotOffered"), 409);
+					throw error;
+				}
+				return withSource(services, await services.system.updatesStatus());
 			},
 		},
 		"updates.rollback": {

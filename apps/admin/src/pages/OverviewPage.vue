@@ -32,7 +32,7 @@ onMounted(load);
 					t(`status.${data.health}`)
 				}}</strong>
 			</p>
-			<p v-if="data.updates?.available">
+			<p v-if="data.updates?.available && !data.updates.skipped">
 				{{ t("overview.update", { version: data.updates.version ?? "" }) }}
 				<a href="/updates">{{ t("nav.updates") }}</a>
 			</p>

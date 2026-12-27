@@ -55,7 +55,7 @@ import { SoundsService } from "./services/sounds";
 import { EntitiesService } from "./services/entities";
 import { HostStatusService } from "./services/host-status";
 import { WifiService } from "./services/wifi";
-import { SystemService } from "./services/system";
+import { SystemService, type SkippedUpdateDocument } from "./services/system";
 import { CastService } from "./services/cast";
 import { VideoService } from "./services/video";
 import {
@@ -195,6 +195,20 @@ const NOTIFICATIONS_DOC: DocumentType<NotificationHistoryDocument> = {
 		!!v &&
 		typeof v === "object" &&
 		Array.isArray((v as NotificationHistoryDocument).items),
+};
+
+/**
+ * The update this hub skipped (ADR-045). It is about the version installed here, so like
+ * `AUDIO_DOC` it is left out of `DOCUMENT_VERSIONS` and of backups.
+ */
+const SKIPPED_UPDATE_DOC: DocumentType<SkippedUpdateDocument> = {
+	key: "skipped-update",
+	version: 1,
+	migrations: {},
+	isValid: (v): v is SkippedUpdateDocument => {
+		const version = (v as SkippedUpdateDocument | null)?.version;
+		return version === null || typeof version === "string";
+	},
 };
 
 const TIMERS_DOC: DocumentType<TimersDocument> = {
@@ -597,6 +611,7 @@ export class Core {
 		);
 		this.load(AUDIO_DOC, (v) => this.audioOutput.restore(v));
 		this.load(NOTIFICATIONS_DOC, (v) => this.notifications.restore(v));
+		this.load(SKIPPED_UPDATE_DOC, (v) => this.system.restore(v));
 		// Timers that finished before a restart still need their alarm.
 		for (const t of this.timers.list())
 			if (t.state === "finished") this.raiseTimerAlarm(t.id, t.label);
@@ -610,6 +625,7 @@ export class Core {
 		this.notifications.setPersistence((v) =>
 			this.persist(NOTIFICATIONS_DOC, v),
 		);
+		this.system.setPersistence((v) => this.persist(SKIPPED_UPDATE_DOC, v));
 		this.settings.setPersistence((v) => this.persist(SETTINGS_DOC, v));
 		this.widgets.setPersistence((v) => this.persist(WIDGETS_DOC, v));
 		this.photos.setPersistence((v) => this.persist(PHOTOS_DOC, v));

@@ -9,6 +9,7 @@ import { computed, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
 import { op } from "../api";
 import { formatTime } from "../i18n";
+import { useRestart } from "../restart";
 import { useAction, useOp } from "../use";
 
 const { t } = useI18n();
@@ -21,9 +22,10 @@ const reasons = computed(() =>
 		r === "kernel" ? t("osUpdates.kernel") : r,
 	),
 );
+const restarted = useRestart();
 const reboot = () =>
 	action.run(
-		() => op("system.reboot"),
+		() => op("system.reboot").then(restarted.reloadWhenBack),
 		() => t("system.rebooting"),
 	);
 </script>

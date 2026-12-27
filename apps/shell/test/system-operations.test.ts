@@ -1,6 +1,6 @@
 import { gunzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LogEntry } from "@skyhold/core";
+import { CommandError, ExplainedError, type LogEntry } from "@skyhold/core";
 import { AdminError } from "../src/admin/errors";
 import type { OpContext } from "../src/admin/operations/common";
 import {
@@ -175,6 +175,49 @@ describe("admin system operations", () => {
 			run(o["updates.rollback"], {} as never, ctx()),
 			"timeout",
 			503,
+		);
+	});
+
+	it("says why a download failed, and skips a version on offer", async () => {
+		const skipped: unknown[] = [];
+		const o = ops(
+			services({
+				system: {
+					...services().system,
+					installUpdate: async () => {
+						throw new ExplainedError(
+							{
+								key: "problems.updates.downloadFailed",
+								params: { status: 503 },
+							},
+							"Downloading a release file failed (HTTP 503)",
+						);
+					},
+					skipUpdate: (version: string, skip: boolean) => {
+						if (version !== "2")
+							throw new CommandError("not-available", "Not on offer");
+						skipped.push([version, skip]);
+					},
+				},
+			}),
+		);
+		await failsWith(
+			run(o["updates.install"], {} as never, ctx()),
+			"update-failed",
+			400,
+		);
+		const c = ctx();
+		await run(o["updates.skip"], { version: "2", skip: true }, c);
+		expect(skipped).toEqual([["2", true]]);
+		expect(c.detail).toBe("skipped 2");
+		await failsWith(
+			run(o["updates.skip"], { version: "3", skip: true }, ctx()),
+			"not-found",
+			409,
+		);
+		await failsWith(
+			run(ops(services())["updates.skip"], { version: "2", skip: true }, ctx()),
+			"not-available",
 		);
 	});
 

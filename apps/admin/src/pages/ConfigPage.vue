@@ -13,6 +13,7 @@ import { useI18n } from "vue-i18n";
 import { op } from "../api";
 import { useUnsavedGuard } from "../guard";
 import { formatBytes, formatTime, messageLines } from "../i18n";
+import { useRestart } from "../restart";
 import { copy, message, useAction, useOp } from "../use";
 import type { Settings } from "@skyhold/core";
 import type {
@@ -567,9 +568,10 @@ async function restore(name: string) {
 	);
 	if (r) await load();
 }
+const restarted = useRestart();
 const restartNow = () =>
 	save.run(
-		() => op("system.restart"),
+		() => op("system.restart").then(restarted.reloadWhenBack),
 		() => t("system.restarting"),
 	);
 

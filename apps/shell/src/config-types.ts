@@ -91,7 +91,7 @@ export interface HostConfig {
 		repository?: string;
 		/** Check once a day: by default in an installed package, never when run from source. */
 		check?: boolean;
-		/** Install a verified update automatically in this hour (0-23, local time); off by default. */
+		/** Download and install an update automatically in this hour (0-23, local time); off by default. */
 		quietHour?: number | null;
 	};
 	/** When the display dims and turns off, and what counts as activity (design 4.7). */
