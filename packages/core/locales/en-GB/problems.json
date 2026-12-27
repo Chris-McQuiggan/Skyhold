@@ -41,6 +41,7 @@
 		"notAddress": "has {entry}, which is not an address or CIDR range",
 		"public": "has {entry}, which is outside private address space; set admin.allowPublic to allow it",
 		"topics": "has a base topic and a discovery prefix that are the same or one inside the other",
+		"timeTooLong": "is longer than 24 hours",
 		"timeoutsTooLong": "is longer than 24 hours for {urgencies}",
 		"fallback": {
 			"using": "using {value}",

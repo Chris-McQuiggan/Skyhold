@@ -182,7 +182,22 @@
 		"badInstanceId": "Choose an unused instance id of lower-case letters, digits and -.",
 		"badJson": "The settings of {instance} are not valid JSON.",
 		"notifications": {
-			"title": "Notification timeouts",
+			"title": "Notifications and alarms",
+			"alarms": {
+				"title": "Alarms",
+				"intro": "How a finished timer, or another alarm, sounds until someone dismisses it. It shows on the panel the whole time, and the display stays on while it rings. An alarm that times out, below, stops ringing then; a finished timer stays until it is stopped.",
+				"ringFor": "Ring for",
+				"untilDismissed": "until dismissed",
+				"forTime": "A set time, then go quiet",
+				"ringAgain": "If not dismissed, ring again",
+				"notAgain": "Do not ring again"
+			},
+			"center": {
+				"title": "Notification center",
+				"interrupts": "Keep the doorbell and other interrupts",
+				"hint": "Off: once a doorbell ring is dismissed or times out, it leaves no entry and no badge. One visitor ringing again is a single entry. Finished timers are never kept, because they show until they are stopped."
+			},
+			"timeouts": "Timeouts",
 			"intro": "How long a notification shows on the panel before it times out into the notification center, or never. These are not on the panel's own settings, and apply to notifications raised after they are saved. A sender may still set its own timeout for one notification.",
 			"info": "Info",
 			"notice": "Notice",
@@ -190,7 +205,7 @@
 			"interrupt": "Interrupt, such as the doorbell (counted from the ring)",
 			"default": "Default: {time}",
 			"order": "By default the more severe a notification, the longer it shows, but any order is allowed.",
-			"badValue": "Each notification timeout must be a whole number from 1 second to 24 hours.",
+			"badValue": "Each notification and alarm time must be a whole number from 1 second to 24 hours.",
 			"after": "After a set time",
 			"never": "Never time out",
 			"amount": "Time",

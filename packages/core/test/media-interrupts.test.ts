@@ -58,7 +58,7 @@ describe("media and interrupts (design 4.4)", () => {
 		expect(seen).toEqual(["pause"]);
 	});
 
-	it("treats a ring after an unanswered one as new, and the first as missed", async () => {
+	it("treats a ring after an unanswered one as new, with one entry for both (ADR-044)", async () => {
 		const { core, seen, ring } = setup();
 		const first = ring(policy());
 		expect(ring(policy()).updated).toBe(true);
@@ -71,10 +71,15 @@ describe("media and interrupts (design 4.4)", () => {
 		expect(p.interrupt?.id).toBe(second.id);
 		expect(p.notices).toEqual([]);
 		expect(core.state.get("notifications.history")).toMatchObject({
-			items: [{ id: first.id, ended: "replaced", unattended: true }],
-			unseen: 1,
+			items: [],
+			unseen: 0,
 		});
 		await vi.advanceTimersByTimeAsync(1_000);
 		expect(core.notifications.presented().notices[0]?.id).toBe(second.id);
+		await vi.advanceTimersByTimeAsync(10 * 60_000);
+		expect(core.state.get("notifications.history")).toMatchObject({
+			items: [{ id: second.id, ended: "expired", unattended: true }],
+			unseen: 1,
+		});
 	});
 });

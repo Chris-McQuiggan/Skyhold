@@ -42,6 +42,7 @@
 		"notAddress": "enthält {entry}, das weder eine Adresse noch ein CIDR-Bereich ist",
 		"public": "enthält {entry}, das außerhalb privater Adressbereiche liegt; setzen Sie admin.allowPublic, um es zu erlauben",
 		"topics": "hat ein Basis-Topic und ein Discovery-Präfix, die gleich sind oder ineinander liegen",
+		"timeTooLong": "ist länger als 24 Stunden",
 		"timeoutsTooLong": "ist für {urgencies} länger als 24 Stunden",
 		"fallback": {
 			"using": "stattdessen gilt {value}",

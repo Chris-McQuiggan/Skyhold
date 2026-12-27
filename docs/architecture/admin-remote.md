@@ -363,6 +363,12 @@ Notifications ([ADR-036](../adr/ADR-036-sound-categories.md)). That includes:
   and interrupt notifications show before they time out into the panel's notification center.
   Each is its default (5 seconds, 5, 10 and 10 minutes), a number with a unit chosen from
   seconds, minutes and hours (saved as `"30s"`, `"10m"` or `"2h"`) up to 24 hours, or never. Any order is accepted and used as set. Only the administrator sets these. A save applies them at once to notifications raised after it;
+- **alarms and the notification center** (`notifications.alarms`, `notifications.center`,
+  [ADR-044](../adr/ADR-044-alarm-ringing-and-center-contents.md)): how long an alarm rings
+  (`ringFor`, until dismissed by default), how long it is quiet before it rings again
+  (`ringAgainAfter`, 5 minutes by default, or never), and whether the center keeps interrupts such
+  as the doorbell (`interrupts`, on by default). A save applies at once, to an alarm already
+  ringing too;
 - **apps**: the configured widgets the panel's dock and Apps show, with their names, icons and
   sources ([ADR-029](../adr/ADR-029-configured-widgets-and-source-mapping.md)).
   They are core settings (`settings.core.widgets`), not `config.jsonc`, and are set up

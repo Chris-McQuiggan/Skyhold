@@ -225,7 +225,8 @@ configured on both routes, both must use the same notification `key` so the core
 - **Settings:** `doorbells` lists the sources: an `event.*` entity (each new event rings) or a
   `binary_sensor.*` (off to on rings), with an optional `key` and `title`, and `cameras`, fastest
   first. `cameras` lists further camera entities to publish. The first state seen after
-  connecting never rings.
+  connecting never rings. An event entity that was unavailable comes back with the time of its
+  last event, which is not a new ring.
 - **Grant:** the instance needs `notify.raise:interrupt` in its grants, the one grant the
   plugin's manifest requests; a plain `notify.raise` grant allows only `info` and `notice` (core
   contracts).
@@ -234,7 +235,9 @@ configured on both routes, both must use the same notification `key` so the core
   `content: { kind: "camera", ref: "<instance>/<camera>" }`, `pauseMedia`, `resumeOnDismiss` and
   a 2-minute downgrade. It ends at the interrupt timeout the administrator sets (default 10
   minutes from the ring) and stays in the notification center
-  ([ADR-038](../adr/ADR-038-notification-timeouts-and-center.md)).
+  ([ADR-038](../adr/ADR-038-notification-timeouts-and-center.md)), once however often one visitor
+  rings, unless the administrator keeps interrupts out of it
+  ([ADR-044](../adr/ADR-044-alarm-ringing-and-center-contents.md)).
 - **`camera.stream`:** each camera with its availability, a still ref served through the media
   path (fresh on each request, reused for 0.8 s), and the stream type Home Assistant reports
   (`frontend_stream_type`). The interrupt overlay fetches the still about once a second and

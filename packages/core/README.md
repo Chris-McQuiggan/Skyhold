@@ -63,6 +63,7 @@ so. A path it does not list reads as `unknown`. Add a path there when adding it 
 | `settings.updates`                                                         | `SystemService` (shell updater) | Installed and available versions, notes, whether the update is downloaded and installable, rollback and the last outcome (ADR-026)                                                                                                                                                                                                                                                                                                                                                     |
 | `health.items`, `health.overall`                                           | `HealthModel`                   | Per-item status and the worst status; `messages` (keys with params, shown through the locale files, ADR-043) for people and `reason` in English from the shipped en-GB file; `visibility: "admin"` items appear in admin health views but not on the panel; only an `ok` item can be admin-only, so a degraded or down plugin always shows                                                                                                                                             |
 | `notifications.active`, `notifications.presented`, `notifications.history` | `NotificationService`           | Active notifications; what the UI shows now (toasts, notices, alarm, interrupt, queue counts); the notification center's ended notifications with the unseen count (ADR-038)                                                                                                                                                                                                                                                                                                           |
+| `notifications.ringing`                                                    | `AlarmRinger`                   | What alarm sounds now, `{ category }`, or `null` (ADR-044, see Notifications)                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `layout.resume`                                                            | `WidgetService`                 | `{ templateId, until }` while the Resume chip is offered, else `null`                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `presence.idle`                                                            | `IdleService`                   | Last touch and presence, why the view is held, dimmed and asleep flags                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `presence.occupied`                                                        | `CapabilityStore`               | `true` while someone is present; read by `IdleService`                                                                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -370,6 +371,20 @@ ended. The history is saved as the `notification-history` document, which is not
 `DOCUMENT_VERSIONS` or backups. Each notification records its `channel`. At
 most 50 notifications are active; the oldest info, then notice, makes room. A finished timer
 raises an alarm keyed `timer:<timerId>`, ended when the timer is dismissed or cancelled.
+
+What the history leaves out
+([ADR-044](../../docs/adr/ADR-044-alarm-ringing-and-center-contents.md)): timer alarms
+(`isTimerAlarm`), and interrupts when the policy's `keepInterrupts` is false. A new interrupt
+removes the history entry of an earlier one with the same `key` that ended at most a minute
+before, or that it replaces, so one visitor leaves one entry.
+
+[`src/services/alarm-ringer.ts`](src/services/alarm-ringer.ts) publishes what sounds now at
+`notifications.ringing`: `{ category }` (`alarms` for a finished timer, else `notifications`, the
+volume it plays at) or null. An alarm rings for `ringForMs` (null, the default: until dismissed),
+is quiet for `ringAgainAfterMs` (default 5 minutes, null for never) and rings again, counted from
+when it started. A finished timer rings by its own state, not its notification's timeout. While
+one rings the display does not turn off, ringing again wakes it, and so does a `display.sleep`.
+The shell sets the policy from `notifications.alarms` in `config.jsonc`.
 
 The MQTT allowlist for `alarm` and `interrupt` is checked against the call's `source`
 (`mqtt:<clientId>`). How the MQTT bridge establishes a trustworthy client identity is part of

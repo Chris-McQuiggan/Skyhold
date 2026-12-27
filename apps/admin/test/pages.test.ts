@@ -1611,7 +1611,7 @@ describe("notification timeouts on the Configuration page (ADR-038)", () => {
 		results["config.history"] = [];
 		results["config.update"] = {
 			changed: ["notifications.timeouts.alarm"],
-			applied: ["notification timeouts"],
+			applied: ["notifications and alarms"],
 			restartRequired: [],
 		};
 	});
@@ -1625,7 +1625,7 @@ describe("notification timeouts on the Configuration page (ADR-038)", () => {
 	it("shows the saved and default timeouts, and saves only what is set", async () => {
 		const w = mount(ConfigPage, { global: { plugins: [i18n] } });
 		await flushPromises();
-		const section = w.get("[data-notification-timeouts]");
+		const section = w.get("[data-notifications]");
 		const row = (key: string) => section.get(`[data-timeout="${key}"]`);
 		const value = (key: string, sel: string) =>
 			(row(key).get(sel).element as HTMLInputElement).value;
@@ -1640,7 +1640,9 @@ describe("notification timeouts on the Configuration page (ADR-038)", () => {
 		await row("alarm").get("[data-amount]").setValue("2");
 		await row("alarm").get("[data-unit]").setValue("h");
 		await row("notice").get("select").setValue("default");
-		expect(w.get("[data-save-bar]").text()).toContain("Notification timeouts");
+		expect(w.get("[data-save-bar]").text()).toContain(
+			"Notifications and alarms",
+		);
 		await save(w);
 		await flushPromises();
 		expect((sent("config.update") as { config: unknown }).config).toEqual({
@@ -1666,6 +1668,41 @@ describe("notification timeouts on the Configuration page (ADR-038)", () => {
 				timeouts: { notice: false, interrupt: "90s", info: "24h" },
 			},
 		});
+	});
+
+	it("sets how long alarms ring and when they ring again, and keeps doorbells out (ADR-044)", async () => {
+		const w = mount(ConfigPage, { global: { plugins: [i18n] } });
+		await flushPromises();
+		const row = (key: string) => w.find(`[data-alarm="${key}"]`);
+		expect(row("ring-for").text()).toContain("Default: until dismissed");
+		// It rings until dismissed, so there is nothing to repeat.
+		expect(row("ring-again").exists()).toBe(false);
+		await row("ring-for").get("select").setValue("after");
+		await row("ring-for").get("[data-amount]").setValue("2");
+		expect(row("ring-again").text()).toContain("Default: 5 minutes");
+		await row("ring-again").get("select").setValue("never");
+		await w.get("[data-keep-interrupts]").setValue(false);
+		await save(w);
+		await flushPromises();
+		expect((sent("config.update") as { config: unknown }).config).toEqual({
+			notifications: {
+				timeouts: { notice: "3m" },
+				alarms: { ringFor: "2m", ringAgainAfter: false },
+				center: { interrupts: false },
+			},
+		});
+	});
+
+	it("refuses an alarm time over 24 hours", async () => {
+		const w = mount(ConfigPage, { global: { plugins: [i18n] } });
+		await flushPromises();
+		const row = w.get('[data-alarm="ring-for"]');
+		await row.get("select").setValue("after");
+		await row.get("[data-amount]").setValue("1441");
+		await save(w);
+		await flushPromises();
+		expect(sent("config.update")).toBeUndefined();
+		expect(w.text()).toContain("from 1 second to 24 hours");
 	});
 
 	it("refuses a timeout over 24 hours", async () => {

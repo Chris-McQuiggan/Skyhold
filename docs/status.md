@@ -32,6 +32,10 @@ Not covered by the checklist, and checked only with fakes or not at all:
   time and in the renderer's tests only. Checklist 8.7 to 8.8 (the unanswered doorbell, whose
   notice now keeps the first picture rather than the last) predate them and should be run again
   on the hub.
+- **Alarms:** how long they ring, ringing again, keeping the display on while they ring, and the
+  sound output coming back after the display wakes
+  ([ADR-044](adr/ADR-044-alarm-ringing-and-center-contents.md)) are tested with fakes
+  only. Checks 6.14, 6.15 and 8.11 cover them on the hub.
 - **Providers:** Jellyfin against a real server; Home Assistant to-do lists; National Rail
   boards.
 - **Appliance:** plugin memory limits, which are starting figures until the hub's hourly peaks

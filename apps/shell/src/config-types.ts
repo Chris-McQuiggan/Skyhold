@@ -45,6 +45,18 @@ export interface NotificationsSection {
 		/** Counted from the ring, through an interrupt's downgrade to a notice. */
 		interrupt?: TimeoutSetting;
 	};
+	/** How alarms sound until someone dismisses them (ADR-044). */
+	alarms?: {
+		/** How long one rings before it goes quiet. False, the default: until dismissed. */
+		ringFor?: TimeoutSetting;
+		/** How long it is quiet before it rings again (default 5m), or false for never. */
+		ringAgainAfter?: TimeoutSetting;
+	};
+	/** What the notification center keeps (ADR-044). */
+	center?: {
+		/** Ended interrupts, such as the doorbell. Default true. */
+		interrupts?: boolean;
+	};
 }
 
 export interface AdminSection {

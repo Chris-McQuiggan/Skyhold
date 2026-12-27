@@ -39,6 +39,11 @@ import {
 import { ListsService } from "./services/lists";
 import { TimerSuggestions } from "./services/timer-suggestions";
 import { RecipeOpener } from "./services/recipes";
+import {
+	AlarmRinger,
+	DEFAULT_ALARM_RING_POLICY,
+	type AlarmRingPolicy,
+} from "./services/alarm-ringer";
 import { MediaControlService } from "./services/media-control";
 import { connectMediaSession } from "./services/media-session";
 import {
@@ -110,6 +115,8 @@ export interface CoreOptions {
 	/** Time spent in garbage collection so far in milliseconds, for the watchdog. */
 	gcMs?: () => number;
 	notificationPolicy?: Partial<NotificationPolicy>;
+	/** How long alarms ring, and when they ring again (ADR-044). */
+	alarmRingPolicy?: Partial<AlarmRingPolicy>;
 	idlePolicy?: Partial<IdlePolicy>;
 	/** Starts plugin instances (the shell's utility-process launcher, or a test double). */
 	pluginLauncher?: PluginLauncher;
@@ -249,8 +256,12 @@ export const DOCUMENT_VERSIONS: Readonly<Record<string, number>> = {
 	[HUB_PLAYER_DOC.key]: HUB_PLAYER_DOC.version,
 };
 
-/** How long after the display wakes its sound output is back (HDMI audio follows the picture). */
-const OUTPUT_AFTER_WAKE_MS = 3_000;
+/**
+ * When the sound output is applied again after the display wakes (HDMI audio follows the picture),
+ * each counted from the last. The later ones are for a display that is slow to offer its sound,
+ * and are skipped once it has.
+ */
+const OUTPUT_AFTER_WAKE_MS = [3_000, 4_000, 8_000, 15_000];
 
 export class Core {
 	readonly instanceId: string;
@@ -269,6 +280,7 @@ export class Core {
 	readonly display: DisplayService;
 	readonly timers: TimerService;
 	readonly notifications: NotificationService;
+	readonly alarmRinger: AlarmRinger;
 	readonly idle: IdleService;
 	readonly capabilities: CapabilityStore;
 	readonly plugins: PluginHost;
@@ -374,15 +386,12 @@ export class Core {
 		);
 		this.notifications.registerCommands(this.commands);
 		this.wireTimerAlarms();
+		this.alarmRinger = new AlarmRinger(this.state, this.clock, {
+			...DEFAULT_ALARM_RING_POLICY,
+			...options.alarmRingPolicy,
+		});
 		this.wireAlertWake();
-		// A display's own sound (HDMI) goes while the display is off: once it is back, the chosen
-		// output is applied again.
-		this.events.on("display.woke", () =>
-			this.clock.setTimeout(
-				() => void this.audioOutput.refresh(),
-				OUTPUT_AFTER_WAKE_MS,
-			),
-		);
+		this.wireOutputAfterWake();
 		this.idle = new IdleService(
 			this.state,
 			this.clock,
@@ -640,6 +649,8 @@ export class Core {
 		this.wipe.dispose();
 		this.nowPlayingClear.dispose();
 		this.watchdog.stop();
+		this.alarmRinger.dispose();
+		this.clock.clearTimeout(this.outputTimer);
 		this.notifications.dispose();
 		this.idle.dispose();
 		this.stopping = this.plugins.stopAll().catch(() => {});
@@ -792,20 +803,54 @@ export class Core {
 	/**
 	 * An alarm or interrupt turns the display on (design 4.4, qualification check 8.10): a doorbell
 	 * or a finished timer must be seen, whatever turned the display off. A ring again of one
-	 * already showing updates it in place, and wakes it too.
+	 * already showing updates it in place, and wakes it too. So does an alarm that rings again
+	 * after going quiet, and one still ringing when a command turns the display off: a panel's
+	 * sound may go with its picture (ADR-044).
 	 */
 	private wireAlertWake(): void {
-		const wake = (e: { data: unknown }) => {
-			const urgency = (e.data as { urgency?: string }).urgency;
-			if (urgency !== "alarm" && urgency !== "interrupt") return;
+		const wake = () =>
 			void this.commands.invoke(
 				"display.wake",
 				{},
 				{ channel: "ui", source: "core:notifications" },
 			);
+		const alert = (e: { data: unknown }) => {
+			const urgency = (e.data as { urgency?: string }).urgency;
+			if (urgency === "alarm" || urgency === "interrupt") wake();
 		};
-		this.events.on("notification.raised", wake);
-		this.events.on("notification.updated", wake);
+		this.events.on("notification.raised", alert);
+		this.events.on("notification.updated", alert);
+		this.alarmRinger.onRingAgain = wake;
+		this.events.on("display.slept", () => {
+			if (this.alarmRinger.ringing()) wake();
+		});
+	}
+
+	private outputTimer: unknown = undefined;
+
+	/**
+	 * A display's own sound (HDMI) goes while the display is off: once it is back, the chosen
+	 * output is applied again. How long that takes depends on the display, so it is tried until
+	 * the output is there.
+	 */
+	private wireOutputAfterWake(): void {
+		const attempt = (n: number) => {
+			const wait = OUTPUT_AFTER_WAKE_MS[n];
+			if (wait === undefined) return;
+			this.outputTimer = this.clock.setTimeout(() => {
+				void this.audioOutput.refresh().then(() => {
+					if (this.display.current().power === "off") return;
+					if (!this.audioOutput.ready()) attempt(n + 1);
+				});
+			}, wait);
+		};
+		this.events.on("display.woke", () => {
+			this.clock.clearTimeout(this.outputTimer);
+			attempt(0);
+		});
+		this.events.on("display.slept", () =>
+			this.clock.clearTimeout(this.outputTimer),
+		);
 	}
 
 	/** A finished timer raises an alarm (design 4.5); dismissing or cancelling ends it. */

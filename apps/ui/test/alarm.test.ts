@@ -5,9 +5,23 @@ import { useAlarm } from "../src/overlay/alarm";
 /** A Web Audio stand-in that counts the sounds it starts. */
 class FakeAudioContext {
 	static started = 0;
-	currentTime = 0;
+	static opened = 0;
+	static closed = 0;
+	/** Its output has gone: the clock stands still. */
+	static stalled = false;
+	private time = 0;
+	constructor() {
+		FakeAudioContext.opened++;
+	}
+	get currentTime() {
+		return FakeAudioContext.stalled ? this.time : ++this.time;
+	}
 	destination = {};
 	resume = () => Promise.resolve();
+	close = () => {
+		FakeAudioContext.closed++;
+		return Promise.resolve();
+	};
 	createGain = () => ({
 		gain: { value: 1 },
 		connect: (node: unknown) => node,
@@ -29,7 +43,12 @@ const settle = async () => {
 };
 
 beforeEach(() => {
-	FakeAudioContext.started = 0;
+	Object.assign(FakeAudioContext, {
+		started: 0,
+		opened: 0,
+		closed: 0,
+		stalled: false,
+	});
 	arrive = [];
 	vi.stubGlobal("AudioContext", FakeAudioContext);
 	vi.stubGlobal(
@@ -74,5 +93,37 @@ describe("the alarm sound", () => {
 		active.value = false;
 		await nextTick();
 		scope.stop();
+	});
+
+	it("opens a new context when the output went, or the outputs changed, while it rings", async () => {
+		vi.useFakeTimers();
+		const devices = new EventTarget();
+		vi.stubGlobal("navigator", { mediaDevices: devices });
+		const active = ref(true);
+		const scope = effectScope();
+		scope.run(() => useAlarm(active, ref("door.ogg")));
+		arrive.shift()!();
+		await settle();
+		const round = async () => {
+			await vi.advanceTimersByTimeAsync(2_000);
+			await settle();
+		};
+		await round();
+		expect(FakeAudioContext.opened).toBe(1);
+		// The display's sound went with it: the clock stops.
+		FakeAudioContext.stalled = true;
+		await round();
+		expect({ ...FakeAudioContext }).toMatchObject({ opened: 2, closed: 1 });
+		FakeAudioContext.stalled = false;
+		await round();
+		expect(FakeAudioContext.opened).toBe(2);
+		devices.dispatchEvent(new Event("devicechange"));
+		await round();
+		expect({ ...FakeAudioContext }).toMatchObject({ opened: 3, closed: 2 });
+		expect(FakeAudioContext.started).toBe(5);
+		active.value = false;
+		await nextTick();
+		scope.stop();
+		vi.useRealTimers();
 	});
 });

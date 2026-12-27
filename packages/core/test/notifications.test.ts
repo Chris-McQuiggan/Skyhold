@@ -343,9 +343,48 @@ describe("notifications", () => {
 		expect(presented(core).alarm).not.toBeNull();
 		await core.invoke("timer.dismiss", { timerId: t.value.timerId }, mqtt);
 		expect(presented(core).alarm).toBeNull();
+		// It showed until someone stopped it, so the center has nothing to add.
+		expect(history(core)).toEqual({ items: [], unseen: 0 });
+	});
+
+	it("never keeps a finished timer in the history, even when its alarm times out", async () => {
+		const core = makeCore();
+		await core.invoke("timer.start", { durationMs: 1000 }, ui);
+		await raise(core, { urgency: "alarm", title: "Freezer open" });
+		vi.advanceTimersByTime(11 * 60_000);
+		expect(presented(core).alarm).toBeNull();
+		expect(history(core).items.map((r) => r.title)).toEqual(["Freezer open"]);
+	});
+
+	it("keeps one entry when the bell comes again just after it was dismissed, and separate visits apart", async () => {
+		const core = makeCore();
+		const bell = { key: "door", urgency: "interrupt", title: "Doorbell" };
+		for (const wait of [2_000, 61_000, 0]) {
+			await raise(core, bell);
+			await core.invoke("notify.dismiss", { key: "door" }, ui);
+			vi.advanceTimersByTime(wait);
+		}
+		expect(history(core).items).toHaveLength(2);
+	});
+
+	it("leaves interrupts out of the history when the administrator says so", async () => {
+		const core = makeCore({ notificationPolicy: { keepInterrupts: false } });
+		await raise(core, {
+			key: "door",
+			urgency: "interrupt",
+			title: "Doorbell",
+			interruptPolicy: {
+				pauseMedia: true,
+				resumeOnDismiss: true,
+				downgradeAfterMs: 120_000,
+			},
+		});
+		await raise(core, { urgency: "notice", title: "Bins tonight" });
+		vi.advanceTimersByTime(11 * 60_000);
+		expect(presented(core).notices).toEqual([]);
 		expect(history(core)).toMatchObject({
-			items: [{ urgency: "alarm", ended: "dismissed" }],
-			unseen: 0,
+			items: [{ title: "Bins tonight" }],
+			unseen: 1,
 		});
 	});
 });

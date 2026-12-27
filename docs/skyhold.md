@@ -375,11 +375,21 @@ door; the notice offers a **Resume** action while it shows. It still ends when t
 timeout runs out (the doorbell: 10 minutes after the ring); media stays paused, and Now playing
 resumes it.
 
+**Ringing.** An alarm rings until it is dismissed, or for a time the administrator sets
+(`notifications.alarms.ringFor`), after which it is quiet for another
+(`ringAgainAfter`, 5 minutes by default, or never) and rings again
+([ADR-044](adr/ADR-044-alarm-ringing-and-center-contents.md)). It shows throughout. The display
+stays on while an alarm rings and turns on when one starts or rings again, because a panel's only
+speaker may be its display; a command that turns it off meanwhile does not keep it off.
+
 **Notification center.** Every notification that ends is kept in the notification center until
 it is archived, one at a time or all at once, with how it ended (timed out, not answered,
 dismissed or done). The center keeps at most 100 and archives entries by itself after 7 days. It
 survives a restart but is not in backups, and keeps no camera pictures. `info` toasts raised
-from the panel itself confirm what someone just did and are not kept. It opens from **Apps**,
+from the panel itself confirm what someone just did and are not kept. Finished timers are not
+listed, because they show until they are stopped. An interrupt that repeats, such as a visitor
+ringing again, keeps one entry, and the administrator can keep interrupts out altogether
+(`notifications.center.interrupts`, [ADR-044](adr/ADR-044-alarm-ringing-and-center-contents.md)). It opens from **Apps**,
 beside **Wi-Fi**, and lists the notifications showing now, which can be dismissed there, above
 the ended ones. Those that ended without anyone dismissing or acting on them are counted on a
 badge on **Apps** and on the center's button until the center is opened. A configured Home Assistant
@@ -433,7 +443,8 @@ sound falls back to the default.
 example HDMI or the 3.5 mm jack, or automatic, the system's choice) and tunes how media is
 levelled, below. Outputs that share one sound card, such as a laptop's speakers and its HDMI, are
 all listed, and choosing one switches the card to it. A display's own sound goes while the display
-is off, so the chosen output is applied again each time the display wakes. The panel has every level that affects a sound in one list, Settings › General
+is off, so the chosen output is applied again each time the display wakes, for up to half a minute
+until it is there. The panel has every level that affects a sound in one list, Settings › General
 › Sound output, which also says which output is playing
 ([ADR-036](adr/ADR-036-sound-categories.md)):
 

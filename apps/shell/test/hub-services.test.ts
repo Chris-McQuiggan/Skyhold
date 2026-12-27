@@ -144,7 +144,7 @@ describe("admin services backed by the hub", () => {
 			applied: [
 				"plugin media",
 				"display power",
-				"notification timeouts",
+				"notifications and alarms",
 				"Wi-Fi code",
 				"MQTT",
 				"admin remote",
