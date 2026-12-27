@@ -11,7 +11,10 @@ import { join } from "node:path";
 import { DOCUMENT_VERSIONS } from "@skyhold/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLinuxKiosk } from "../src/platform/linux-kiosk";
-import type { HelperClient } from "../src/system/helper-client";
+import {
+	HelperCallError,
+	type HelperClient,
+} from "../src/system/helper-client";
 import {
 	compareReleaseVersions,
 	parseDataVersions,
@@ -62,7 +65,7 @@ function github(
 				draft: false,
 				prerelease: false,
 				assets: [
-					{ id: 1, name: file },
+					{ id: 1, name: file, size: deb.length },
 					{ id: 2, name: "SHA256SUMS" },
 					{ id: 3, name: "SHA256SUMS.sig" },
 				],
@@ -151,19 +154,41 @@ describe("versions", () => {
 });
 
 describe("updater (ADR-026)", () => {
-	it("finds a newer release, downloads and verifies it, never sending the token to storage", async () => {
+	it("checks for a newer release without downloading it", async () => {
 		const gh = github();
-		const { helper } = fakeHelper();
-		const u = make(gh.fetch, helper);
-		const s = await u.check();
+		const s = await make(gh.fetch, fakeHelper().helper).check();
 		expect(s).toMatchObject({
 			available: true,
 			version: "1.2.0",
 			notes: "Release notes",
-			downloaded: true,
+			sizeBytes: 9,
+			downloaded: false,
 			canInstall: true,
 			busy: false,
 		});
+		expect(gh.requests).toHaveLength(1);
+		expect(existsSync(join(dir, "1.2.0"))).toBe(false);
+	});
+
+	it("downloads and verifies when asked to install, never sending the token to storage", async () => {
+		const gh = github();
+		const { helper, calls } = fakeHelper();
+		const u = make(gh.fetch, helper);
+		await u.check();
+		const phases: string[] = [];
+		const received: number[] = [];
+		u.onChange(() => {
+			const { phase, receivedBytes } = u.status();
+			if (phase && phases.at(-1) !== phase) phases.push(phase);
+			if (receivedBytes !== undefined) received.push(receivedBytes);
+		});
+		await u.install();
+		expect(phases).toEqual(["downloading", "verifying", "installing"]);
+		expect(received[0]).toBe(0);
+		expect(received.at(-1)).toBe(9);
+		expect(u.status()).toMatchObject({ downloaded: true, busy: false });
+		expect(u.status().phase).toBeUndefined();
+		expect(calls).toContainEqual(["update.install", { version: "1.2.0" }]);
 		expect(existsSync(join(dir, "1.2.0", "skyhold_1.2.0_amd64.deb"))).toBe(
 			true,
 		);
@@ -176,16 +201,20 @@ describe("updater (ADR-026)", () => {
 	it("cannot install without the helper", async () => {
 		const u = make(github().fetch, null);
 		expect(await u.check()).toMatchObject({
-			downloaded: true,
+			available: true,
 			canInstall: false,
 		});
 		await expect(u.install()).rejects.toThrow(/helper/);
 	});
 
 	it("deletes a download that fails its signature check, and reports it", async () => {
-		const u = make(github({ key: other }).fetch, fakeHelper().helper);
-		const s = await u.check();
-		expect(s).toMatchObject({ downloaded: false, canInstall: false });
+		const { helper, calls } = fakeHelper();
+		const u = make(github({ key: other }).fetch, helper);
+		await u.check();
+		await expect(u.install()).rejects.toThrow(/signature/);
+		const s = u.status();
+		expect(s).toMatchObject({ downloaded: false, busy: false });
+		expect(calls.some(([op]) => op === "update.install")).toBe(false);
 		expect(s.problem).toMatch(/signature/);
 		expect(existsSync(join(dir, "1.2.0"))).toBe(false);
 	});
@@ -221,14 +250,17 @@ describe("updater (ADR-026)", () => {
 	it("follows a repository changed while running", async () => {
 		const gh = github();
 		let repository = "owner/repo";
-		const u = make(gh.fetch, null, { repository: () => repository });
+		const u = make(gh.fetch, fakeHelper().helper, {
+			repository: () => repository,
+		});
 		await u.check();
+		await u.install();
 		repository = "someone/fork";
 		await u.check();
 		expect(
 			gh.requests.some((r) => r.url.includes("/repos/someone/fork/")),
 		).toBe(true);
-		// Its files come from the repository in use, by name (the first check downloaded them).
+		// Its files come from the repository in use, by name (the install downloaded them).
 		expect(
 			gh.requests.some((r) =>
 				r.url.startsWith(
@@ -283,9 +315,47 @@ describe("updater (ADR-026)", () => {
 		);
 	});
 
-	it("will not install before an update is downloaded and verified", async () => {
+	it("will not install before a check found a release, or while busy", async () => {
 		const u = make(github().fetch, fakeHelper().helper);
-		await expect(u.install()).rejects.toThrow(/No verified update/);
+		await expect(u.install()).rejects.toThrow(/no update this hub can install/);
+		await u.check();
+		const first = u.install();
+		await expect(u.install()).rejects.toThrow(/already under way/);
+		await expect(u.rollback()).rejects.toThrow(/already under way/);
+		await first;
+	});
+
+	it("uses files it already has, and says so at the check", async () => {
+		const gh = github();
+		await (async () => {
+			const u = make(gh.fetch, fakeHelper().helper);
+			await u.check();
+			await u.install();
+		})();
+		const before = gh.requests.length;
+		const u = make(gh.fetch, fakeHelper().helper);
+		expect(await u.check()).toMatchObject({ downloaded: true });
+		await u.install();
+		expect(gh.requests).toHaveLength(before + 1);
+	});
+
+	it("undoes its preparation for a restart only when the helper refuses", async () => {
+		const run = async (code: string) => {
+			const undo = vi.fn();
+			const { helper } = fakeHelper();
+			const call = helper.call;
+			helper.call = async <T>(...args: Parameters<typeof call>) => {
+				if (args[0] === "update.install") throw new HelperCallError(code, code);
+				return call<T>(...args);
+			};
+			const u = make(github().fetch, helper, { beforeRestart: () => undo });
+			await u.check();
+			await expect(u.install()).rejects.toThrow(code);
+			return undo.mock.calls.length;
+		};
+		expect(await run("install-failed")).toBe(1);
+		// The helper may have been replaced by the update itself: the restart still comes.
+		expect(await run("unavailable")).toBe(0);
 	});
 
 	it("logs a helper whose state cannot be read, and carries on", async () => {
@@ -336,12 +406,12 @@ describe("updater (ADR-026)", () => {
 			publicKey: () => null,
 			log: { info: () => {}, warn: (message) => warnings.push(message) },
 		}).check();
-		// The check worked; only the download is refused, and the log says so.
-		expect(keyless).toMatchObject({ available: true, downloaded: false });
+		// The check worked; only installing is refused, and the log says so.
+		expect(keyless).toMatchObject({ available: true, canInstall: false });
 		expect(keyless.problem).toMatch(
 			/1\.2\.0 is available, but this hub cannot verify it.*SKYHOLD_RELEASE_KEY/,
 		);
-		expect(warnings).toEqual(["Update download failed"]);
+		expect(warnings).toEqual(["This hub cannot install the update"]);
 		const missing = (async (input: string | URL) =>
 			String(input).endsWith("/latest")
 				? Response.json({ tag_name: "v1.2.0", assets: [] })
@@ -361,14 +431,19 @@ describe("updater (ADR-026)", () => {
 			String(input).endsWith("/latest")
 				? Response.json({ tag_name: "v1.2.0", assets })
 				: new Response(null, { status: 302 })) as typeof fetch;
-		expect((await make(nowhere, null).check()).problem).toBe(
-			"GitHub redirected without a location",
-		);
+		const problem = async (fetch: typeof globalThis.fetch) => {
+			const u = make(fetch, fakeHelper().helper);
+			await u.check();
+			expect(u.status().problem).toBeUndefined();
+			await expect(u.install()).rejects.toThrow();
+			return u.status().problem;
+		};
+		expect(await problem(nowhere)).toBe("GitHub redirected without a location");
 		const failing = (async (input: string | URL) =>
 			String(input).endsWith("/latest")
 				? Response.json({ tag_name: "v1.2.0", assets })
 				: new Response("", { status: 503 })) as typeof fetch;
-		expect((await make(failing, null).check()).problem).toBe(
+		expect(await problem(failing)).toBe(
 			"Downloading a release file failed (HTTP 503)",
 		);
 	});
@@ -381,7 +456,7 @@ describe("updater (ADR-026)", () => {
 			const u = make(github().fetch, helper, { now: () => now });
 			const stop = u.schedule(3);
 			await vi.advanceTimersByTimeAsync(60_000);
-			// The first tick checks; the download finishes before the next one installs.
+			// The first tick checks; the next one downloads and installs.
 			await vi.waitFor(() => expect(u.status().canInstall).toBe(true));
 			await vi.advanceTimersByTimeAsync(15 * 60_000);
 			await vi.waitFor(() =>
@@ -395,6 +470,29 @@ describe("updater (ADR-026)", () => {
 				checks,
 			);
 			stop();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("leaves a skipped version alone in the quiet hour", async () => {
+		vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
+		try {
+			const { helper, calls } = fakeHelper();
+			const now = new Date(2026, 11, 11, 3, 0).getTime();
+			const u = make(github().fetch, helper, {
+				now: () => now,
+				isSkipped: (v) => v === "1.2.0",
+			});
+			const stop = u.schedule(3);
+			await vi.advanceTimersByTimeAsync(60_000);
+			await vi.waitFor(() => expect(u.status().canInstall).toBe(true));
+			await vi.advanceTimersByTimeAsync(30 * 60_000);
+			expect(calls.some(([op]) => op === "update.install")).toBe(false);
+			stop();
+			// Someone who asks for it still gets it.
+			await u.install();
+			expect(calls.some(([op]) => op === "update.install")).toBe(true);
 		} finally {
 			vi.useRealTimers();
 		}

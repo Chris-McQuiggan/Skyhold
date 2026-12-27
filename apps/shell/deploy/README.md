@@ -112,8 +112,9 @@ runs. Releases are built and signed by the release workflow on a `v<version>` ta
 
 Once installed, the hub checks the official repository for releases daily; the admin remote's
 **Updates** page can point it at a fork, and takes a token only if that repository is private
-(`hub:updates` / `token`, a fine-grained token with Contents read-only access). It downloads and verifies a newer release, and **Settings › System ›
-Updates** (or the admin remote) installs it through `skyhold-system`. On a development
+(`hub:updates` / `token`, a fine-grained token with Contents read-only access). **Settings › System › Updates**
+(or the admin remote) downloads and verifies a newer release and installs it through
+`skyhold-system`. On a development
 host, `install-from-source.sh` installs the helper and its socket too.
 
 ### Before the first release (once)

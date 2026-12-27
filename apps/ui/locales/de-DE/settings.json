@@ -147,14 +147,27 @@
 			"title": "Updates",
 			"installed": "Skyhold {version}",
 			"available": "Version {version} ist verfügbar",
-			"notDownloaded": "Sie wird heruntergeladen und geprüft",
 			"noHelper": "Zum Installieren fehlt auf diesem Gerät der Systemhelfer",
 			"install": "Update installieren",
 			"upToDate": "Skyhold ist aktuell",
 			"lastFailed": "Installieren von {version} hat nicht geklappt",
 			"check": "Nach Updates suchen",
 			"rollback": "Zurück zu {version}",
-			"failed": "Das hat nicht geklappt; siehe Status"
+			"failed": "Das hat nicht geklappt; siehe Status",
+			"size": "Downloadgröße: {size}",
+			"downloaded": "Bereits heruntergeladen",
+			"downloadAndInstall": "Herunterladen und installieren",
+			"skip": "Diese Version überspringen",
+			"unskip": "Nicht mehr überspringen",
+			"skipped": "Übersprungen: An diese Version wird nicht erinnert. Sie lässt sich hier weiterhin installieren.",
+			"progress": "{received} von {size} ({percent})",
+			"phase": {
+				"checking": "Suche nach Updates",
+				"downloading": "Update wird heruntergeladen",
+				"verifying": "Download wird geprüft",
+				"installing": "Wird installiert. Skyhold startet von selbst neu.",
+				"rollingBack": "Frühere Version wird wiederhergestellt. Skyhold startet von selbst neu."
+			}
 		},
 		"credits": "Datenquellen"
 	},

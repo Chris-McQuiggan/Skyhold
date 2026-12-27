@@ -2,13 +2,21 @@
 
 ## Skyhold updates
 
-The hub checks for a new release once a day, and downloads and checks it. To install it:
+The hub checks for a new release once a day and tells you when there is one. It downloads nothing
+until you ask. To install it, choose **Download and install**:
 
-- on the panel, open **Settings › System › Updates**; or
-- on the admin remote, open **Updates**, which also shows the release notes.
+- on the panel, in **Settings › System › Updates**; or
+- on the admin remote, on the **Updates** page.
 
-Skyhold restarts to finish, which takes a minute or so. The admin remote can also turn on
-**Install in a quiet hour**, off by default, so updates install by themselves.
+Both show the release notes, how large the download is, and how far it has got. Skyhold restarts
+to finish, which takes a minute or so. The admin remote's page reloads when Skyhold is back, and
+you stay signed in.
+
+To stop being reminded of a version you do not want, choose **Skip this version** in either place.
+You can still install it from there later, and the hub tells you about the next version as usual.
+
+Updates can also download and install by themselves in a quiet hour, except versions you skipped.
+This is off by default: set `updates.quietHour` (0 to 23) in the hub's configuration.
 
 If an update causes a problem, the admin remote's **Roll back** reinstalls the previous version.
 It is offered only when the previous version can still read the hub's data; otherwise going back

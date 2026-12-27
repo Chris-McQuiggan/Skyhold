@@ -57,6 +57,7 @@ function deps(over: Partial<Deps> = {}) {
 			current: () => ({ selected: "hdmi" }),
 			select: vi.fn(async () => {}),
 		},
+		system: { updates: () => null },
 		plugins: {
 			statuses: () => [],
 			restart: vi.fn(),
@@ -241,18 +242,24 @@ describe("admin services backed by the hub", () => {
 			expect.any(Number),
 		);
 		const updater = {
-			status: vi.fn(async () => ({ installed: "1" })),
-			check: vi.fn(async () => ({ installed: "2" })),
+			check: vi.fn(async () => {}),
 			install: vi.fn(),
 			rollback: vi.fn(),
 		};
 		const helper = { call: vi.fn(async () => ["line"]) };
 		const h = deps({ updater: updater as never, helper: helper as never });
+		const skip = vi.fn();
+		Object.assign(h.core, {
+			system: { updates: () => ({ installed: "1" }), skip },
+		});
 		const full = hubServices(h.d);
 		await full.system.reboot!();
 		expect(h.d.platform.system.reboot).toHaveBeenCalled();
 		expect(await full.system.updatesStatus()).toEqual({ installed: "1" });
-		expect(await full.system.checkUpdates()).toEqual({ installed: "2" });
+		expect(await full.system.checkUpdates()).toEqual({ installed: "1" });
+		expect(updater.check).toHaveBeenCalled();
+		full.system.skipUpdate!("2", true);
+		expect(skip).toHaveBeenCalledWith("2", true);
 		full.system.installUpdate!();
 		full.system.rollback!();
 		expect(updater.install).toHaveBeenCalled();

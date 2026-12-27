@@ -46,8 +46,9 @@ const PROTECTED = new Set([
 	"layout.edit",
 	"photos.configure",
 	"audio.volume",
-	// Installing or rolling back Skyhold (ADR-026).
+	// Installing, skipping or rolling back a Skyhold version (ADR-026, ADR-045).
 	"system.update",
+	"system.skip-update",
 	"system.rollback",
 ]);
 

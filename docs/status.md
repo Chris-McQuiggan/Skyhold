@@ -36,6 +36,10 @@ Not covered by the checklist, and checked only with fakes or not at all:
   sound output coming back after the display wakes
   ([ADR-044](adr/ADR-044-alarm-ringing-and-center-contents.md)) are tested with fakes
   only. Checks 6.14, 6.15 and 8.11 cover them on the hub.
+- **Updates:** checking without downloading, download progress, skipping a version, and the admin
+  page reloading still signed in after an install
+  ([ADR-045](adr/ADR-045-updates-when-asked.md)) are tested with fakes only. Checks 12.9
+  and 12.10 cover them on the hub.
 - **Providers:** Jellyfin against a real server; Home Assistant to-do lists; National Rail
   boards.
 - **Appliance:** plugin memory limits, which are starting figures until the hub's hourly peaks

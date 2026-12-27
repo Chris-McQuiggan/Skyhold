@@ -15,6 +15,7 @@ export {
 	type ScrollLabels,
 } from "./components/SkyScrollArea.vue";
 export { default as SkySlider } from "./components/SkySlider.vue";
+export { default as SkySpinner } from "./components/SkySpinner.vue";
 export { default as SkyTabs } from "./components/SkyTabs.vue";
 export { default as SkyToggle } from "./components/SkyToggle.vue";
 export { ICONS, type IconName } from "./icons";

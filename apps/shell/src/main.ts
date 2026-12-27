@@ -414,7 +414,8 @@ async function main(): Promise<void> {
 		);
 	publishWifi();
 	credentials?.onChange(publishWifi);
-	// Skyhold updates (ADR-026): checked daily, installed through the helper.
+	// Skyhold updates (ADR-026, ADR-045): checked daily, downloaded and installed when asked.
+	let holdAdminSessions: (() => () => void) | null = null;
 	updater = new Updater({
 		repository: () =>
 			config.updates?.repository ?? HOST_DEFAULTS.updates.repository,
@@ -432,21 +433,26 @@ async function main(): Promise<void> {
 		},
 		helper,
 		documentVersions: DOCUMENT_VERSIONS,
+		isSkipped: (version) => {
+			const s = core.system.updates();
+			return s?.version === version && !!s.skipped;
+		},
+		// Whoever installs from the admin remote stays signed in over the restart.
+		beforeRestart: () => holdAdminSessions?.() ?? (() => {}),
 		log: core.log.child("updates"),
 	});
 	core.system.setController(updater);
-	updater.onChange(() => {
-		const s = updater.status();
-		// The health checklist shows a notice when an update is available (ADR-026).
-		if (s.available && s.version)
+	core.state.subscribe("settings.updates", () => {
+		const s = core.system.updates();
+		// The health checklist shows a notice for an available update nobody skipped (ADR-045).
+		if (s?.available && s.version && !s.skipped)
 			core.health.report("updates", "adapter", "degraded", [
 				message("problems.updates.available", { version: s.version }),
 			]);
 		else core.health.clear("updates");
 	});
 	void updater.refreshHelper();
-	// A development run (not packaged) checks only on demand, unless the config asks: it would
-	// otherwise download a release over the version being worked on.
+	// A development run (not packaged) checks only on demand, unless the config asks.
 	if (config.updates?.check ?? app.isPackaged)
 		updater.schedule(
 			config.updates?.quietHour ?? HOST_DEFAULTS.updates.quietHour,
@@ -659,6 +665,7 @@ async function main(): Promise<void> {
 		serverEntry: join(here, "admin-server.mjs"),
 		staticRoot: join(here, "../../admin/dist"),
 	});
+	holdAdminSessions = () => admin.host.sessions.hold();
 
 	const window = new BaseWindow({
 		...windowSize(),

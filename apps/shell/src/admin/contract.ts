@@ -25,6 +25,7 @@ import type {
 	Settings,
 	SoundFile,
 	StoredConfiguredWidget,
+	UpdatePhase,
 	WidgetType,
 	ZoneSpans,
 } from "@skyhold/core";
@@ -85,6 +86,16 @@ export interface UpdatesStatus {
 	available: boolean;
 	version?: string;
 	notes?: string;
+	/** The size of the newer release's package, in bytes. */
+	sizeBytes?: number;
+	/** The newer release was skipped: not announced, but still installable (ADR-045). */
+	skipped?: boolean;
+	/** Its files are already on the hub. */
+	downloaded?: boolean;
+	busy?: boolean;
+	/** What the hub is busy with, and while downloading how much has arrived. */
+	phase?: UpdatePhase;
+	receivedBytes?: number;
 	problem?: string;
 	problemSays?: HealthMessage;
 	previous?: string;
@@ -503,6 +514,7 @@ export interface AdminOperations {
 	"updates.status": Op<None, UpdatesView>;
 	"updates.check": Op<None, UpdatesView>;
 	"updates.install": Op<None, void>;
+	"updates.skip": Op<{ version: string; skip: boolean }, UpdatesView>;
 	"updates.rollback": Op<None, void>;
 	"system.restart": Op<None, { restarting: boolean }>;
 	"osUpdates.read": Op<None, OsUpdatesStatus & { canReboot: boolean }>;

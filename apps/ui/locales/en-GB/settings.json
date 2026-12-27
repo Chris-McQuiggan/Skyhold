@@ -147,14 +147,27 @@
 			"title": "Updates",
 			"installed": "Skyhold {version}",
 			"available": "Version {version} is available",
-			"notDownloaded": "It is being downloaded and checked",
 			"noHelper": "Installing needs the system helper, which this machine does not have",
 			"install": "Install the update",
 			"upToDate": "Skyhold is up to date",
 			"lastFailed": "Installing {version} did not work",
 			"check": "Check for updates",
 			"rollback": "Go back to {version}",
-			"failed": "That did not work; see Status"
+			"failed": "That did not work; see Status",
+			"size": "Download size: {size}",
+			"downloaded": "Already downloaded",
+			"downloadAndInstall": "Download and install",
+			"skip": "Skip this version",
+			"unskip": "Stop skipping it",
+			"skipped": "Skipped: you are not reminded of this version. You can still install it here.",
+			"progress": "{received} of {size} ({percent})",
+			"phase": {
+				"checking": "Checking for updates",
+				"downloading": "Downloading the update",
+				"verifying": "Checking the download",
+				"installing": "Installing. Skyhold restarts by itself.",
+				"rollingBack": "Going back. Skyhold restarts by itself."
+			}
 		},
 		"credits": "Data credits"
 	},

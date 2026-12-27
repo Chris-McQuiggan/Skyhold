@@ -122,5 +122,6 @@
 		"too-many-attempts": "Too many failed attempts; wait {seconds} seconds and try again",
 		"unknown-operation": "No such operation",
 		"bad-request": "The request is not valid"
-	}
+	},
+	"updateNotOffered": "That version is no longer on offer; check for updates again"
 }

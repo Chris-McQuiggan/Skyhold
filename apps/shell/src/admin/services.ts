@@ -147,6 +147,7 @@ export interface AdminServices {
 		reboot?(): Promise<void>;
 		updatesStatus(): Promise<UpdatesStatus>;
 		checkUpdates(): Promise<UpdatesStatus>;
+		skipUpdate?(version: string, skip: boolean): void;
 		installUpdate?(): Promise<void>;
 		rollback?(): Promise<void>;
 		journal?(sinceMs: number): Promise<string[]>;

@@ -1,12 +1,22 @@
 import type { HealthMessage } from "./health-text";
 /**
- * Skyhold updates on the panel (ADR-026): `system.check-updates`, `system.update` and
- * `system.rollback`, all UI-only; the last two need the settings PIN when one is set. The shell
- * supplies the updater, which checks GitHub Releases, verifies downloads and asks the
- * skyhold-system helper (ADR-032) to install. State is published at `settings.updates`.
+ * Skyhold updates on the panel (ADR-026, ADR-045): `system.check-updates`, `system.update`,
+ * `system.skip-update` and `system.rollback`, all UI-only; all but the check need the settings
+ * PIN when one is set. The shell supplies the updater, which checks GitHub Releases and, when
+ * asked to install, downloads and verifies the package and has the skyhold-system helper (ADR-032)
+ * install it. State is published at `settings.updates`; the skipped version is kept here.
  */
 import { CommandError, type CommandRegistry } from "../commands/registry";
 import type { StateTree } from "../state";
+
+/** What the updater is doing now. */
+export type UpdatePhase =
+	"checking" | "downloading" | "verifying" | "installing" | "rollingBack";
+
+/** The version the household chose not to be told about. */
+export interface SkippedUpdateDocument {
+	version: string | null;
+}
 
 export interface UpdatesState {
 	installed: string;
@@ -15,14 +25,18 @@ export interface UpdatesState {
 	version?: string;
 	/** Release notes (Markdown text from the release). */
 	notes?: string;
+	/** The size of the newer release's package, in bytes. */
+	sizeBytes?: number;
+	/** The newer release was skipped: it is not announced, but can still be installed. */
+	skipped?: boolean;
 	checkedAt: number | null;
 	/** Why the last check or download failed, safe to show. */
 	problem?: string;
 	/** The same in the reader's language, when the hub worded it (ADR-043). */
 	problemSays?: HealthMessage;
-	/** The newer release is downloaded and verified. */
+	/** The newer release's files are already on this hub, so installing downloads nothing. */
 	downloaded: boolean;
-	/** Installing is possible here (the helper exists and a verified release is ready). */
+	/** Installing is possible here: the helper exists, and the release has what this hub needs. */
 	canInstall: boolean;
 	/** Going back is possible: the helper kept the previous package and it reads today's data. */
 	canRollback: boolean;
@@ -39,11 +53,17 @@ export interface UpdatesState {
 		at: number;
 	};
 	busy: boolean;
+	/** What it is busy with. */
+	phase?: UpdatePhase;
+	/** While downloading: how much of `sizeBytes` has arrived. */
+	receivedBytes?: number;
 }
 
 export interface UpdateController {
 	status(): UpdatesState;
+	/** Look for a newer release; downloads nothing. */
 	check(): Promise<UpdatesState>;
+	/** Download and verify the release if needed, then install it. */
 	install(): Promise<void>;
 	rollback(): Promise<void>;
 	onChange(listener: () => void): () => void;
@@ -63,6 +83,8 @@ export interface SafeModeState {
 export class SystemService {
 	private leave: (() => void) | null = null;
 	private controller: UpdateController | null = null;
+	private skipped: string | null = null;
+	private persist: (doc: SkippedUpdateDocument) => void = () => {};
 
 	constructor(private readonly state: StateTree) {
 		this.state.set("settings.updates", null);
@@ -73,10 +95,43 @@ export class SystemService {
 
 	setController(controller: UpdateController): void {
 		this.controller = controller;
-		const publish = () =>
-			this.state.set("settings.updates", controller.status());
-		publish();
-		controller.onChange(publish);
+		this.publish();
+		controller.onChange(() => this.publish());
+	}
+
+	restore(doc: SkippedUpdateDocument): void {
+		this.skipped = doc.version;
+		this.publish();
+	}
+
+	setPersistence(persist: (doc: SkippedUpdateDocument) => void): void {
+		this.persist = persist;
+	}
+
+	/** The updater's state and whether its release was skipped; null without an updater. */
+	updates(): UpdatesState | null {
+		const s = this.controller?.status();
+		if (!s) return null;
+		return s.available && s.version && s.version === this.skipped
+			? { ...s, skipped: true }
+			: s;
+	}
+
+	/**
+	 * Stop announcing the available release, or announce it again. The version is named, so a
+	 * choice made while a newer release appears never applies to one nobody has seen.
+	 */
+	skip(version: string, skip: boolean): void {
+		const s = this.need().status();
+		if (!s.available || s.version !== version)
+			throw new CommandError("not-available", "That version is not on offer");
+		this.skipped = skip ? version : null;
+		this.persist({ version: this.skipped });
+		this.publish();
+	}
+
+	private publish(): void {
+		this.state.set("settings.updates", this.updates());
 	}
 
 	/** The shell started in safe mode; `leave` restarts the hub normally. */
@@ -117,10 +172,24 @@ export class SystemService {
 				if (!c.status().canInstall)
 					throw new CommandError(
 						"not-ready",
-						"No verified update is ready to install",
+						"There is no update this hub can install",
 					);
 				await c.install();
 			},
+		});
+		registry.register<{ version: string; skip: boolean }, void>({
+			commandId: "system.skip-update",
+			exposure: ["ui"],
+			args: {
+				type: "object",
+				additionalProperties: false,
+				required: ["version", "skip"],
+				properties: {
+					version: { type: "string", minLength: 1, maxLength: 64 },
+					skip: { type: "boolean" },
+				},
+			},
+			handler: ({ version, skip }) => this.skip(version, skip),
 		});
 		registry.register<Record<string, never>, void>({
 			commandId: "system.rollback",

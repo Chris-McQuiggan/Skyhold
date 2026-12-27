@@ -465,9 +465,7 @@
 		"check": "Check now",
 		"install": "Install",
 		"rollback": "Roll back",
-		"noHelper": "Installing updates needs the system helper (skyhold-system), which this hub does not have, or the update is still being downloaded.",
-		"installing": "Installing. Skyhold restarts, and this page reconnects.",
-		"rollingBack": "Rolling back. Skyhold restarts, and this page reconnects.",
+		"noHelper": "Installing updates needs the system helper (skyhold-system), which this hub does not have.",
 		"lastOk": "The last change, to {version}, worked ({at}).",
 		"lastFailed": "The last change, to {version}, failed ({at}).",
 		"from": "Updates come from {repository} on GitHub.",
@@ -489,6 +487,23 @@
 			"removeTokenConfirm": "Remove the token",
 			"tokenRemoved": "Token removed.",
 			"invalidFile": "config.jsonc cannot be read, so the repository cannot be changed here. Fix it on the Configuration page."
+		},
+		"downloadAndInstall": "Download and install",
+		"size": "Download size: {size}.",
+		"downloaded": "It is already downloaded.",
+		"skip": "Skip this version",
+		"unskip": "Stop skipping it",
+		"skipped": "This version is skipped: the hub does not announce it. You can still install it.",
+		"notes": "Release notes",
+		"progress": "{received} of {size} ({percent}%)",
+		"phase": {
+			"checking": "Checking for updates",
+			"downloading": "Downloading the update",
+			"verifying": "Checking the download's signature",
+			"installing": "Installing. Skyhold restarts by itself.",
+			"rollingBack": "Rolling back. Skyhold restarts by itself.",
+			"starting": "Waiting for Skyhold",
+			"restarting": "Skyhold is restarting. This page reloads when it is back."
 		}
 	},
 	"osUpdates": {

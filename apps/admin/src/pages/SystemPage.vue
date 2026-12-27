@@ -5,6 +5,7 @@ import { useI18n } from "vue-i18n";
 import type { BackupUpload } from "@skyhold/shell/admin-contract";
 import { download, op, uploadBackup } from "../api";
 import { formatBytes, formatTime } from "../i18n";
+import { useRestart } from "../restart";
 import { useAction, useOp } from "../use";
 import PasswordInput from "../PasswordInput.vue";
 
@@ -53,14 +54,15 @@ async function restore() {
 async function undo() {
 	if (await action.run(() => op("backup.undoRestore"))) restarting.value = true;
 }
+const restarted = useRestart();
 const restart = () =>
 	action.run(
-		() => op("system.restart"),
+		() => op("system.restart").then(restarted.reloadWhenBack),
 		() => t("system.restarting"),
 	);
 const reboot = () =>
 	action.run(
-		() => op("system.reboot"),
+		() => op("system.reboot").then(restarted.reloadWhenBack),
 		() => t("system.rebooting"),
 	);
 const diagnostics = () =>
