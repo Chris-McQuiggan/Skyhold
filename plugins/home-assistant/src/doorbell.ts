@@ -31,6 +31,27 @@ export function rang(
 	return false;
 }
 
+/**
+ * Tells rings apart over a connection. An event entity's state is the time of its last event, and
+ * comes back unchanged after the device or Home Assistant was unavailable, so it is compared with
+ * the last time seen, not with `unavailable`: that is an old ring, not a new one.
+ */
+export class RingWatch {
+	private readonly last = new Map<string, HaState>();
+
+	rang(entity: string, next: HaState | undefined): boolean {
+		const before = this.last.get(entity);
+		if (!next) return false;
+		const keep =
+			entity.startsWith("event.") &&
+			// `unknown` is an event entity that has never had an event: the next is its first.
+			(next.state === "unavailable" || (next.state === "unknown" && !!before));
+		if (keep) return false;
+		this.last.set(entity, next);
+		return rang(entity, before, next);
+	}
+}
+
 /** The `notify.raise` request for a ring (design 4.4: interrupt, camera content, 2 min downgrade). */
 export function doorbellNotification(
 	config: DoorbellConfig,
