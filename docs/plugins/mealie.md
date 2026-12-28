@@ -459,7 +459,8 @@ Checked against a fake server only (not yet against a real Mealie server):
 - Marking a recipe as made (`PATCH /api/recipes/{slug}/last-made`) and rating it, as plugin
   commands under ADR-011.
 - Adding meal plan entries from the hub.
-- Voice in v2: "next step", "start the timer", "open tonight's dinner", through the same commands.
+- Voice: "next step", "start the timer", "open tonight's dinner"
+  ([Seneschal plugin](seneschal.md)).
 - Timer text patterns for more languages, with the locales the UI ships.
 - MQTT exposure for `lists.add`, if wanted (D3).
 

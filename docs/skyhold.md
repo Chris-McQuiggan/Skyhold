@@ -16,7 +16,7 @@ What is built and what still needs verifying on hardware is in [the status page]
 
 | Term                   | Meaning                                                                                                                                                                                                                                   |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| v1, v2, vx             | Release scopes (section 12). v2 adds voice. vx is unscheduled future work; do not build it in v1.                                                                                                                                         |
+| v1, v2, vx             | Release scopes (section 12). Voice and the avatar belong to no release: they may ship in any, and hold up none. vx is unscheduled future work; do not build it in v1.                                                                     |
 | Hub instance           | One Skyhold installation driving one display. Identified on MQTT by its instance id (default: hostname).                                                                                                                                  |
 | Plugin                 | A package that runs outside the core, behind the versioned SDK boundary, and provides capabilities, commands, media or web widget declarations (section 5).                                                                               |
 | Plugin instance        | One configured use of a plugin: plugin plus account plus settings (section 5.2). Isolated and supervised individually.                                                                                                                    |
@@ -60,7 +60,7 @@ hardware is a 55-inch 4K interactive panel (Dell C5522QT: 20-point touch, two-si
 speakers) mounted in portrait orientation in a kitchen, driven by a Raspberry Pi 5 or an x86
 laptop. Each instance drives exactly one display, of any size and shape, in portrait or landscape
 (section 7.1). It shows calendar, drawing, photos, weather, timers,
-media and more, and is controllable by touch, MQTT and (from v2) voice.
+media and more, and is controllable by touch, MQTT and, with an assistant's plugin, voice.
 
 ### Goals
 
@@ -72,7 +72,7 @@ media and more, and is controllable by touch, MQTT and (from v2) voice.
 - Fails soft: a broken plugin, widget or web page never takes down the rest.
 - Runs on modest hardware. Raspberry Pi 5 and amd64 laptops are the v1 reference targets; Raspberry Pi 4 is a best-effort candidate, not a v1 support or acceptance target. Adapts to other screen sizes later and is localisable from day one (en-GB default).
 
-**Non-goals for now:** a hosted backend (each display is a standalone instance and shares only what MQTT exposes), user profiles, handwriting recognition and the avatar (vx).
+**Non-goals for now:** a hosted backend (each display is a standalone instance and shares only what MQTT exposes), user profiles, and handwriting recognition.
 
 ## 2. Decisions at a glance
 
@@ -94,7 +94,7 @@ media and more, and is controllable by touch, MQTT and (from v2) voice.
 | MQTT            | v1 connects as a client to an external MQTT 5 broker; Home Assistant Mosquitto is the default setup target. No bundled broker in v1 ([ADR-005](adr/ADR-005-mqtt-broker-topology.md)).                                                           |
 | Casting         | In-house DLNA/UPnP MediaRenderer plugin ([ADR-008](adr/ADR-008-dlna-cast-target.md))                                                                                                                                                            |
 | Whiteboard      | The native Draw app in v1; locally hosted Excalidraw on a separate server in a web widget, and annotate-anywhere, are vx                                                                                                                        |
-| Voice           | v2, through an external voice assistant (for example Home Assistant Assist or OVOS), chosen with v2; the core stays voice-agnostic and voice reaches it only as the `voice` channel                                                             |
+| Voice           | In any release, without holding up v1, through an external voice assistant ([Seneschal](plugins/seneschal.md) first); the core stays voice-agnostic and voice reaches it only as the `voice` channel                                            |
 | Licence         | AGPL-3.0-or-later ([LICENSE](../LICENSE)); the plugin SDK is Apache-2.0. Every dependency and asset is recorded in a register with its licence                                                                                                  |
 
 ## 3. Architecture
@@ -116,7 +116,7 @@ MQTT bridge <-> external broker
 
 ### 3.2 Principles
 
-1. **Commands are channel-scoped.** Actions other than direct drawing are represented by commands. Touch, MQTT and (v2) voice invoke the same registry, but a channel may invoke only commands whose `exposure` includes it.
+1. **Commands are channel-scoped.** Actions other than direct drawing are represented by commands. Touch, MQTT and voice invoke the same registry, but a channel may invoke only commands whose `exposure` includes it.
 2. **One state tree.** The core owns state; clients subscribe to paths. The UI holds no authoritative state.
 3. **Portable core.** `packages/core` imports nothing from Electron, so it can move into a utility process or run headless in tests.
 4. **Narrow plugin boundary.** Every plugin instance is isolated from the core and other plugins; all communication crosses the versioned SDK boundary.
@@ -176,7 +176,7 @@ enforces it):
 | `widget.open`, `widget.close`, `widget.focus`, `widget.fullscreen`                                 | `ui`, `mqtt`           |                                                                                                                                                                                                               |
 | `widget.move`, `widget.resize`                                                                     | `ui`                   | UI-only                                                                                                                                                                                                       |
 | `layout.apply`                                                                                     | `ui`, `mqtt`           |                                                                                                                                                                                                               |
-| `media.play`, `media.pause`, `media.seek`, `media.stop`                                            | `ui`, `mqtt`           | Voice exposure is a v2 decision. With a `player` argument (a `media.players` speaker), `ui` only ([ADR-021](adr/ADR-021-media-players-and-commands.md))                                                       |
+| `media.play`, `media.pause`, `media.seek`, `media.stop`                                            | `ui`, `mqtt`           | With a `player` argument (a `media.players` speaker), `ui` only ([ADR-021](adr/ADR-021-media-players-and-commands.md))                                                                                        |
 | `media.volume`                                                                                     | `ui`                   | Always names a `player`: a speaker's own volume ([ADR-021](adr/ADR-021-media-players-and-commands.md)). The hub's Media volume is `audio.volume` ([ADR-036](adr/ADR-036-sound-categories.md))                 |
 | `audio.volume`                                                                                     | `ui`, `mqtt`           | Names its category: `master`, `media`, `alarms` or `notifications`. MQTT may set `media` only; every category but `media` needs the settings PIN when one is set ([ADR-036](adr/ADR-036-sound-categories.md)) |
 | `media.next`, `media.previous`, `media.enqueue`, `media.shuffle`, `media.repeat`                   | `ui`                   | UI-only in v1 ([Music Assistant plugin](plugins/music-assistant.md#commands))                                                                                                                                 |
@@ -193,7 +193,8 @@ Commands not listed here are UI-only until this table is deliberately updated. C
 plugins register follow [ADR-011](adr/ADR-011-plugin-registered-commands.md): they are
 namespaced and UI-only; opening any command to further channels is the administrator's choice
 in v2 ([ADR-037](adr/ADR-037-admin-command-exposure.md)). Voice exposure is
-not enabled by this v1 table; add it explicitly when implementing voice in v2. Plugin command
+not enabled by this table yet; the first set is approved in
+[ADR-047](adr/ADR-047-voice-through-a-plugin.md) and is added here when it is built. Plugin command
 grants are per instance and may constrain arguments; a `notify.raise` grant must be limited to
 configured sources and urgencies. A plugin cannot grant itself access.
 
@@ -300,7 +301,7 @@ of the renderer and is always visible, including while a widget is expanded. It 
   is. **Settings › Dock › Show apps that are not set up or not working** shows them anyway,
   marked **Not set up**. Icons open widgets by drag or by tap and target
   (section 4.2);
-- a reserved slot for the avatar (vx).
+- a reserved slot for the avatar.
 
 While the layout is being edited, the elements that can be added and the editing controls replace the launcher, **Home**,
 **Timer** and **Apps** in the top row, because nothing opens until **Done**. Running timers stay in
@@ -421,7 +422,7 @@ be reused.
 
 ### 4.5 Timers
 
-A timer stores an **absolute end time** (epoch ms), label, origin (instance, widget, recipe step) and state (`running`, `paused`, `finished`, `dismissed`). Timers persist to disk and survive restarts, and are published retained over MQTT so other instances can display or announce them. A finished timer raises an `alarm`. Plugins can _suggest_ timers through the `timers.suggest` SDK operation (for example a Mealie step with a duration); the UI then offers “Start a timer?” as a button, and from v2 voice can accept it.
+A timer stores an **absolute end time** (epoch ms), label, origin (instance, widget, recipe step) and state (`running`, `paused`, `finished`, `dismissed`). Timers persist to disk and survive restarts, and are published retained over MQTT so other instances can display or announce them. A finished timer raises an `alarm`. Plugins can _suggest_ timers through the `timers.suggest` SDK operation (for example a Mealie step with a duration); the UI then offers “Start a timer?” as a button, and voice can accept it once it is opened to voice.
 
 **Quick start.** Starting a timer is the most common kitchen action, so it takes two taps: the
 dock's **Timer** button opens preset chips (1, 3, 5, 10 and 15 minutes, configurable, plus
@@ -569,7 +570,7 @@ Monitor-specific control is only offered when a provider reports the monitor sup
 ### 5.1 Kinds and manifest
 
 Kinds: `datasource` (Home Assistant, external APIs), `webwidget` (T3), `cast-target` (DLNA);
-later `widget` (T2), `voice` (a voice assistant integration, v2) and `avatar` (vx). T1 widgets are native first-party
+later `widget` (T2), `voice` (a voice assistant, [ADR-047](adr/ADR-047-voice-through-a-plugin.md)) and `avatar`. T1 widgets are native first-party
 UI and are not packaged as plugins. One plugin may provide several kinds.
 
 Only bundled first-party plugins load in v1. A plugin describes itself in two places:
@@ -1111,11 +1112,16 @@ core.
   done when [the acceptance criteria](#16-v1-acceptance-criteria) pass on the reference panel with
   the x86 laptop ([the qualification checklist](qualification/v1.md)). Pi 5 results follow without
   blocking v1.
-- **v2:** voice, using the same command registry through the `voice` channel. The assistant is
-  external and provider-neutral (for example Home Assistant Assist or OVOS), reached through a
-  plugin; wake word, speech recognition and intent handling run on the assistant's own host, and
-  the hub may act as its microphone and speaker. Which assistant, and how its intents map to
-  commands, is decided with v2. Also in v2: alarm and
+- **Any release:** voice and the avatar. They may ship in v1 or later, and are not needed for v1:
+  no acceptance criterion depends on them. Voice uses the same command registry through the `voice`
+  channel. The assistant is external and provider-neutral, reached through a plugin; speech
+  recognition and intent handling run on the assistant's own host. The first is the
+  [Seneschal plugin](plugins/seneschal.md), which also brings the avatar. The hub may itself be the
+  microphone and speaker, for any assistant in Home Assistant and with or without a plugin
+  ([ADR-048](adr/ADR-048-voice-satellite-on-the-hub.md)). With voice, or after it: timers from one
+  source the administrator chooses, this hub or Home Assistant
+  ([ADR-049](adr/ADR-049-one-timer-source.md)).
+- **v2:** alarm and
   notification sounds on remote speakers; UK Transit's National Rail part
   (built, inactive until configured); ad and tracker blocking for web widgets
   ([ADR-010](adr/ADR-010-web-widget-content-policy.md)); the
@@ -1126,7 +1132,7 @@ core.
   Excalidraw web plugin; the touch calibration wizard; palm rejection; live video in the doorbell
   interrupt and Cameras; DLNA version 3 announcements; monitor control for the Dell C5522QT over
   RS-232 and LAN ([plugin document](plugins/dell-c5522qt.md), starting with spike S8); a layout
-  arranged for landscape displays; the avatar; annotate-anywhere; a map of where photos were taken
+  arranged for landscape displays; annotate-anywhere; a map of where photos were taken
   ([Immich](plugins/immich.md#places)); for the admin remote, keeping comments when the hub saves
   `config.jsonc`, and TOTP sign-in ([admin remote](architecture/admin-remote.md#future-work-vx)).
 - **Future, before third-party plugins:** network enforcement (section 15), then T2 plugin

@@ -472,7 +472,7 @@ in the shell's utility process, or on the panel.
 - `spoken.library` from Music Assistant, so its audiobooks and podcasts can move to the Listen
   widget.
 - Ebooks in a native reader (shared with the Jellyfin proposal's reader).
-- `widget.open` arguments for Home Assistant automations and v2 voice ("carry on with Sam's
+- `widget.open` arguments for Home Assistant automations and voice ("carry on with Sam's
   book").
 
 ## Definition of done

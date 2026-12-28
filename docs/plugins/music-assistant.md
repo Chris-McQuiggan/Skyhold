@@ -420,7 +420,8 @@ against each new minimum version.
 - Favourite or unfavourite an item from the hub, as a plugin command under ADR-011 (needs
   `library.write`).
 - Grouping and ungrouping speakers from the hub.
-- Voice: "play the kitchen playlist" through the same commands, in v2.
+- Voice: "play the kitchen playlist" through the same commands. Searching by voice is
+  in the [Seneschal plugin](seneschal.md).
 - Music Assistant's announcements (`players/cmd/play_announcement`) for timer and doorbell sounds
   on a room speaker (v2, design 4.5).
 

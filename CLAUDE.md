@@ -102,7 +102,8 @@ These rules summarise binding parts of the design; the linked sections are autho
 - Reopening ADR-001 (a custom Home Assistant integration).
 - Changing the approved admin remote's scope or security behaviour
   ([the design](docs/architecture/admin-remote.md), ADR-031).
-- Building v2 or vx scope (voice, avatar, annotate-anywhere).
+- Building v2 or vx scope (for example annotate-anywhere). Voice and the avatar may ship in any
+  release without holding up v1; their plugin document and ADRs still need approval.
 - Implementing a plugin before its plugin document is approved. Draft the document from
   [the template](docs/templates/plugins.md) with status "Draft, awaiting approval" first.
 - Moving an ADR from `Proposed` to `Accepted`, or adding a runtime dependency.
