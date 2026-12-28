@@ -287,7 +287,7 @@ Not built yet:
 
 ## Future work
 
-- `widget.open` arguments to open a given video or search, for MQTT now and voice in v2 ("put on
+- `widget.open` arguments to open a given video or search, for MQTT and voice ("put on
   the dinosaur video"), through the existing command and its exposure.
 - Casting from a phone's YouTube app to the hub. A real receiver is not possible (Google Cast
   needs certified hardware; DIAL needs user-agent spoofing, ruled out by D3). The

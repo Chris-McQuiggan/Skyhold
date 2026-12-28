@@ -379,7 +379,7 @@ Transit provider instance (TfL): `app_key` (credential), modes to include in sta
 - Further transit providers: a generic GTFS and GTFS-Realtime provider, and regional APIs such as
   National Rail (Darwin or the Rail Data Marketplace).
 - School runs as a commute with a different element style.
-- Voice in v2: "is the Jubilee line running?", "I'm working from home today".
+- Voice: "is the Jubilee line running?", "I'm working from home today".
 - Publishing leave times to Home Assistant over MQTT.
 
 ## Definition of done

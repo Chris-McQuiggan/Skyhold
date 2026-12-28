@@ -578,7 +578,7 @@ transcoded 1080p stream are unverified.
 - A native reader, comics first, then EPUB (D7); and books in the kids presentation.
 - An ambient "On TV now" element and a "Recording now" indicator.
 - `widget.open` arguments to open the Watch widget on a channel or item, for Home Assistant
-  automations and v2 voice ("put CBeebies on").
+  automations and voice ("put CBeebies on").
 - Casting Jellyfin to other Jellyfin clients from the hub.
 - Changing a series recording's settings (any channel, any time, keep up to) from the hub (D8).
 - Favourites and marking watched or unwatched from the hub, as plugin commands.

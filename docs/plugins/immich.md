@@ -13,7 +13,7 @@ the provider of the `photos` capability ([catalog](../architecture/capabilities.
   tag or favourites;
 - the Photos widget can browse the library and show everything Immich knows about a photo: when
   and where it was taken, who is in it, its tags, albums, description and camera details;
-- photos and videos can be shown and the slideshow controlled over MQTT (and, from v2, voice).
+- photos and videos can be shown and the slideshow controlled over MQTT (and voice, once it is opened to it).
 
 The Photos element and widget are native T1 UI (design 3.3) bound to `photos`, not to Immich.
 Another photo provider could replace this plugin without changing them. Immich-specific
@@ -187,7 +187,7 @@ prefetching or offline caching ([tile usage policy](https://operations.osmfounda
 
 ## Commands
 
-Core commands, provider-neutral, in the v1 exposure table (design 4.1). Voice exposure is added with v2.
+Core commands, provider-neutral, in the v1 exposure table (design 4.1). Voice exposure is not decided.
 
 | Command                          | Arguments                                                                                                                               | Exposure     | Behaviour                                                                                                                                                                                                               |
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

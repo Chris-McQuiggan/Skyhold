@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Check the roadmap and open questions in the design (docs/skyhold.md) first. Voice is planned for v2.
+        Check the roadmap and open questions in the design (docs/skyhold.md) first. Voice control is already planned.
   - type: textarea
     id: problem
     attributes:

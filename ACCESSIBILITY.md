@@ -34,7 +34,7 @@ and mobile browsers on the home network.
 
 - The panel is designed for touch and pen. It has no screen reader support and is not built for
   keyboard-only or switch use.
-- There is no voice control in v1. Voice is planned for v2.
+- There is no voice control yet. It is planned, through a separate voice assistant.
 - Skyhold has not been audited against WCAG. The admin remote labels its form fields and
   respects the browser's reduced-motion setting, but has not been tested with
   assistive technology.
