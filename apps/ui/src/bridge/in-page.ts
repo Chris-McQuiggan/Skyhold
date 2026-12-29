@@ -11,19 +11,23 @@ import {
 	createPortPair,
 	inProcessLauncher,
 } from "@skyhold/core";
+import { fakeAssistantPlugin } from "../dev/fake-assistant";
 import { fakeLightsPlugin } from "../dev/fake-lights";
 import { fakeListsPlugin } from "../dev/fake-lists";
 import { fakeRecipesPlugin } from "../dev/fake-recipes";
+
+const FAKES = {
+	"dev-assistant": () => fakeAssistantPlugin(),
+	"dev-lights": () => fakeLightsPlugin(),
+	"dev-lists": () => fakeListsPlugin(),
+	"dev-recipes": () => fakeRecipesPlugin(),
+};
 
 export function createInPageCore(): BridgeClient {
 	const core = createCore({
 		instanceId: "dev-browser",
 		layout: { showUnprovidedElements: true },
-		pluginLauncher: inProcessLauncher({
-			"dev-lights": () => fakeLightsPlugin(),
-			"dev-lists": () => fakeListsPlugin(),
-			"dev-recipes": () => fakeRecipesPlugin(),
-		}),
+		pluginLauncher: inProcessLauncher(FAKES),
 		logSink: (entry) => {
 			if (entry.level === "warn" || entry.level === "error")
 				console[entry.level](
@@ -33,7 +37,7 @@ export function createInPageCore(): BridgeClient {
 		},
 	});
 	core.start();
-	for (const id of ["dev-lights", "dev-lists", "dev-recipes"])
+	for (const id of Object.keys(FAKES))
 		core.plugins.add({
 			instanceId: id,
 			pluginId: id,

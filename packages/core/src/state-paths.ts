@@ -16,6 +16,7 @@ import type {
 import type { Mounting } from "./layout/zones";
 import type { CapabilityEntry } from "./plugins/capability-store";
 import type { InstanceStatus } from "./plugins/host";
+import type { AssistantView } from "./services/assistant";
 import type { AudioOutputState } from "./services/audio-output";
 import type { CastPrompt, CastSession } from "./services/cast";
 import type { DisplayState } from "./services/display";
@@ -26,6 +27,7 @@ import type {
 } from "./services/host-status";
 import type { HubPlayerState } from "./services/hub-player";
 import type { IdleState } from "./services/idle";
+import type { Loudness } from "./services/loudness";
 import type { Chime } from "./services/interrupt-chime";
 import type { CastSource, NowPlaying } from "./services/media-control";
 import type {
@@ -83,6 +85,8 @@ export interface StatePaths {
 	"settings.sounds": { files: SoundFile[] };
 	"settings.widgets": Record<string, ConfiguredWidget>;
 	"settings.audio": AudioOutputState;
+	/** How loud each category plays now, 0 to 1. */
+	"settings.loudness": Loudness;
 	/** Null until the shell reports them. */
 	"settings.credentials": CredentialStorageState | null;
 	"settings.wifi": WifiNetwork | null;
@@ -102,6 +106,8 @@ export interface StatePaths {
 	"presence.idle": IdleState;
 	/** Absent without a fresh presence provider. */
 	"presence.occupied": boolean | undefined;
+	/** Null while no voice assistant is set up. */
+	"presence.assistant": AssistantView | null;
 	"plugins.providers": Record<string, string[]>;
 	"plugins.instances": Record<string, InstanceStatus>;
 	/**

@@ -254,7 +254,7 @@ describe("apps over an ambient layout (ADR-015)", () => {
 		});
 		expect(glance).toMatchObject({
 			heightPx: 480,
-			slots: [{ scale: 0.8 }, {}],
+			slots: [{ scale: 0.8 }, {}, {}],
 		});
 	});
 

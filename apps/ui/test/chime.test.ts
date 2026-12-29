@@ -2,12 +2,13 @@ import type { Chime } from "@skyhold/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref } from "vue";
 import { useChime } from "../src/overlay/chime";
+import { fakeGain } from "./fake-gain";
 import { mountApp, settle } from "./helpers";
 
-/** A Web Audio stand-in that records the notes started and the loudest peak asked for. */
+/** A Web Audio stand-in that records the notes started and how loud its output is. */
 class FakeAudioContext {
 	static notes = 0;
-	static peak = 0;
+	static level = 0;
 	static open = 0;
 	currentTime = 0;
 	destination = {};
@@ -19,18 +20,8 @@ class FakeAudioContext {
 		FakeAudioContext.open--;
 		return Promise.resolve();
 	};
-	createGain = () => ({
-		gain: {
-			value: 1,
-			setValueAtTime: () => {},
-			linearRampToValueAtTime: (v: number) => {
-				FakeAudioContext.peak = Math.max(FakeAudioContext.peak, v);
-			},
-			exponentialRampToValueAtTime: () => {},
-		},
-		connect: (node: unknown) => node,
-		disconnect: () => {},
-	});
+	createGain = () =>
+		fakeGain(this.destination, (v) => (FakeAudioContext.level = v));
 	createOscillator = () => ({
 		type: "sine",
 		frequency: { value: 0 },
@@ -41,7 +32,7 @@ class FakeAudioContext {
 }
 
 beforeEach(() => {
-	Object.assign(FakeAudioContext, { notes: 0, peak: 0, open: 0 });
+	Object.assign(FakeAudioContext, { notes: 0, level: 0, open: 0 });
 	vi.stubGlobal("AudioContext", FakeAudioContext);
 });
 afterEach(() => {
@@ -49,12 +40,14 @@ afterEach(() => {
 	document.body.innerHTML = "";
 });
 
-function listen(level = 1) {
+function listen(loudness = 1) {
 	const chime = ref<Chime | null>(null);
+	const level = ref(loudness);
 	const scope = effectScope();
-	scope.run(() => useChime(chime, ref(level)));
+	scope.run(() => useChime(chime, level));
 	return {
 		scope,
+		level,
 		say: async (value: Chime | null) => {
 			chime.value = value;
 			await nextTick();
@@ -76,19 +69,19 @@ describe("the chime of an interrupt", () => {
 		scope.stop();
 	});
 
-	it("follows the Notifications volume, and is silent at 0", async () => {
-		const loud = listen(1);
-		await loud.say({ seq: 1 });
-		const peak = FakeAudioContext.peak;
-		FakeAudioContext.peak = 0;
+	it("is as loud as notifications are just then, and silent at 0", async () => {
 		const soft = listen(0.5);
 		await soft.say({ seq: 1 });
-		expect(FakeAudioContext.peak).toBeCloseTo(peak / 2);
+		expect(FakeAudioContext.level).toBe(0.5);
+		// A voice assistant listens while it sounds.
+		soft.level.value = 0.125;
+		await nextTick();
+		expect(FakeAudioContext.level).toBe(0.125);
 		FakeAudioContext.notes = 0;
 		const none = listen(0);
 		await none.say({ seq: 1 });
 		expect(FakeAudioContext.notes).toBe(0);
-		for (const l of [loud, soft, none]) l.scope.stop();
+		for (const l of [soft, none]) l.scope.stop();
 		expect(FakeAudioContext.open).toBe(0);
 	});
 

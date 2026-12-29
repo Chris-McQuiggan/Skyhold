@@ -11,7 +11,9 @@
 			"major": 1,
 			"minor": 8
 		},
-		"provides": [],
+		"provides": [
+			"assistant.presence"
+		],
 		"kinds": [
 			"voice"
 		],
@@ -37,6 +39,7 @@
 		"memory": {
 			"limitMb": 512
 		},
+		"media": true,
 		"purpose": "Control the panel by voice with Seneschal, a voice assistant of your own",
 		"help": {
 			"text": "In Seneschal, open Display clients, say what people will call this panel and where it is, and choose Pair. It shows a pairing code once: paste that here.",

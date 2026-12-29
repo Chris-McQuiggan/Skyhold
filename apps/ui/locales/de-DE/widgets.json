@@ -2,6 +2,7 @@
 	"clock": "Uhr",
 	"status-strip": "Status",
 	"weather": "Wetter",
+	"assistant": "Assistent",
 	"photos": "Fotos",
 	"agenda": "Kalender",
 	"lists": "Listen",
@@ -13,6 +14,13 @@
 	"cameras": "Kameras",
 	"recipes": "Rezepte",
 	"unknown": "{name} ist auf diesem Hub nicht verfügbar",
+	"assistantView": {
+		"listening": "Hört zu …",
+		"thinking": "Denkt nach …",
+		"speaking": "Spricht …",
+		"lost": "Gerade nicht erreichbar",
+		"heard": "„{words}“"
+	},
 	"cameraView": {
 		"choose": "Kamera wählen",
 		"previous": "Vorherige Kamera",

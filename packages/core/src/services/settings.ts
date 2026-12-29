@@ -121,6 +121,11 @@ export interface Settings {
 	 * only that something plays. Only the admin remote changes it.
 	 */
 	mqttNowPlayingTitles: boolean;
+	/**
+	 * Whether the panel shows what a voice assistant heard and what it says (ADR-047). While it
+	 * does not, assistants are told not to send it. Only the admin remote changes it.
+	 */
+	assistantWords: boolean;
 }
 
 /**
@@ -199,6 +204,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	logLevel: "warn",
 	noticeTopPct: null,
 	mqttNowPlayingTitles: true,
+	assistantWords: true,
 };
 
 export { MAX_PINNED_APPS, SKIP_LENGTHS } from "./settings-limits";
@@ -258,6 +264,7 @@ const PATCH_PROPERTIES: Record<string, JsonSchema> = {
 	},
 	logLevel: { type: "string", enum: [...LOG_LEVELS] },
 	mqttNowPlayingTitles: { type: "boolean" },
+	assistantWords: { type: "boolean" },
 	noticeTopPct: {
 		oneOf: [{ type: "null" }, { type: "integer", minimum: 0, maximum: 100 }],
 	},
@@ -324,6 +331,7 @@ const ADMIN_ONLY_SETTINGS: ReadonlySet<string> = new Set([
 	"remoteResumeMin",
 	"logLevel",
 	"mqttNowPlayingTitles",
+	"assistantWords",
 ]);
 
 /**
@@ -387,6 +395,7 @@ export class SettingsService {
 					? next.remoteResumeMin
 					: DEFAULT_SETTINGS.remoteResumeMin,
 			mqttNowPlayingTitles: next.mqttNowPlayingTitles !== false,
+			assistantWords: next.assistantWords !== false,
 			specialTheme: specialThemeOf(next.specialTheme),
 			specialThemeYearly: yearlySpecialThemesOf(next.specialThemeYearly),
 			noticeTopPct:

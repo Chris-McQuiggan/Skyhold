@@ -329,6 +329,10 @@
 		"highContrast": "High contrast",
 		"reducedMotion": "Reduced motion",
 		"mqttNowPlayingTitles": "Show what is playing in Home Assistant (titles go to the MQTT broker)",
+		"assistantWords": {
+			"title": "Show what was heard and said by voice",
+			"hint": "The words stay on the panel for a few seconds and are never kept. With this off, the panel still shows who is answering and whether they are listening, but the words are not sent to it."
+		},
 		"noticePlace": {
 			"title": "Where notifications open",
 			"aboveDock": "Just above the dock (recommended)",

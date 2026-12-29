@@ -46,7 +46,6 @@
  * - Cursor hiding is installed in each page, as in the UI.
  */
 import {
-	volumeGain,
 	webInScope,
 	type Core,
 	type WebReport,
@@ -227,7 +226,8 @@ export function volumeScript(ceiling: number): string {
 			r.gain.gain.setTargetAtTime(ceiling, ctx.currentTime, 0.05);
 			gain++;
 		} else {
-			e.volume = Math.min(1, ceiling);
+			e.volume = r.held = Math.min(1, ceiling);
+			r.bridged = true;
 			volume++;
 		}
 	}
@@ -240,7 +240,9 @@ export function volumeScript(ceiling: number): string {
  * new ceiling: the bridge itself runs only once the page is heard, and that is late enough for a
  * loud start. Until the bridge routes an element, the guard holds its `volume` to the ceiling,
  * at most 1, as it starts to play, as the page changes it, and for what already plays. What the
- * page asked for is kept for the bridge to give back once it routes the element through its gain.
+ * page asked for is kept, and given back as far as the ceiling allows when that rises: a page that
+ * starts while the hub is silent, or quieter for a voice assistant, may be too quiet to be heard,
+ * and the bridge would never run. The bridge gives it back once it routes the element.
  */
 export function volumeGuardScript(ceiling: number): string {
 	const c = Math.min(2, Math.max(0, Number.isFinite(ceiling) ? ceiling : 1));
@@ -252,11 +254,11 @@ export function volumeGuardScript(ceiling: number): string {
 		let r = st.els.get(e);
 		if (!r) st.els.set(e, (r = { mode: "volume", saved: e.volume, tried: false }));
 		if (r.mode !== "volume") return;
-		const top = Math.min(1, st.ceiling);
-		if (e.volume > top) {
-			r.saved = e.volume;
-			e.volume = top;
-		}
+		// Its volume is the page's own, unless it is still what was set here or by the bridge.
+		if (e.volume !== r.held) r.saved = e.volume;
+		const next = Math.min(1, st.ceiling, r.bridged ? e.volume : r.saved);
+		if (e.volume !== next) e.volume = next;
+		r.held = next;
 	};
 	if (!st.guarded) {
 		st.guarded = true;
@@ -636,12 +638,11 @@ export function startWebViews(o: WebViewsOptions): { stop(): void } {
 		}
 	}
 
-	/** The hub's Media volume times the instance's level adjustment (ADR-036). */
+	/** The hub's Media loudness times the instance's level adjustment (ADR-036). */
 	const ceilingFor = (instanceId: string): number => {
-		const media = core.state.get("settings.audio")?.volumes?.media ?? 100;
 		const level =
 			core.state.get("plugins.instances")?.[instanceId]?.level ?? 100;
-		return volumeGain(media) * (level / 100);
+		return core.state.get("settings.loudness").media * (level / 100);
 	};
 
 	const setMuted = (l: Live) =>
@@ -702,7 +703,7 @@ export function startWebViews(o: WebViewsOptions): { stop(): void } {
 			.catch(() => {});
 	}
 
-	/** The Media volume or a level adjustment changed: every page follows it. */
+	/** The Media loudness or a level adjustment changed: every page follows it. */
 	const followCeiling = () => {
 		for (const [id, l] of live) {
 			guardVolume(l);
@@ -710,7 +711,7 @@ export function startWebViews(o: WebViewsOptions): { stop(): void } {
 		}
 	};
 	const offCeiling = [
-		core.state.subscribe("settings.audio", followCeiling, {
+		core.state.subscribe("settings.loudness", followCeiling, {
 			immediate: false,
 		}),
 		core.state.subscribe("plugins.instances", followCeiling, {

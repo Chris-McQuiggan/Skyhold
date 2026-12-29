@@ -110,6 +110,7 @@ vi.mock("electron", () => ({
 
 const { startWebViews, clearSiteData } = await import("../src/web-views");
 
+const FULL = { media: 1, alarms: 1, notifications: 1 };
 const frame = { x: 10.4, y: 20.6, width: 800, height: 600, zoom: 1 };
 const spec = (over: Partial<WebView> = {}): WebView => ({
 	widgetId: "w1",
@@ -127,6 +128,7 @@ const spec = (over: Partial<WebView> = {}): WebView => ({
 
 function harness() {
 	const state = new StateTree();
+	state.set("settings.loudness", FULL);
 	const reports: Array<[string, Record<string, unknown>]> = [];
 	const log = {
 		child: () => log,
@@ -765,7 +767,6 @@ describe("web widget views", () => {
 
 	describe("volume bridge", () => {
 		it("holds a page's sound to the ceiling once it plays, and reports how", async () => {
-			h.state.set("settings.audio", { volumes: { media: 100 } } as never);
 			h.setViews(spec());
 			start();
 			wc().answer = () => ({ elements: 1, gain: 1, volume: 0 });
@@ -812,14 +813,14 @@ describe("web widget views", () => {
 			expect(h.patches()).toContainEqual({ soundControl: "muted" });
 		});
 
-		it("follows the Media volume and level adjustments", async () => {
+		it("follows the Media loudness and level adjustments", async () => {
 			h.setViews(spec());
 			start();
 			wc().answer = () => ({ elements: 1, gain: 1, volume: 0 });
 			wc().emit("audio-state-changed", { audible: true });
 			await vi.advanceTimersByTimeAsync(0);
 			const before = wc().executeJavaScriptInIsolatedWorld.mock.calls.length;
-			h.state.set("settings.audio", { volumes: { media: 40 } } as never);
+			h.state.set("settings.loudness", { ...FULL, media: 0.064 });
 			await vi.advanceTimersByTimeAsync(0);
 			h.state.set("plugins.instances", { media: { level: 50 } } as never);
 			await vi.advanceTimersByTimeAsync(0);

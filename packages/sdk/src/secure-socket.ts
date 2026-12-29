@@ -5,17 +5,19 @@
  * fingerprint nor send a header, so this speaks the protocol (RFC 6455) over Node's own `https`.
  * A server with another certificate never sees the request, nor the credential in its headers.
  *
- * Text messages only, and `wss:` only. A separate entry point (`@skyhold/sdk/secure-socket`), so
- * code that runs in a browser never loads `node:https`.
+ * Text messages only, and `wss:` only. `getSecure` fetches what the same server holds beside it,
+ * such as a picture that it named. A separate entry point (`@skyhold/sdk/secure-socket`), so code
+ * that runs in a browser never loads `node:https`.
  */
 import { createHash, randomBytes } from "node:crypto";
+import type { ClientRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import type { Duplex } from "node:stream";
 import { connect as connectTls, type TLSSocket } from "node:tls";
 import { assertNetworkAllowed } from "./net";
 
-export interface SecureSocketOptions {
+export interface SecureOptions {
 	/**
 	 * SHA-256 of the server's certificate in hex, with or without colons: only that certificate
 	 * will do, whoever signed it. Without one the certificate must be trusted in the usual way.
@@ -23,6 +25,9 @@ export interface SecureSocketOptions {
 	fingerprint?: string;
 	/** Sent with the request, such as `Authorization`. */
 	headers?: Record<string, string>;
+}
+
+export interface SecureSocketOptions extends SecureOptions {
 	/** How long the whole of connecting may take. */
 	connectMs?: number;
 	/** A server that sends nothing at all for this long, not even a ping, is gone. */
@@ -41,10 +46,17 @@ export interface SecureSocket {
 	close(): void;
 }
 
+export interface SecureGetOptions extends SecureOptions {
+	/** How long the whole of it may take. */
+	withinMs?: number;
+	/** The most bytes taken. */
+	maxBytes?: number;
+}
+
 export type SecureSocketProblem =
 	/** Its certificate is not the paired one, or not one to trust. It was sent nothing. */
 	| "certificate"
-	/** It answered, but not with a WebSocket: `status` is what it answered instead. */
+	/** It answered, but not with what was asked for: `status` is its HTTP status. */
 	| "refused"
 	| "unreachable"
 	| "timeout";
@@ -96,41 +108,23 @@ export function connectSecure(
 	options: SecureSocketOptions,
 ): Promise<SecureSocket> {
 	const target = new URL(String(url));
-	if (target.protocol !== "wss:")
-		return Promise.reject(new TypeError(`Not a wss URL: ${target.protocol}`));
 	try {
-		assertNetworkAllowed(target);
+		assertSecure(target, "wss:");
 	} catch (error) {
 		return Promise.reject(error);
 	}
 	const key = randomBytes(16).toString("base64");
-	const host = target.hostname.replace(/^\[|\]$/g, "");
-	const port = Number(target.port || 443);
 
 	return new Promise((resolve, reject) => {
-		let tls: TLSSocket | undefined;
-		const request = httpsRequest({
-			host,
-			port,
-			path: `${target.pathname}${target.search}`,
-			headers: {
-				...options.headers,
-				Host: target.host,
-				Connection: "Upgrade",
-				Upgrade: "websocket",
-				"Sec-WebSocket-Version": "13",
-				"Sec-WebSocket-Key": key,
-			},
-			// The request is written to the socket given to `done`, so not before it is proven.
-			createConnection: (_options, done) => {
-				tls = provenSocket(host, port, options.fingerprint, done);
-				return undefined;
-			},
+		const { request, drop } = provenRequest(target, options, {
+			Connection: "Upgrade",
+			Upgrade: "websocket",
+			"Sec-WebSocket-Version": "13",
+			"Sec-WebSocket-Key": key,
 		});
 		const fail = (error: SecureSocketError) => {
 			clearTimeout(late);
-			request.destroy();
-			tls?.destroy();
+			drop();
 			reject(error);
 		};
 		const late = setTimeout(
@@ -153,6 +147,91 @@ export function connectSecure(
 		});
 		request.end();
 	});
+}
+
+/**
+ * What an `https:` URL holds. The server is proven before it is asked, as with `connectSecure`;
+ * rejects with a `SecureSocketError` when it does not answer 200 with a body of that size at most.
+ */
+export function getSecure(
+	url: string | URL,
+	options: SecureGetOptions = {},
+): Promise<Buffer> {
+	const target = new URL(String(url));
+	try {
+		assertSecure(target, "https:");
+	} catch (error) {
+		return Promise.reject(error);
+	}
+	const maxBytes = options.maxBytes ?? MAX_BYTES;
+
+	return new Promise((resolve, reject) => {
+		const { request, drop } = provenRequest(target, options);
+		const fail = (error: SecureSocketError) => {
+			clearTimeout(late);
+			drop();
+			reject(error);
+		};
+		const late = setTimeout(
+			() => fail(new SecureSocketError("timeout", "It did not answer in time")),
+			options.withinMs ?? CONNECT_MS,
+		);
+		request.on("error", (error) => fail(asProblem(error)));
+		request.once("response", (response) => {
+			const refuse = (what: string) =>
+				fail(new SecureSocketError("refused", what, response.statusCode));
+			response.on("error", (error) => fail(asProblem(error)));
+			if (response.statusCode !== 200)
+				return refuse(`It answered HTTP ${response.statusCode}`);
+			const chunks: Buffer[] = [];
+			let size = 0;
+			response.on("data", (chunk: Buffer) => {
+				size += chunk.length;
+				if (size > maxBytes) return refuse("It sent more than is taken");
+				chunks.push(chunk);
+			});
+			response.once("end", () => {
+				clearTimeout(late);
+				resolve(Buffer.concat(chunks));
+			});
+		});
+		request.end();
+	});
+}
+
+function assertSecure(target: URL, protocol: "wss:" | "https:"): void {
+	if (target.protocol !== protocol)
+		throw new TypeError(
+			`Not a ${protocol.slice(0, -1)} URL: ${target.protocol}`,
+		);
+	assertNetworkAllowed(target);
+}
+
+/** A request that nobody but the server that is meant sees; `drop` gives it up. */
+function provenRequest(
+	target: URL,
+	options: SecureOptions,
+	headers: Record<string, string> = {},
+): { request: ClientRequest; drop: () => void } {
+	const host = target.hostname.replace(/^\[|\]$/g, "");
+	const port = Number(target.port || 443);
+	let tls: TLSSocket | undefined;
+	const request = httpsRequest({
+		host,
+		port,
+		path: `${target.pathname}${target.search}`,
+		headers: { ...options.headers, Host: target.host, ...headers },
+		// The request is written to the socket given to `done`, so not before it is proven.
+		createConnection: (_options, done) => {
+			tls = provenSocket(host, port, options.fingerprint, done);
+			return undefined;
+		},
+	});
+	const drop = () => {
+		request.destroy();
+		tls?.destroy();
+	};
+	return { request, drop };
 }
 
 /** A TLS connection to a server that is the one meant, or an error before anything is sent. */

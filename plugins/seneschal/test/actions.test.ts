@@ -22,7 +22,7 @@ const not = (code: string): VoiceResult => ({
 });
 
 const updates = (state: Partial<VoiceState>) =>
-	updatesFor({ commands: EVERY, ...state });
+	updatesFor({ commands: EVERY, words: false, ...state });
 const offered = (state: Partial<VoiceState> = {}) =>
 	(updates(state)["commands.update"] as { commands: Command[] }).commands;
 const idle = (state: Partial<VoiceState>) =>
@@ -43,7 +43,7 @@ async function run(
 	const asked: Array<[string, object]> = [];
 	const read = new Set<string>();
 	const panel: Panel = {
-		state: { commands: EVERY, ...state },
+		state: { commands: EVERY, words: false, ...state },
 		nameOf: (app) => NAMES[app],
 		ask: async (commandId, given) => {
 			asked.push([commandId, given]);

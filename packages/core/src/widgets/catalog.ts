@@ -232,6 +232,16 @@ export const BUILTIN_WIDGET_TYPES: readonly WidgetType[] = [
 			},
 		}),
 	}),
+	// Who answers by voice, and whether they listen, think or speak (ADR-047).
+	t1("assistant", {
+		icon: "microphone",
+		requires: ["assistant.presence"],
+		element: element(["stretch", "adult"], {
+			minHeightPx: 160,
+			minWidthPx: 160,
+			scroll: "unsupported",
+		}),
+	}),
 	t1("photos", {
 		icon: "image",
 		requires: ["photos"],

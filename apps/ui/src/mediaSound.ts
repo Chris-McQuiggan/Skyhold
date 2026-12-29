@@ -9,18 +9,18 @@
  * context cannot start (a browser without a gesture yet), the element plays as before, without
  * the boost.
  *
- * Loudness (ADR-036): each element has its own gain of the hub's Media volume times its source
- * instance's level adjustment, before the boost. An element that has not joined uses `volume`
- * instead, at most 1. Callers never set the element's volume themselves; mute stays theirs.
+ * Loudness (ADR-036): each element has its own gain of the Media loudness (`loudness.ts`) times
+ * its source instance's level adjustment, before the boost. An element that has not joined uses
+ * `volume` instead, at most 1. Callers never set the element's volume themselves; mute stays theirs.
  */
 import {
 	type AudioProcessing,
 	audioProcessingOf,
 	DEFAULT_AUDIO_PROCESSING,
-	volumeGain,
 } from "@skyhold/core";
 import { computed, onBeforeUnmount, watch, type Ref } from "vue";
 import { useCoreState } from "./bridge/useCore";
+import { RAMP_S, useLoudness } from "./loudness";
 
 interface Graph {
 	ctx: AudioContext;
@@ -32,8 +32,6 @@ interface Graph {
 
 /** How long to wait for the audio context to start before playing without the boost. */
 const RESUME_WAIT_MS = 500;
-/** Smoothing for a changed level, so a change does not click. */
-const RAMP_S = 0.05;
 
 let graph: Graph | null = null;
 let processing: AudioProcessing = DEFAULT_AUDIO_PROCESSING;
@@ -46,7 +44,7 @@ interface Routed {
 	gain: GainNode;
 }
 let sources = new WeakMap<HTMLMediaElement, Routed>();
-/** Each element's loudness, 0 to 2: Media volume times level adjustment. */
+/** Each element's loudness, 0 to 2: the Media loudness times its level adjustment. */
 const levels = new WeakMap<HTMLMediaElement, number>();
 
 /** The instance an instance-prefixed id belongs to (`jellyfin/123` is `jellyfin`). */
@@ -55,10 +53,6 @@ export function instanceOf(id: string | null | undefined): string | null {
 	const at = id.indexOf("/");
 	return at > 0 ? id.slice(0, at) : null;
 }
-
-/** Media volume (0-100, on the cubic volume curve) times a level adjustment (25-200 %). */
-export const loudness = (media: number, level: number): number =>
-	volumeGain(media) * Math.max(0, level / 100);
 
 /** Put an element's loudness on its gain when routed, else on its volume. */
 function setLoudness(el: HTMLMediaElement): void {
@@ -151,7 +145,7 @@ function leave(el: HTMLMediaElement): void {
 
 /**
  * Play `element` through the hub's media sound path while the caller is mounted, at the Media
- * volume times the level adjustment of the instance `source` names (ADR-036).
+ * loudness times the level adjustment of the instance `source` names (ADR-036).
  */
 export function useMediaSound(
 	element: Ref<HTMLMediaElement | null>,
@@ -161,20 +155,15 @@ export function useMediaSound(
 		"settings.core",
 		null,
 	);
-	const audio = useCoreState<{ volumes?: { media?: number } } | null>(
-		"settings.audio",
-		null,
-	);
+	const loudness = useLoudness();
 	const instances = useCoreState<Record<string, { level?: number }> | null>(
 		"plugins.instances",
 		null,
 	);
 	const value = computed(() => {
 		const id = source();
-		return loudness(
-			audio.value?.volumes?.media ?? 100,
-			(id && instances.value?.[id]?.level) || 100,
-		);
+		const adjusted = (id && instances.value?.[id]?.level) || 100;
+		return loudness.value.media * (adjusted / 100);
 	});
 	watch(
 		[value, element],

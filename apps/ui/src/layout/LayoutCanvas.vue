@@ -19,6 +19,8 @@
  *
  * A widget someone opened (in a working layout) is only moved to another place, swapping the two.
  *
+ * What a voice assistant heard and says lies over a band for as long as it lasts (useAssistant.ts).
+ *
  * Edit mode is used up close, so it stays usable in small cells: the height grips sit in a gutter
  * at the end of the bands, clear of the elements, and a placeholder lays itself out by its own
  * size (SlotPlaceholder.vue).
@@ -75,6 +77,8 @@ import ElementSettings, {
 } from "./ElementSettings.vue";
 import PhotoElementSettings from "./PhotoElementSettings.vue";
 import { useToast } from "../toast";
+import AssistantCard from "../widgets/assistant/AssistantCard.vue";
+import { useAssistantCard } from "../widgets/assistant/useAssistant";
 
 /** Floors below any element minimum, so a handle never collapses a band or slot entirely. */
 const MIN_BAND_PX = 120;
@@ -112,6 +116,8 @@ const editing = useCoreState<{ startedAt: number } | null>(
 	"layout.editing",
 	null,
 );
+/** Laid over part of a band while someone talks with the voice assistant. */
+const { inLayout: assistant } = useAssistantCard();
 /** A refusal from a resize or zone change, as a toast. */
 const toast = useToast();
 const showError = (message: string) => toast(message, "layout.edit");
@@ -907,6 +913,18 @@ const dragged = (widgetId: string | null) =>
 						@cancel="drag = null"
 					/>
 				</div>
+				<Transition name="said">
+					<div
+						v-if="assistant?.place.bandId === band.bandId"
+						class="slot slot--said"
+						:style="{
+							insetInlineStart: `${assistant.place.left * 100}%`,
+							inlineSize: `${assistant.place.width * 100}%`,
+						}"
+					>
+						<AssistantCard :view="assistant.view" />
+					</div>
+				</Transition>
 			</div>
 		</section>
 		<template v-if="editing">
@@ -1016,6 +1034,22 @@ const dragged = (widgetId: string | null) =>
  */
 .slot--app {
 	z-index: 2;
+}
+/* Over the elements that it covers, and a special theme's scenery. A tall band is not filled. */
+.slot--said {
+	z-index: 2;
+	display: grid;
+	align-items: center;
+	grid-template-rows: minmax(0, 480px);
+	align-content: center;
+}
+.said-enter-active,
+.said-leave-active {
+	transition: opacity var(--sky-motion-medium) var(--sky-ease);
+}
+.said-enter-from,
+.said-leave-to {
+	opacity: 0;
 }
 /* Under the finger now. Hidden rather than removed, so its widget stays mounted. */
 .slot--carried {

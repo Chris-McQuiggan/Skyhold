@@ -4,11 +4,12 @@
  * be played once to try it, at the Alarms volume (ADR-036); a file that cannot be decoded is
  * marked and cannot be chosen.
  */
-import { volumeGain, type SoundFile } from "@skyhold/core";
+import type { SoundFile } from "@skyhold/core";
 import { SkyButton } from "@skyhold/ui-kit";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useCoreState, useInvoke } from "../bridge/useCore";
+import { useLoudness } from "../loudness";
 import { decodeSound, soundUrl } from "../overlay/alarm";
 import { TONES, isTone, playTone } from "../overlay/tones";
 import { useSettings } from "../settings";
@@ -26,11 +27,7 @@ const chosen = computed(() => {
 		? id
 		: "default";
 });
-const audio = useCoreState<{ volumes?: { alarms?: number } } | null>(
-	"settings.audio",
-	null,
-);
-const alarms = () => volumeGain(audio.value?.volumes?.alarms ?? 100);
+const loudness = useLoudness();
 let ctx: AudioContext | null = null;
 
 async function preview(id: string) {
@@ -41,7 +38,7 @@ async function preview(id: string) {
 		return;
 	}
 	if (isTone(id)) {
-		playTone(ctx, id, ctx.currentTime + 0.02, 0.3 * alarms());
+		playTone(ctx, id, ctx.currentTime + 0.02, 0.3 * loudness.value.alarms);
 		return;
 	}
 	const buffer = await decodeSound(ctx, soundUrl(id));
@@ -51,7 +48,7 @@ async function preview(id: string) {
 	}
 	const source = ctx.createBufferSource();
 	const gain = ctx.createGain();
-	gain.gain.value = alarms();
+	gain.gain.value = loudness.value.alarms;
 	source.buffer = buffer;
 	source.connect(gain).connect(ctx.destination);
 	source.start();

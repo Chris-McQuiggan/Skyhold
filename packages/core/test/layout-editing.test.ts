@@ -44,11 +44,11 @@ describe("placing and removing elements (ADR-024)", () => {
 		expect(await place(core, "now-playing", "glance")).toMatchObject({
 			code: "already-shown",
 		});
-		await core.invoke(
-			"layout.remove",
+		for (const at of [
 			{ bandId: "shared", slotId: "now-playing" },
-			ui,
-		);
+			{ bandId: "glance", slotId: "assistant" },
+		])
+			await core.invoke("layout.remove", at, ui);
 		expect((await place(core, "now-playing", "glance")).status).toBe("ok");
 		expect(await place(core, "clock", "photos")).toMatchObject({
 			code: "already-shown",
@@ -154,7 +154,7 @@ describe("bands (ADR-024)", () => {
 			ui,
 		)) as { value: { bandId: string } };
 		expect(layout(core)).toEqual([
-			"stretch/glance:clock,weather",
+			"stretch/glance:clock,weather,assistant",
 			"adult/photos:photos",
 			`adult/${above.value.bandId}:weather`,
 			"adult/agenda:agenda,commute",
@@ -439,7 +439,7 @@ describe("the administrator's default layout", () => {
 		);
 		await core.invoke("layout.reset", {}, ui);
 		expect(layout(core)).toEqual([
-			"stretch/glance:clock,weather",
+			"stretch/glance:clock,weather,assistant",
 			"adult/photos:photos",
 			"shared/shared:ambient-timers,now-playing",
 		]);
@@ -594,7 +594,7 @@ describe("inserting elements (layout.insert)", () => {
 			newBand: { zone: "adult" },
 		});
 		expect(layout(core).map((b) => b.replace(/b\d+/, "new"))).toEqual([
-			"stretch/glance:clock,weather",
+			"stretch/glance:clock,weather,assistant",
 			"adult/agenda:commute,lights,agenda",
 			"adult/new:photos",
 			"shared/shared:ambient-timers,now-playing",

@@ -1,8 +1,11 @@
 import type {
+	AssistantCharacter,
+	AssistantState,
 	PluginContext,
 	PluginDefinition,
 	PluginKind,
 	VoiceState,
+	VoiceWords,
 } from "@skyhold/sdk";
 import { vi } from "vitest";
 import { createCore, type Core, type CoreOptions } from "../src/core";
@@ -61,7 +64,7 @@ export function assistant(kinds: PluginKind[] = ["voice"]) {
 		definition: (): PluginDefinition => ({
 			pluginId: "assistant",
 			version: "1",
-			provides: [],
+			provides: ["assistant.presence"],
 			kinds,
 			start(c) {
 				ctx = c;
@@ -79,6 +82,12 @@ export function assistant(kinds: PluginKind[] = ["voice"]) {
 		},
 		ask: (commandId: string, args: object = {}) =>
 			ctx!.voice.invoke(commandId, args),
+		/** What it does now, and who answers. */
+		does: (state: AssistantState, character?: AssistantCharacter) =>
+			ctx!.publish("assistant.presence", { version: 1, state, character }),
+		words: (words: VoiceWords | null) => ctx!.voice.words(words),
+		/** Whether it reaches whatever it speaks for. */
+		reach: (ok: boolean) => ctx!.health(ok ? "ok" : "degraded"),
 		/** As a plugin's own request, not a person's. */
 		asPlugin: (commandId: string, args: object = {}) =>
 			ctx!.invoke(commandId, args),

@@ -309,7 +309,9 @@ of the renderer and is always visible, including while a widget is expanded. It 
   is. **Settings › Dock › Show apps that are not set up or not working** shows them anyway,
   marked **Not set up**. Icons open widgets by drag or by tap and target
   (section 4.2);
-- a reserved slot for the avatar.
+- the voice assistant, while it is asked and answers and the current layout has no place for it
+  (section 8.1). Whatever the screen shows, a light along the dock's top edge says that it listens,
+  thinks or speaks.
 
 While the layout is being edited, the elements that can be added and the editing controls replace the launcher, **Home**,
 **Timer** and **Apps** in the top row, because nothing opens until **Done**. Running timers stay in
@@ -477,6 +479,13 @@ each widget's slider, the dock's Now playing and Home Assistant read and set the
 while a mute stays the playing session's own. The output choice and the volumes are saved for
 this host and are not included in backups. Alarm and notification sounds play on the display's
 own speakers by default.
+
+**While a voice assistant listens or speaks,** the hub plays more quietly, so that people are heard and
+the answer is too ([ADR-048](adr/ADR-048-voice-satellite-on-the-hub.md)). Media
+drops to a tenth of its level, and alarms and notifications to a quarter: an alarm is never lowered
+to silence, and is back at its own volume after half a minute at most, whatever the assistant does.
+Sound drops at once and comes back gently. The volumes people set stay as they are.
+
 Remote speakers are v2: alarm and notification sounds may also play on a room speaker that a
 provider already lists in `media.players` (for example as a Music Assistant announcement), falling
 back to the display speakers when it is unavailable. The mechanism is decided with v2; Skyhold
@@ -861,6 +870,7 @@ Content, made of T1 widgets bound to capabilities:
 | Lights      | One switch per room, from the provider's room groups; opening a room shows its lights, with brightness, warmth and colour where they support it. Groups that span rooms are listed as multi-room, and open to their lights by room                                                                                                                     | `entities`                                            |
 | Lists       | The chosen shopping and to-do lists, one at a time (section 8.4)                                                                                                                                                                                                                                                                                       | `lists`                                               |
 | Photos      | A slow slideshow of family photos                                                                                                                                                                                                                                                                                                                      | `photos`                                              |
+| Assistant   | Who answers by voice, with their picture, and whether they listen, think or speak; then what was heard and what is said ([ADR-047](adr/ADR-047-voice-through-a-plugin.md))                                                                                                                                                                             | `assistant.presence`                                  |
 
 Cameras are also an element: the chosen cameras, one at a time, from `camera.stream` (section 8.5).
 
@@ -875,7 +885,7 @@ same bands, scaled to their zones):
 ```text
 +--------------------------------------------+   stretch zone (read-only)
 |  07:42                                     |  clock, largest type
-|  Saturday 21 November                      |
+|  Saturday 21 November             Isabeau  |  who answers by voice
 |  12°C light rain      H 14°  L 8°  ~~~~~~  |  weather and next hours
 +--------------------------------------------+   adult zone
 |                                            |
@@ -926,6 +936,13 @@ Behaviour:
   that providers require are in **Settings › System › Data credits**, not on the element.
 - A slower-than-usual commute is stated in words (“6 min slower”), not shown only by colour or
   a bare number.
+- While the voice assistant is asked and answers, a card shows what was heard and what is said, large enough
+  to be read from about 3 m ([ADR-047](adr/ADR-047-voice-through-a-plugin.md)). It lies over the Assistant element
+  and whatever stands beside it only to be read, such as the clock and the weather. In a layout without
+  the element it lies over the status strip. Where neither has the room, as above an expanded app, the dock
+  has it. It never covers an app. A reply that does not fit moves along as it is spoken. The words go a few
+  seconds after it, and at once when nothing is said. They are never saved, logged or sent anywhere. The admin
+  remote can keep them off the panel, which leaves who answers.
 - An element whose capability has no provider is hidden. An element whose provider is degraded
   shows last-known data with its age (section 9).
 - Readability from about 3 m comes first. The clock and timers use the largest type scale, and

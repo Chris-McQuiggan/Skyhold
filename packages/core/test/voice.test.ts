@@ -137,6 +137,7 @@ describe("what a voice assistant is told", () => {
 		const every = await setup();
 		expect(Object.keys(every.speaker.now()!)).toEqual([
 			"commands",
+			"words",
 			"apps",
 			"appOpen",
 			"media",
@@ -150,17 +151,17 @@ describe("what a voice assistant is told", () => {
 		const some = async (...grants: string[]) => {
 			const { core, speaker } = await setup(grants);
 			core.stop();
-			return Object.keys(speaker.now()!);
+			const [commands, words, ...rest] = Object.keys(speaker.now()!);
+			expect([commands, words]).toEqual(["commands", "words"]);
+			return rest;
 		};
-		expect(await some()).toEqual(["commands"]);
-		expect(await some("widget.open")).toEqual(["commands", "apps"]);
-		expect(await some("widget.close")).toEqual(["commands", "appOpen"]);
-		expect(await some("audio.volume")).toEqual(["commands", "media"]);
-		expect(await some("notify.silence")).toEqual(["commands", "sounding"]);
+		expect(await some()).toEqual([]);
+		expect(await some("widget.open")).toEqual(["apps"]);
+		expect(await some("widget.close")).toEqual(["appOpen"]);
+		expect(await some("audio.volume")).toEqual(["media"]);
+		expect(await some("notify.silence")).toEqual(["sounding"]);
 		// Neither open to voice.
-		expect(await some("display.sleep", "settings.update")).toEqual([
-			"commands",
-		]);
+		expect(await some("display.sleep", "settings.update")).toEqual([]);
 	});
 
 	it("comes at once as it starts, again when it changes, and once for changes together", async () => {

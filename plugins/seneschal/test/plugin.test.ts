@@ -93,11 +93,14 @@ async function start(
 	const core = createCore({
 		instanceId: "kitchen-hub.example",
 		logSink: (entry) => logged.push(entry),
-		pluginLauncher: inProcessLauncher({
-			library,
-			phone: caller.definition,
-			seneschal: () => createSeneschalPlugin(times),
-		}),
+		pluginLauncher: inProcessLauncher(
+			{
+				library,
+				phone: caller.definition,
+				seneschal: () => createSeneschalPlugin(times),
+			},
+			{ media: true },
+		),
 		widgetTypeName: (type) => TYPE_NAMES[type],
 	});
 	core.start();
@@ -161,7 +164,7 @@ describe("what Seneschal is told", () => {
 				protocols: ["0.2"],
 				instance: "kitchen-hub-example",
 				namespace: "skyhold",
-				capabilities: ["display"],
+				capabilities: ["display", "avatar", "media", "captions"],
 				software: `Skyhold, plugin ${VERSION}`,
 			},
 		]);
@@ -375,6 +378,186 @@ describe("asking the panel", () => {
 	});
 });
 
+describe("who answers", () => {
+	const at = (what: string) => `/api/surface/characters/isabeau/${what}`;
+	const ISABEAU = {
+		id: "isabeau",
+		name: "Isabeau",
+		accent: "#8c2f4b",
+		portrait: at("portrait?v=1"),
+		portraits: {
+			thinking: at("portraits/thinking?v=2"),
+			smile: at("portraits/smile?v=3"),
+		},
+	};
+	const PICTURE = Buffer.from("RIFF\0\0\0\0WEBP and more");
+	const shown = (core: Core) => core.state.get("presence.assistant");
+	const shows = (core: Core, what: object | null) =>
+		until(() =>
+			what
+				? expect(shown(core)).toMatchObject(what)
+				: expect(shown(core)).toBeNull(),
+		);
+
+	it("is on the panel, with the picture for what they do", async () => {
+		const seneschal = await seneschalHere();
+		seneschal.pictures = {
+			[ISABEAU.portrait]: PICTURE,
+			[ISABEAU.portraits.thinking]: PICTURE,
+			[ISABEAU.portraits.smile]: Buffer.from("no picture"),
+		};
+		const { core } = await start(seneschal);
+		await connected(seneschal);
+		expect(shown(core)).toEqual({ state: "idle" });
+		seneschal.tells("assistant.character", ISABEAU);
+		await shows(core, { character: { name: "Isabeau", colour: "#8c2f4b" } });
+		const portrait = shown(core)!.character!.picture!;
+		seneschal.tells("assistant.state", { state: "thinking" });
+		await shows(core, { state: "thinking" });
+		const thinking = shown(core)!.character!.picture!;
+		seneschal.tells("assistant.state", { state: "speaking", mood: "smile" });
+		await shows(core, { state: "speaking" });
+		const smile = shown(core)!.character!.picture!;
+		expect(shown(core)!.character!.pictures).toEqual([
+			portrait,
+			thinking,
+			smile,
+		]);
+		// Without a picture for a mood or for speaking, their portrait.
+		seneschal.tells("assistant.state", { state: "speaking", mood: "sad" });
+		await shows(core, { character: { picture: portrait } });
+
+		const get = (path: string) => core.media.fetch({ path, method: "GET" });
+		const got = await get(thinking);
+		expect(got).toMatchObject({
+			status: 200,
+			headers: { "Content-Type": "image/webp" },
+		});
+		expect((await get(portrait)).status).toBe(200);
+		expect((await get(smile)).status).toBe(404);
+		expect((await get(portrait.replace(/.$/, "x"))).status).toBe(404);
+		expect(seneschal.fetched).toEqual([
+			ISABEAU.portraits.thinking,
+			ISABEAU.portrait,
+			ISABEAU.portraits.smile,
+		]);
+
+		seneschal.tells("assistant.no_character");
+		await until(() => expect(shown(core)).toEqual({ state: "speaking" }));
+	});
+
+	it("takes nothing of a character that is not as agreed", async () => {
+		const seneschal = await seneschalHere();
+		const { core } = await start(seneschal);
+		await connected(seneschal);
+		const says = (params: object) =>
+			seneschal.send({ method: "assistant.character", params });
+		says({ id: "x" });
+		says({
+			...ISABEAU,
+			accent: "red",
+			portrait: "//elsewhere.example/picture",
+			portraits: { idle: "https://elsewhere.example/picture" },
+		});
+		await until(() =>
+			expect(shown(core)).toEqual({
+				state: "idle",
+				character: { name: "Isabeau" },
+			}),
+		);
+	});
+
+	it("is shown with what was heard and what is said", async () => {
+		const seneschal = await seneschalHere();
+		const { core, logged } = await start(seneschal);
+		await connected(seneschal);
+		const heard = (turn: number, text: string) =>
+			seneschal.tells("assistant.heard", { turn, text });
+		const reply = (turn: number, text: string) =>
+			seneschal.tells("assistant.reply", { turn, text });
+		seneschal.tells("assistant.state", { state: "thinking" });
+		heard(1, "Turn on the secret lamp");
+		await shows(core, { words: { heard: "Turn on the secret lamp" } });
+		reply(1, "The secret lamp is on.");
+		await shows(core, {
+			words: {
+				heard: "Turn on the secret lamp",
+				said: "The secret lamp is on.",
+			},
+		});
+		// Something else that was heard, and was not meant for anyone here.
+		heard(2, "He said it is a secret");
+		await until(() =>
+			expect(shown(core)!.words).toEqual({ heard: "He said it is a secret" }),
+		);
+		reply(2, "");
+		await until(() => expect(shown(core)!.words).toBeUndefined());
+		// An answer to something that this panel was not told of.
+		reply(3, "A secret.");
+		await until(() =>
+			expect(shown(core)!.words).toEqual({ said: "A secret." }),
+		);
+		// Nothing said to an older one takes nothing away.
+		reply(2, "");
+		seneschal.tells("assistant.state", { state: "speaking" });
+		await shows(core, { state: "speaking", words: { said: "A secret." } });
+		expect(JSON.stringify(logged)).not.toMatch(/secret/i);
+	});
+
+	it("asks for the words only while the hub shows them", async () => {
+		const seneschal = await seneschalHere();
+		const { core, health } = await start(seneschal);
+		await connected(seneschal);
+		const statuses = new Set<string>();
+		core.state.subscribe("plugins.instances.seneschal", () =>
+			statuses.add(health()[0]!),
+		);
+		const can = () => seneschal.hellos.at(-1)!.capabilities;
+		core.settings.update({ assistantWords: false });
+		await until(() => expect(can()).toEqual(["display", "avatar", "media"]));
+		await connected(seneschal);
+		seneschal.tells("assistant.state", { state: "thinking" });
+		seneschal.tells("assistant.heard", { turn: 1, text: "A secret" });
+		await shows(core, { state: "thinking" });
+		expect(shown(core)!.words).toBeUndefined();
+		core.settings.update({ assistantWords: true });
+		await until(() => expect(can()).toContain("captions"));
+		await connected(seneschal);
+		expect(seneschal.asked).toHaveLength(3);
+		expect([...statuses]).toEqual(["ok"]);
+		seneschal.tells("assistant.state", { state: "thinking" });
+		seneschal.tells("assistant.heard", { turn: 2, text: "Something" });
+		await shows(core, { words: { heard: "Something" } });
+	});
+
+	it("makes the hub quieter while they listen, until they are done or gone", async () => {
+		const seneschal = await seneschalHere();
+		const { core } = await start(seneschal);
+		await connected(seneschal);
+		const media = () => core.state.get("settings.loudness").media;
+		const before = media();
+		seneschal.tells("assistant.character", ISABEAU);
+		seneschal.tells("assistant.state", { state: "listening" });
+		await until(() => expect(media()).toBeLessThan(before));
+		seneschal.drop();
+		await shows(core, {
+			state: "idle",
+			lost: true,
+			character: { name: "Isabeau" },
+		});
+		await until(() => expect(media()).toBe(before));
+		await connected(seneschal);
+		await until(() => expect(shown(core)).not.toHaveProperty("lost"));
+	});
+
+	it("is nobody before the panel is paired", async () => {
+		const seneschal = await seneschalHere();
+		const { core, health } = await start(seneschal, { token: "" });
+		await until(() => expect(health()[0]).toBe("down"));
+		await shows(core, null);
+	});
+});
+
 describe("the connection", () => {
 	it("is made again when it is lost, and Seneschal is told everything again", async () => {
 		const seneschal = await seneschalHere();
@@ -541,6 +724,7 @@ describe("the connection", () => {
 describe("with a hub that the test plays", () => {
 	const IDLE: VoiceState = {
 		commands: ["media.pause"],
+		words: false,
 		media: { playing: false, paused: false, muted: false },
 	};
 
@@ -559,18 +743,21 @@ describe("with a hub that the test plays", () => {
 			credentials: { token: TOKEN },
 			health: () => {},
 			log: (...entry: unknown[]) => logged.push(entry),
-			voice: { invoke, onState: (listener) => (hear = listener) },
+			publish: () => {},
+			voice: {
+				invoke,
+				onState: (listener) => (hear = listener),
+				words: () => {},
+			},
 		} as Partial<PluginContext> as PluginContext);
 		cleanup.push(() => plugin.stop!());
 		return { seneschal, hear: (state: VoiceState) => hear(state), logged };
 	}
 
-	it("tells nothing before the hub has, and then all of it", async () => {
+	it("connects once the hub has said what it can do, and not before", async () => {
 		const { seneschal, hear } = await alone({});
-		await until(() => expect(seneschal.connected()).toBe(true));
 		await wait(60);
-		expect(seneschal.updates).toEqual([]);
-		await expect(seneschal.ask("core.media.pause")).rejects.toThrow();
+		expect(seneschal.asked).toEqual([]);
 		hear(IDLE);
 		await connected(seneschal);
 		// Without a name of its own, any hub is called the same.

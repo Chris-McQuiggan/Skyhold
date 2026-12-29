@@ -203,6 +203,46 @@ describe("the volume bridge (ADR-036)", () => {
 		expect(other!.volume).toBe(0.1);
 	});
 
+	it("lets a page that started while the hub was quieter be as loud as it asked for, before the bridge runs", async () => {
+		const p = page([{ src: "blob:https://www.example.com/1" }]);
+		const video = p.els[0]!;
+		const guard = (ceiling: number) => {
+			p.guard(ceiling);
+			p.fire("volumechange", video);
+			return video.volume;
+		};
+		video.paused = false;
+		expect(guard(0.03)).toBe(0.03);
+		expect(guard(0.3)).toBe(0.3);
+		expect(guard(0)).toBe(0);
+		// Never louder than the page wants to be.
+		expect(guard(1)).toBe(0.8);
+		video.volume = 0.2;
+		p.fire("volumechange", video);
+		expect(guard(0.1)).toBe(0.1);
+		expect(guard(1)).toBe(0.2);
+		guard(0.1);
+		await p.run(0.1);
+		expect(video.volume).toBe(0.2);
+	});
+
+	it("remembers what a page asked for while its volume is held by the bridge", async () => {
+		const p = page([{ src: "https://www.example.com/a.mp4" }], {
+			audio: "suspended",
+		});
+		const video = p.els[0]!;
+		video.paused = false;
+		for (const ceiling of [0.5, 0.05, 0.5]) {
+			p.guard(ceiling);
+			await p.run(ceiling);
+			p.fire("volumechange", video);
+			expect(video.volume).toBe(ceiling);
+		}
+		p.state.value = "running";
+		await p.run(0.5);
+		expect(video.volume).toBe(0.8);
+	});
+
 	it("reports no elements when the page has none, so the shell mutes it", async () => {
 		expect(await page([]).run(1)).toEqual({ elements: 0, gain: 0, volume: 0 });
 	});

@@ -62,6 +62,8 @@ export interface SurfaceOptions {
 		string,
 		(params: Record<string, unknown>) => Promise<object>
 	>;
+	/** Seneschal says something that needs no answer, such as what its assistant does. */
+	onNotice?: (method: string, params: Record<string, unknown>) => void;
 	/** The connection ended after Seneschal's welcome; `why` is for the log. */
 	onClose?: (why: string) => void;
 }
@@ -145,8 +147,8 @@ export async function openSurface(o: SurfaceOptions): Promise<Surface> {
 		const m = parseJsonRpc(raw);
 		if (!m) return;
 		if ("method" in m) {
-			// A notification of something this does not show needs no answer.
 			if ("id" in m && m.id !== null) void answer(m.id, m.method, m.params);
+			else o.onNotice?.(m.method, (m.params ?? {}) as Record<string, unknown>);
 			return;
 		}
 		const asked = waiting.get(Number(m.id));

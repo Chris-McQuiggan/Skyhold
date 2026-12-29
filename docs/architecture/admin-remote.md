@@ -327,7 +327,8 @@ plus the display settings that the panel edits (`settings.core`), without the se
 the hub's audio pipeline (design 4.5), which only the admin remote changes: the sound output
 (`audio.select`, applied at once) and how media is levelled (`audioProcessing`: the maximum cast
 volume, the boost and the limiter), and **Remote resume** (`remoteResumeMin`: how long paused
-media still takes play and pause from MQTT, ADR-021), and the **Special theme** (`specialTheme`: a
+media still takes play and pause from MQTT, ADR-021), **Show what was heard and said by voice**
+(`assistantWords`, on by default; ADR-047), and the **Special theme** (`specialTheme`: a
 look, its first and last day, whether its decorations show, and whether it overrides the yearly themes) and the **Special themes every year** (`specialThemeYearly`: a look, its occasion, the days before and after, and its decorations; design 8). The panel keeps the volumes: Master, Media, Alarms and
 Notifications ([ADR-036](../adr/ADR-036-sound-categories.md)). That includes:
 

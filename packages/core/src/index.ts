@@ -53,10 +53,12 @@ export * from "./services/entities";
 export * from "./services/host-status";
 export * from "./services/wifi";
 export * from "./services/system";
+export type { AssistantView } from "./services/assistant";
 export * from "./services/audio-output";
 export * from "./services/audio-processing";
 export * from "./services/cast";
 export * from "./services/hub-player";
+export type { Loudness } from "./services/loudness";
 export * from "./services/video";
 export {
 	channelChoice,

@@ -47,7 +47,8 @@ installs Electron's runtime libraries (with `sudo`), installs the pinned pnpm, r
    `sudo apt install libgtk-3-0t64 libnss3 libgbm1 libasound2t64 libpulse0 libxss1 libxkbcommon0`, plus a
    font package such as `fonts-dejavu-core` on minimal installs.
 6. Use the repository scripts: `pnpm dev` builds and starts the windowed shell, `pnpm dev:ui`
-   runs the renderer in a browser against an in-page core, and `pnpm lint`, `pnpm typecheck`,
+   runs the renderer in a browser against an in-page core (add `?assistant` to the address for a stand-in
+   voice assistant that keeps talking), and `pnpm lint`, `pnpm typecheck`,
    `pnpm test` and `pnpm test:e2e` run the checks (see `CLAUDE.md`).
 
 Host settings that are not edited on the display live in `config.jsonc` in the app data

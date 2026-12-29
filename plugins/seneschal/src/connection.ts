@@ -2,7 +2,8 @@
  * Keeps the panel connected to Seneschal, and Seneschal up to date with what voice can do here.
  * A lost connection is made again with a growing wait. What only a person can put right is not
  * tried again: another certificate, a revoked pairing, versions that do not fit
- * (docs/plugins/seneschal.md, Failure behaviour).
+ * (docs/plugins/seneschal.md, Failure behaviour). What the panel can show is said on connecting,
+ * so when that changes the connection is made again at once.
  */
 import {
 	hubReasons,
@@ -107,17 +108,23 @@ export interface ConnectionOptions {
 	ctx: Pick<PluginContext, "health" | "log">;
 	settings: Settings;
 	token: string;
-	hello: Hello;
+	/** Who this display is and what it can do, as it is now. */
+	hello: () => Hello;
 	times: Times;
-	/** What voice can do here now; null until the hub has said. */
-	state: () => VoiceState | null;
+	/** What voice can do here now. */
+	state: () => VoiceState;
 	/** Carry out a request of Seneschal's. */
 	invoke: (command: string, args: Record<string, unknown>) => Promise<Answer>;
+	/** Seneschal says something that needs no answer. */
+	notice: (method: string, params: Record<string, unknown>) => void;
+	/** The connection is gone, and with it whatever was going on. */
+	gone: () => void;
 }
 
 /** One connection, and what Seneschal was told on it. */
 interface Session {
 	surface: Surface;
+	hello: string;
 	seq: number;
 	told: Map<string, string>;
 }
@@ -127,6 +134,8 @@ export class Connection {
 	private attempt = 0;
 	private retry: ReturnType<typeof setTimeout> | undefined;
 	private stopped = false;
+	/** The connection is being closed only to be made again. */
+	private renewing = false;
 	/** Something may have changed since the last round of updates, and a round is under way. */
 	private changed = false;
 	private telling = false;
@@ -135,7 +144,8 @@ export class Connection {
 
 	async connect(): Promise<void> {
 		if (this.stopped) return;
-		const { ctx, settings, token, hello, invoke } = this.o;
+		const { ctx, settings, token, invoke, notice } = this.o;
+		const hello = this.o.hello();
 		let surface: Surface;
 		try {
 			surface = await openSurface({
@@ -149,6 +159,7 @@ export class Connection {
 							(params.arguments ?? {}) as Record<string, unknown>,
 						),
 				},
+				onNotice: notice,
 				onClose: (why) => this.lost(why),
 			});
 		} catch (error) {
@@ -160,7 +171,12 @@ export class Connection {
 		}
 		if (this.stopped) return surface.close();
 		this.attempt = 0;
-		this.session = { surface, seq: 0, told: new Map() };
+		this.session = {
+			surface,
+			hello: JSON.stringify(hello),
+			seq: 0,
+			told: new Map(),
+		};
 		ctx.health("ok");
 		ctx.log("info", "Connected to Seneschal", {
 			version: String(surface.welcome.core).slice(0, 40),
@@ -170,6 +186,11 @@ export class Connection {
 
 	/** What voice can do here may have changed: tell Seneschal, if it has. */
 	tell(): void {
+		const { session } = this;
+		if (session && session.hello !== JSON.stringify(this.o.hello())) {
+			this.renewing = true;
+			return session.surface.close();
+		}
 		this.changed = true;
 		if (!this.telling) void this.tellAll();
 	}
@@ -184,6 +205,12 @@ export class Connection {
 	private lost(why: string): void {
 		this.session = null;
 		if (this.stopped) return;
+		// Before its health: what is published after that would count as new.
+		this.o.gone();
+		if (this.renewing) {
+			this.renewing = false;
+			return void this.connect();
+		}
 		this.o.ctx.log("info", "The connection to Seneschal ended", { why });
 		this.o.ctx.health("degraded", hubReasons.reconnecting(SENESCHAL));
 		this.again();
@@ -210,9 +237,7 @@ export class Connection {
 
 	/** Send each update that is not what Seneschal has already. */
 	private async tellOnce(session: Session): Promise<void> {
-		const state = this.o.state();
-		if (!state) return;
-		for (const [method, params] of Object.entries(updatesFor(state))) {
+		for (const [method, params] of Object.entries(updatesFor(this.o.state()))) {
 			const text = JSON.stringify(params);
 			if (session.told.get(method) === text) continue;
 			try {

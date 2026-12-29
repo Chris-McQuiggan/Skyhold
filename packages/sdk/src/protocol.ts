@@ -14,8 +14,8 @@ export const SDK_API_VERSION = 1;
  * Minor 5: `lookup`, choices for a settings form (ADR-031). Minor 6: `network`, the instance's
  * resolved network declaration, with `hello`, `probe`, `lookup` and `signIn` (ADR-035). Minor 7:
  * what a cast's sender queued next (`cast.queued`, `cast.skip`), and a web widget's `nextKey`
- * (ADR-050). Minor 8: voice assistants (ADR-047), with the kind `voice`, `voice.invoke` and
- * `voice.state`; a manifest's `pairing`; and `hubId`, with `hello` and `probe`.
+ * (ADR-050). Minor 8: voice assistants (ADR-047), with the kind `voice`, `voice.invoke`,
+ * `voice.state` and `voice.words`; a manifest's `pairing`; and `hubId`, with `hello` and `probe`.
  */
 export const SDK_API_MINOR = 8;
 

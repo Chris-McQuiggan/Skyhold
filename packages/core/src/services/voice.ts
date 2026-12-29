@@ -8,7 +8,7 @@
  *
  * `VoiceState` goes to an assistant as it starts, and again whenever it changes. Each part of it is
  * there only with a grant for a command that needs it, and it says neither which app is open nor
- * what plays.
+ * what plays. What an assistant says of itself is for `assistant.ts`.
  */
 import type { VoiceApp, VoiceState } from "@skyhold/sdk";
 import type { Clock } from "../clock";
@@ -125,7 +125,10 @@ export class VoiceService {
 					: [],
 		);
 		const may = (id: string) => allowed.includes(id);
-		const state: VoiceState = { commands: allowed };
+		const state: VoiceState = {
+			commands: allowed,
+			words: this.s.state.get("settings.core").assistantWords,
+		};
 		if (may("widget.open")) state.apps = this.apps();
 		if (may("widget.close")) state.appOpen = widgets.openApps().length > 0;
 		if (allowed.some((id) => id.startsWith("media.") || id === "audio.volume"))

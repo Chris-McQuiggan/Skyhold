@@ -1029,6 +1029,15 @@ class Supervisor {
 				reply(NOT_VOICE);
 				return;
 			}
+			case "voice.words": {
+				if (this.is("voice")) this.host.onVoiceWords(id, params);
+				else
+					this.host.log.warn(
+						"A plugin that is not a voice assistant sent words to show",
+						{ instanceId: id },
+					);
+				return;
+			}
 			case "command.invoke": {
 				void this.host.commands
 					.invoke(String(params.commandId), params.args, {
@@ -1373,6 +1382,8 @@ export class PluginHost implements PluginGrants {
 		commandId: string,
 		args: unknown,
 	) => Promise<CommandResult> = () => Promise.resolve(NOT_VOICE);
+	/** What a voice assistant heard and says, which is never logged; set by the core. */
+	onVoiceWords: (instanceId: string, words: unknown) => void = () => {};
 
 	/** The instances of a kind that have started. */
 	ofKind(kind: PluginKind): string[] {
