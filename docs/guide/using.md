@@ -79,8 +79,8 @@ screen from going back to the home screen while someone is in the room.
 - **Notices** stay until dismissed or until they time out.
 - **Alarms**, such as a finished timer, sound and pulse until stopped. The administrator can set
   how long they sound for, and how soon they sound again.
-- **Interrupts**, such as the doorbell, cover the screen with the camera picture and pause what is
-  playing, which carries on when you dismiss it.
+- **Interrupts**, such as the doorbell, chime, cover the screen with the camera picture and pause
+  what is playing, which carries on when you dismiss it.
 
 Dismiss and Stop buttons are always low down, so anyone can reach them. Notifications that time
 out before anyone sees them go to the notification centre: the number on **Apps** counts them.

@@ -26,6 +26,7 @@ import type {
 } from "./services/host-status";
 import type { HubPlayerState } from "./services/hub-player";
 import type { IdleState } from "./services/idle";
+import type { Chime } from "./services/interrupt-chime";
 import type { CastSource, NowPlaying } from "./services/media-control";
 import type {
 	ActiveNotification,
@@ -95,6 +96,8 @@ export interface StatePaths {
 	"notifications.history": NotificationHistory;
 	/** What alarm sounds now (ADR-044), or null. */
 	"notifications.ringing": AlarmRinging | null;
+	/** The chime of an interrupt while it sounds, else null. */
+	"notifications.chime": Chime | null;
 	"notifications.confirmations": PendingConfirmation[];
 	"presence.idle": IdleState;
 	/** Absent without a fresh presence provider. */

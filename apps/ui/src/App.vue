@@ -17,6 +17,7 @@ import {
 import {
 	activeSpecialTheme,
 	type AlarmRinging,
+	type Chime,
 	type DisplayState,
 	volumeGain,
 } from "@skyhold/core";
@@ -35,6 +36,7 @@ import TargetOverlay from "./layout/TargetOverlay.vue";
 import CastPrompt from "./overlay/CastPrompt.vue";
 import ConfirmationPrompt from "./overlay/ConfirmationPrompt.vue";
 import { useAlarm } from "./overlay/alarm";
+import { useChime } from "./overlay/chime";
 import { isTone } from "./overlay/tones";
 import CastAudio from "./widgets/cast/CastAudio.vue";
 import HubAudio from "./widgets/hub/HubAudio.vue";
@@ -155,6 +157,11 @@ useAlarm(
 			audio.value?.volumes?.[ringing.value?.category ?? "alarms"] ?? 100,
 		),
 	),
+);
+// An interrupt, such as the doorbell, chimes as it comes (design 4.4).
+useChime(
+	useCoreState<Chime | null>("notifications.chime", null),
+	computed(() => volumeGain(audio.value?.volumes?.notifications ?? 100)),
 );
 const scale = ref(1);
 provide("canvas-scale", scale);

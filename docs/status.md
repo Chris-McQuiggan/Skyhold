@@ -31,7 +31,7 @@ Not covered by the checklist, and checked only with fakes or not at all:
   ([ADR-038](adr/ADR-038-notification-timeouts-and-center.md)) are tested with fake
   time and in the renderer's tests only. Checklist 8.7 to 8.8 (the unanswered doorbell, whose
   notice now keeps the first picture rather than the last) predate them and should be run again
-  on the hub.
+  on the hub. The chime of an interrupt is tested with fakes only; check 8.12 covers it.
 - **Alarms:** how long they ring, ringing again, keeping the display on while they ring, and the
   sound output coming back after the display wakes
   ([ADR-044](adr/ADR-044-alarm-ringing-and-center-contents.md)) are tested with fakes

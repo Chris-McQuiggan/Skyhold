@@ -44,6 +44,7 @@ import {
 	DEFAULT_ALARM_RING_POLICY,
 	type AlarmRingPolicy,
 } from "./services/alarm-ringer";
+import { InterruptChime } from "./services/interrupt-chime";
 import { MediaControlService } from "./services/media-control";
 import { connectMediaSession } from "./services/media-session";
 import {
@@ -295,6 +296,7 @@ export class Core {
 	readonly timers: TimerService;
 	readonly notifications: NotificationService;
 	readonly alarmRinger: AlarmRinger;
+	private readonly chime: InterruptChime;
 	readonly idle: IdleService;
 	readonly capabilities: CapabilityStore;
 	readonly plugins: PluginHost;
@@ -403,6 +405,11 @@ export class Core {
 		this.alarmRinger = new AlarmRinger(this.state, this.clock, {
 			...DEFAULT_ALARM_RING_POLICY,
 			...options.alarmRingPolicy,
+		});
+		this.chime = new InterruptChime(this.state, this.clock, this.events, () => {
+			const { power, path } = this.display.current();
+			// Software dimming leaves the display, and its sound, on.
+			return path !== "software" && (power === "off" || this.outputSettling);
 		});
 		this.wireAlertWake();
 		this.wireOutputAfterWake();
@@ -673,6 +680,7 @@ export class Core {
 		this.nowPlayingClear.dispose();
 		this.watchdog.stop();
 		this.alarmRinger.dispose();
+		this.chime.dispose();
 		this.clock.clearTimeout(this.outputTimer);
 		this.notifications.dispose();
 		this.idle.dispose();
@@ -851,25 +859,33 @@ export class Core {
 	}
 
 	private outputTimer: unknown = undefined;
+	/** The display was turned on, and its own sound may not be back. */
+	private outputSettling = false;
 
 	/**
 	 * A display's own sound (HDMI) goes while the display is off: once it is back, the chosen
 	 * output is applied again. How long that takes depends on the display, so it is tried until
-	 * the output is there.
+	 * the output is there. An interrupt that came meanwhile then chimes once more.
 	 */
 	private wireOutputAfterWake(): void {
+		const settled = () => {
+			this.outputSettling = false;
+			this.chime.outputBack();
+		};
 		const attempt = (n: number) => {
 			const wait = OUTPUT_AFTER_WAKE_MS[n];
-			if (wait === undefined) return;
+			if (wait === undefined) return settled();
 			this.outputTimer = this.clock.setTimeout(() => {
 				void this.audioOutput.refresh().then(() => {
 					if (this.display.current().power === "off") return;
-					if (!this.audioOutput.ready()) attempt(n + 1);
+					if (this.audioOutput.ready()) settled();
+					else attempt(n + 1);
 				});
 			}, wait);
 		};
 		this.events.on("display.woke", () => {
 			this.clock.clearTimeout(this.outputTimer);
+			this.outputSettling = true;
 			attempt(0);
 		});
 		this.events.on("display.slept", () =>
