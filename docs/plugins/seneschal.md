@@ -243,10 +243,10 @@ message against it.
 
 1. Connect to `/api/surface` over TLS, check that the certificate's fingerprint is the paired
    one, and only then send the token. A wrong certificate never sees it.
-2. Send `hello` with the API versions, the hub's instance id, the name "Skyhold", the namespace `skyhold`, and
-   what the hub can do: `display`. Later phases add `avatar` and `media`; `captions` while the words may be
-   shown; and `ends_listening` while the hub is its own satellite. When that changes, the plugin connects
-   again.
+2. Send `hello` with the API versions, the hub's instance id, the namespace `skyhold`, and what the hub can
+   do: `display`. Later phases add `avatar` and `media`; `captions` while the words may be shown; and
+   `ends_listening` while the hub is its own satellite. When that changes, the plugin connects again. What
+   people call the panel is not sent: the administrator says it in Seneschal when pairing.
 3. Declare the commands that are open to voice and granted, by Seneschal's names for them. Then send the
    lists, what is not available now, and any open timer offers.
 4. Keep those current as the panel changes, grouped so that Seneschal's limit of 10 updates a second
@@ -288,31 +288,26 @@ Seneschal's characters each word a reply in their own way. They have words for e
 [Seneschal's guide](https://github.com/Chris-McQuiggan/Seneschal/blob/dev/protocol/surface/README.md#replies)
 lists every type and its facts, also with [#110](https://github.com/Chris-McQuiggan/Seneschal/pull/110).
 
-| About     | Types                                                                                                                                                                                                                 |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Apps      | `core.app.opened`, `core.app.closed`, `core.app.none_open`, `core.app.unknown`, `core.list.opened`                                                                                                                    |
-| Searching | `core.search.shown`, `core.search.running`, `core.search.nothing`, `core.video.playing`                                                                                                                               |
-| Recipes   | `core.recipe.opened`, `core.recipe.unknown`, `core.recipe.none_open`, `core.recipe.step`, `core.recipe.first_step`, `core.recipe.last_step`, `core.recipe.ingredients`, `core.recipe.no_ingredient`, `core.meal.none` |
-| Sound     | `core.media.stopped`, `core.media.nothing_playing`, `core.screen.no_more` (nothing to skip to), `core.sound.silenced`                                                                                                 |
-| Timers    | `core.timer.started`                                                                                                                                                                                                  |
-| The panel | `core.screen.in_use`, `core.screen.confirm` (someone must agree on the panel), `core.service.unreachable`                                                                                                             |
+| About     | Types                                                                                                                                                                                                                                                                                                                                                                                 |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Apps      | `core.app.opened`, `core.app.closed`, `core.app.none_open`, `core.app.not_open`, `core.app.unknown`, `core.list.opened`                                                                                                                                                                                                                                                               |
+| Searching | `core.search.shown`, `core.search.running`, `core.search.nothing`, `core.video.playing`                                                                                                                                                                                                                                                                                               |
+| Recipes   | `core.recipe.opened`, `core.recipe.unknown`, `core.recipe.none_open`, `core.recipe.step`, `core.recipe.first_step`, `core.recipe.last_step`, `core.recipe.ingredients`, `core.recipe.no_ingredient`, `core.meal.none`                                                                                                                                                                 |
+| Sound     | `core.media.stopped`, `core.media.nothing_playing`, `core.media.nothing_paused`, `core.media.cannot_skip` (what plays has no next or previous that the hub can reach), `core.screen.no_more` (nothing to skip to), `core.volume.not_muted`, `core.sound.stopped` (a timer, which is gone), `core.sound.silenced` (an alert, which stays on the screen), `core.sound.nothing_sounding` |
+| Timers    | `core.timer.started`                                                                                                                                                                                                                                                                                                                                                                  |
+| The panel | `core.screen.in_use`, `core.screen.confirm` (someone must agree on the panel), `core.service.unreachable`                                                                                                                                                                                                                                                                             |
 
-Pausing, carrying on, skipping, muting, the volume and the main screen need no type: the character says
-that it is done.
+Pausing, carrying on, skipping, muting and the volume need no type: the character says what it says of a
+speaker that did the same. Going to the main screen needs none either, since the panel shows it.
 
 - **Skyhold's own types** begin with `skyhold.`, as Seneschal's begin with `core.`. They carry the whole
   reply as text from the plugin's locale files, `en-GB` and `de-DE` (ADR-043), and every character says it
   within its general line: "Kitchen display declines, I'm afraid: …". These are the types so far:
 
-  | Type                       | When                                                                                |
-  | -------------------------- | ----------------------------------------------------------------------------------- |
-  | `skyhold.failed`           | Something went wrong on the hub                                                     |
-  | `skyhold.not_allowed`      | A grant was taken away a moment before                                              |
-  | `skyhold.cannot_skip`      | What plays has no next or previous that the hub can reach                           |
-  | `skyhold.not_open`         | The app someone wants to close is not open. Its fact is the name of the `app`       |
-  | `skyhold.nothing_sounding` | "Be quiet", with nothing sounding here and nothing else that takes the request      |
-  | `skyhold.nothing_paused`   | "Carry on", with nothing paused here and nothing else that takes the request        |
-  | `skyhold.not_muted`        | "Turn the sound back on", with the sound on and nothing else that takes the request |
+  | Type                  | When                                   |
+  | --------------------- | -------------------------------------- |
+  | `skyhold.failed`      | Something went wrong on the hub        |
+  | `skyhold.not_allowed` | A grant was taken away a moment before |
 
 - A recipe's steps and ingredients are facts, to be read exactly. A character may add words around
   them and must not reword a quantity, a time or a temperature.

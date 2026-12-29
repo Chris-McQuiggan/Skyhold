@@ -10,12 +10,7 @@
 	},
 	"replies": {
 		"failed": "Something went wrong on the panel.",
-		"not_allowed": "That is not open to voice here.",
-		"cannot_skip": "What is playing cannot be skipped from here.",
-		"not_open": "{app} is not open.",
-		"nothing_sounding": "Nothing is sounding.",
-		"nothing_paused": "Nothing is paused.",
-		"not_muted": "The sound is not muted."
+		"not_allowed": "That is not open to voice here."
 	},
 	"test": {
 		"connected": "Connected to Seneschal {version}.",

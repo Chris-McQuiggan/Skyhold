@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import deDE from "../locales/de-DE/plugin.json";
 import enGB from "../locales/en-GB/plugin.json";
-import { declared, ownKey, reason, type OwnReply } from "../src/text";
+import { OWN_REPLIES, reason } from "../src/text";
 
 type Lines = Record<string, string>;
 const placeholders = (line: string) =>
@@ -22,11 +22,10 @@ describe("the plugin's own words", () => {
 		},
 	);
 
-	it("declares the facts that a reply's lines use", () => {
-		for (const reply of Object.keys(enGB.replies) as OwnReply[]) {
-			const { key, facts = {}, lines } = declared(reply);
-			expect(key).toBe(ownKey(reply));
-			expect(Object.keys(facts).sort(), reply).toEqual(placeholders(lines.en!));
+	it("gives its own replies as whole sentences, which need no facts", () => {
+		for (const { key, lines } of OWN_REPLIES) {
+			expect(key).toMatch(/^skyhold\.[a-z_]+$/);
+			expect(placeholders(lines.en), key).toEqual([]);
 		}
 	});
 

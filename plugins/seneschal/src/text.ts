@@ -27,23 +27,15 @@ export const tested = (key: keyof typeof enGB.test, values?: Values) =>
 export const NAMESPACE = "skyhold";
 export type OwnReply = keyof typeof enGB.replies;
 
-/** The facts in each of Skyhold's own replies. */
-const FACTS: Partial<Record<OwnReply, Record<string, "text">>> = {
-	not_open: { app: "text" },
-};
-
-/** One of Skyhold's own outcomes, as a command that may give it declares it. */
-export interface DeclaredOutcome {
-	key: string;
-	facts?: Record<string, "text">;
-	lines: Record<string, string>;
-}
-
 export const ownKey = (reply: OwnReply) => `${NAMESPACE}.${reply}`;
 
-/** With the whole text in each language, for a character without words of its own for it. */
-export const declared = (reply: OwnReply): DeclaredOutcome => ({
-	key: ownKey(reply),
-	...(FACTS[reply] ? { facts: FACTS[reply] } : {}),
-	lines: { en: enGB.replies[reply], de: deDE.replies[reply] },
-});
+/**
+ * Skyhold's own outcomes, as each command declares them: the whole text in each language, for a
+ * character without words of its own for one.
+ */
+export const OWN_REPLIES = (Object.keys(enGB.replies) as OwnReply[]).map(
+	(reply) => ({
+		key: ownKey(reply),
+		lines: { en: enGB.replies[reply], de: deDE.replies[reply] },
+	}),
+);

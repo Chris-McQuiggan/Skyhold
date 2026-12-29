@@ -174,7 +174,7 @@ describe("what there is nothing to do for now", () => {
 
 	it("is only what does not fit, when something plays", () => {
 		expect(media(playing)).toEqual({
-			"core.volume.unmute": "skyhold.not_muted",
+			"core.volume.unmute": "core.volume.not_muted",
 		});
 		expect(media(muted)).toEqual({});
 	});
@@ -183,7 +183,7 @@ describe("what there is nothing to do for now", () => {
 		const quiet = { timers: [], notifications: false };
 		expect(idle({ appOpen: false, sounding: quiet })).toMatchObject({
 			"core.app.close": { outcome: "core.app.none_open" },
-			"core.sound.silence": { outcome: "skyhold.nothing_sounding" },
+			"core.sound.silence": { outcome: "core.sound.nothing_sounding" },
 		});
 		for (const sounding of [
 			{ timers: ["t1"], notifications: false },
@@ -324,7 +324,7 @@ const FAILING: Array<
 		"not-open",
 		{
 			status: "passed",
-			outcome: "skyhold.not_open",
+			outcome: "core.app.not_open",
 			facts: { app: "Calendar" },
 		},
 		{ app: "agenda" },
@@ -341,7 +341,7 @@ const FAILING: Array<
 		"core.media.resume",
 		"media.play",
 		"nothing-playing",
-		{ status: "passed", outcome: "skyhold.nothing_paused" },
+		{ status: "passed", outcome: "core.media.nothing_paused" },
 		{ kind: "book" },
 	],
 	[
@@ -362,13 +362,13 @@ const FAILING: Array<
 				`core.media.${which}`,
 				`media.${which}`,
 				"cannot-skip",
-				{ status: "refused", outcome: "skyhold.cannot_skip" },
+				{ status: "refused", outcome: "core.media.cannot_skip" },
 			],
 			[
 				`core.media.${which}`,
 				`media.${which}`,
 				"not-supported",
-				{ status: "refused", outcome: "skyhold.cannot_skip" },
+				{ status: "refused", outcome: "core.media.cannot_skip" },
 			],
 			[
 				`core.media.${which}`,
@@ -464,7 +464,7 @@ describe("some requests", () => {
 	it("leave “carry on” to the rest of the room while the hub plays", async () => {
 		expect(await run("core.media.resume", {}, {}, playing)).toEqual({
 			asked: [],
-			answer: { status: "passed", outcome: "skyhold.nothing_paused" },
+			answer: { status: "passed", outcome: "core.media.nothing_paused" },
 		});
 	});
 });
@@ -487,7 +487,7 @@ describe("quieting what sounds", () => {
 		});
 		expect(await silence({}, sounding(["t1"], false))).toEqual({
 			asked: [["timer.dismiss", { timerId: "t1" }]],
-			answer: { status: "done" },
+			answer: { status: "done", outcome: "core.sound.stopped" },
 		});
 	});
 
@@ -495,8 +495,12 @@ describe("quieting what sounds", () => {
 		const quiet = { "notify.silence": not("nothing-sounding") };
 		expect((await silence(quiet, sounding(["t1"], true))).answer).toEqual({
 			status: "done",
+			outcome: "core.sound.stopped",
 		});
-		const nothing = { status: "passed", outcome: "skyhold.nothing_sounding" };
+		const nothing = {
+			status: "passed",
+			outcome: "core.sound.nothing_sounding",
+		};
 		expect((await silence(quiet, sounding([], true))).answer).toEqual(nothing);
 		for (const code of ["unknown-timer", "not-finished"])
 			expect(

@@ -34,7 +34,6 @@ export const VERSION = packageJson.version;
 const helloFrom = (hubId: string): Hello => ({
 	protocols: PROTOCOLS,
 	instance: hubId.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 64) || "skyhold",
-	name: "Skyhold",
 	namespace: NAMESPACE,
 	capabilities: ["display"],
 	software: `Skyhold, plugin ${VERSION}`,

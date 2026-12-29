@@ -1,7 +1,7 @@
 {
 	"purpose": "Das Panel per Sprache steuern, mit Seneschal, einem eigenen Sprachassistenten",
 	"help": {
-		"text": "In Seneschal die Seite „Display clients“ öffnen, angeben, wo dieses Panel steht, und „Pair“ wählen. Der Kopplungscode wird nur einmal gezeigt: hier einfügen."
+		"text": "In Seneschal die Seite „Display clients“ öffnen, angeben, wie das Panel beim Sprechen heißt und wo es steht, und „Pair“ wählen. Der Kopplungscode wird nur einmal gezeigt: hier einfügen."
 	},
 	"settings": {
 		"url": {
@@ -24,11 +24,6 @@
 	},
 	"replies": {
 		"failed": "Auf dem Panel ist etwas schiefgegangen.",
-		"not_allowed": "Das ist hier nicht für die Sprachsteuerung freigegeben.",
-		"cannot_skip": "Was gerade läuft, lässt sich von hier aus nicht überspringen.",
-		"not_open": "{app} ist nicht geöffnet.",
-		"nothing_sounding": "Gerade ertönt nichts.",
-		"nothing_paused": "Es ist nichts pausiert.",
-		"not_muted": "Der Ton ist nicht stummgeschaltet."
+		"not_allowed": "Das ist hier nicht für die Sprachsteuerung freigegeben."
 	}
 }
