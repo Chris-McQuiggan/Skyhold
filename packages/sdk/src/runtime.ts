@@ -103,6 +103,10 @@ export interface PluginContext {
 		load(load: CastLoad): void;
 		transport(transport: CastTransport): void;
 		volume(volume: CastVolume): void;
+		/** Whether the sender queued an item to follow the one it plays. */
+		queued(next: boolean): void;
+		/** The hub asks to go on to the item queued next: load it and play it. */
+		onSkip(listener: () => void): void;
 		/** Ask on the hub whether a new sender may play (DLNA D1). */
 		authorise(request: CastAuthorise): Promise<CastAuthoriseAnswer>;
 		/** The session as the hub plays it. */
@@ -212,6 +216,7 @@ export function runPlugin(
 		transport.send({ jsonrpc: "2.0", method, params });
 	let context: PluginContext | null = null;
 	const castListeners: Array<(status: CastStatus) => void> = [];
+	const skipListeners: Array<() => void> = [];
 	const { media } = definition;
 	if (media)
 		transport.onMediaChannel?.((channel) => new MediaServer(channel, media));
@@ -281,6 +286,8 @@ export function runPlugin(
 							load: (load) => notify("cast.load", load),
 							transport: (command) => notify("cast.transport", command),
 							volume: (volume) => notify("cast.volume", volume),
+							queued: (next) => notify("cast.queued", { next }),
+							onSkip: (listener) => void skipListeners.push(listener),
 							authorise: (request) =>
 								new Promise((resolve) => {
 									const rid = nextId++;
@@ -339,6 +346,9 @@ export function runPlugin(
 					return;
 				case "cast.status":
 					for (const l of castListeners) l(m.params as CastStatus);
+					return;
+				case "cast.skip":
+					for (const l of skipListeners) l();
 					return;
 				case "capability.query": {
 					const { capability, query, params } =

@@ -182,11 +182,14 @@ and Jellyfin's resume position.
 
 - Video plays inside the widget; **Expand** grows the widget (design 4.2). Controls stay in a bar
   at the bottom of the widget: play or pause, back 10 seconds, forward 30 seconds, a seek bar,
-  audio track, subtitles and volume. They hide after a few seconds of playing and return on touch.
+  audio track, subtitles, mute and volume. They hide after a few seconds of playing and return on
+  touch. While the sound is off, the button that turns it on stays.
 - **Resume:** an item with a resume point offers **Resume from 42 min** and **Start from the
   beginning**.
 - **Episodes:** at the end of an episode, the next one is offered with a countdown and
-  **Cancel**; it never starts without the countdown being shown.
+  **Cancel**; it never starts by itself without the countdown being shown. It starts where it was left, as
+  it does when someone skips to it. Episodes that cannot be played are passed over, the next season
+  follows the last episode of this one, and specials have no place in the order.
 - **Live TV** has no seek bar. Pausing a live channel stops the stream and frees the tuner;
   **Play** rejoins live. Channel up and down buttons and **Guide** switch channel without leaving
   the player.
@@ -260,7 +263,8 @@ item's details offer **Open in Jellyfin**, which opens the web widget on that it
 
 No new core commands. Native video is the hub's own media session, so the existing `media.*`
 commands without a `player` argument act on it, with their existing exposure (`ui`, `mqtt` for
-play, pause, stop, seek and volume). The hub player (D6) is reached through the same commands;
+play, pause, stop, seek and volume). `media.next` and `media.previous` go to the channel or the episode
+beside it. The widget's own buttons use the UI-only `video.media`, which never reaches another source. The hub player (D6) is reached through the same commands;
 its ADR settles how `media.enqueue`, `media.next`, `media.previous`, `media.shuffle` and
 `media.repeat` address it, without changing exposure.
 

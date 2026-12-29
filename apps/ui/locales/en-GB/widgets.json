@@ -204,6 +204,8 @@
 		"previous": "Previous",
 		"next": "Next",
 		"volume": "Volume",
+		"mute": "Mute",
+		"unmute": "Turn the sound on",
 		"choosePlayer": "Playing on",
 		"playingOn": "on {player}",
 		"thisHub": "This hub",

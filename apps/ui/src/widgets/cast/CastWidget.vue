@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * The Media widget for a cast video or picture (DLNA plugin, "Media widget, cast view"): the
- * video or picture, the title and "Playing from <sender>", play and pause, and Stop. While a
- * video plays it holds the view (design 4.7).
+ * video or picture, the title and "Playing from <sender>", play and pause, mute, and Stop
+ * (`cast.media`). While a video plays it holds the view (design 4.7).
  */
 import { SkyButton } from "@skyhold/ui-kit";
 import { computed, ref, watch } from "vue";
@@ -11,6 +11,7 @@ import { useInvoke } from "../../bridge/useCore";
 import SeekBar from "../music/SeekBar.vue";
 import { useWidget } from "../context";
 import { useCastPlayback, useCastSession } from "./useCastPlayback";
+import MediaMuteButton from "../../MediaMuteButton.vue";
 import { useMediaVolume } from "../../mediaVolume";
 
 const { t } = useI18n();
@@ -66,7 +67,7 @@ watch(
 				:duration="duration"
 				seekable
 				times
-				@seek="invoke('media.seek', { seconds: $event })"
+				@seek="invoke('cast.media', { action: 'seek', seconds: $event })"
 			/>
 		</div>
 		<div v-if="mine" class="cast__bar">
@@ -86,7 +87,11 @@ watch(
 				:label="
 					playing ? t('widgets.castView.pause') : t('widgets.castView.play')
 				"
-				@click="invoke(playing ? 'media.pause' : 'media.play', {})"
+				@click="invoke('cast.media', { action: playing ? 'pause' : 'play' })"
+			/>
+			<MediaMuteButton
+				v-if="mine.mediaClass === 'video' && (playing || mine.muted)"
+				:muted="mine.muted"
 			/>
 			<input
 				v-if="mine.mediaClass === 'video'"
@@ -102,7 +107,7 @@ watch(
 			<SkyButton
 				icon="stop"
 				:label="t('widgets.castView.stop')"
-				@click="invoke('media.stop', {})"
+				@click="invoke('cast.media', { action: 'stop' })"
 			/>
 		</div>
 	</div>

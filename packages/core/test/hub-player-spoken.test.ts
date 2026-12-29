@@ -397,6 +397,18 @@ describe("the hub player with spoken.library (ADR-030)", () => {
 				expect(hp().positionSec).toBe(1500);
 			});
 
+			it("a skip that names no player counts from the place elsewhere, and plays on there", async () => {
+				const { core, hp, answer, asked } = await stale();
+				const skip = core.invoke("media.previous", {}, ui);
+				await tick();
+				// On the phone it is in chapter Two; here it was still in One, with none before it.
+				answer({ positionSec: 950, syncedSec: 950 });
+				expect(await skip).toMatchObject({ status: "ok" });
+				expect(hp()).toMatchObject({ desired: "playing", positionSec: 0 });
+				expect(hp().caughtUp).toBeUndefined();
+				expect(asked).toHaveLength(1);
+			});
+
 			it("keeps the place right while it is looked at, without a message", async () => {
 				const { core, hp, answer, asked } = await stale();
 				const refresh = () => core.invoke("media.catch-up", {}, ui);

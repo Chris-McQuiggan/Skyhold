@@ -1,11 +1,22 @@
 import { inProcessLauncher } from "@skyhold/core";
 import type { MediaItem, MediaPlayer, PluginDefinition } from "@skyhold/sdk";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buttonByText, fakeState, mountApp, settle } from "./helpers";
 
 afterEach(() => {
+	vi.restoreAllMocks();
 	document.body.innerHTML = "";
 });
+
+/** Every command the panel sends from now on, none of which runs. */
+function record(core: Awaited<ReturnType<typeof mountApp>>["core"]) {
+	const sent: unknown[] = [];
+	vi.spyOn(core.commands, "invoke").mockImplementation(async (id, args) => {
+		sent.push([id, args]);
+		return { status: "ok", value: undefined as never };
+	});
+	return sent;
+}
 
 const album: MediaItem = {
 	id: "a1",
@@ -201,6 +212,75 @@ describe("Now playing and Music", () => {
 		expect(frame().find("[data-music-volume-panel]").exists()).toBe(false);
 		core.stop();
 	});
+
+	it("mutes what this hub plays beside its volume, and one touch turns the sound on", async () => {
+		await import("../src/widgets/music/MusicWidget.vue");
+		// A library without speakers of its own plays on this hub.
+		const { wrapper, core } = await mountApp({
+			pluginLauncher: inProcessLauncher({
+				"dev-media": () => ({
+					...fakeMedia([]),
+					provides: ["media.library"],
+					start: (ctx) =>
+						ctx.publish("media.library", {
+							version: 1,
+							categories: ["album"],
+							features: { searchSources: false },
+							updatedAt: "2026-01-01T08:00:00Z",
+						}),
+				}),
+			}),
+		});
+		core.plugins.add({
+			instanceId: "dev",
+			pluginId: "dev-media",
+			entry: "x",
+			settings: {},
+			credentials: {},
+			grants: [],
+			dataDir: "",
+		});
+		const play = async (muted: boolean) => {
+			fakeState(core, "media.hubPlayer", {
+				queue: [{ id: "dev/t1", title: "Track 1", spoken: false, rate: 1 }],
+				index: 0,
+				state: "playing",
+				desired: "playing",
+				positionSec: 1,
+				measuredAt: Date.now(),
+				muted,
+				repeat: "off",
+				src: null,
+			});
+			await settle();
+		};
+		await play(false);
+		await core.invoke(
+			"widget.open",
+			{ type: "music", target: { zone: "adult" } },
+			{ channel: "ui", source: "ui" },
+		);
+		await new Promise((r) => setTimeout(r, 100));
+		await settle();
+		const sent = record(core);
+		const frame = () => wrapper.get('[data-widget-type="music"]');
+		const press = async (what: string) => {
+			await frame().get(what).trigger("click");
+			await settle();
+		};
+		await press("[data-music-volume]");
+		await press("[data-music-volume-panel] [data-media-mute]");
+		expect(sent.at(-1)).toEqual(["media.mute", { muted: true }]);
+		await play(true);
+		expect(frame().find("[data-music-volume-panel]").exists()).toBe(false);
+		expect(frame().get("[data-music-volume]").attributes("aria-label")).toBe(
+			"Turn the sound on",
+		);
+		await press("[data-music-volume]");
+		expect(sent.at(-1)).toEqual(["media.mute", { muted: false }]);
+		expect(frame().find("[data-music-volume-panel]").exists()).toBe(false);
+		core.stop();
+	});
 });
 
 describe("Now playing in the dock", () => {
@@ -230,9 +310,9 @@ describe("Now playing in the dock", () => {
 	});
 
 	it.each([
-		["the hub player", "media.hubPlayer", { player: "hub" }],
-		["an audio cast", "media.cast", {}],
-	])("shows %s when its element is covered", async (_, path, args) => {
+		["the hub player", "media.hubPlayer", ["media.pause", { player: "hub" }]],
+		["an audio cast", "media.cast", ["cast.media", { action: "pause" }]],
+	])("shows %s when its element is covered", async (_, path, pause) => {
 		const { wrapper, core } = await mountApp();
 		const ui = { channel: "ui" as const, source: "ui" };
 		core.state.set(
@@ -266,12 +346,10 @@ describe("Now playing in the dock", () => {
 		);
 		await settle();
 		expect(chip().text()).toContain("Blue");
-		const sent: unknown[] = [];
-		core.mediaControl.session = (id, a) => !!sent.push([id, a]);
-		core.mediaControl.hubPlayer = async (id, a) => void sent.push([id, a]);
+		const sent = record(core);
 		await chip().get('button[aria-label="Pause"]').trigger("click");
 		await settle();
-		expect(sent).toEqual([["media.pause", args]]);
+		expect(sent).toContainEqual(pause);
 		core.stop();
 	});
 });

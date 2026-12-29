@@ -87,6 +87,11 @@ describe("the YouTube plugin's declarations (docs/plugins/youtube.md)", () => {
 			expect(webInScope(url, scope)).toBe(false);
 	});
 
+	it("name YouTube's own key for the next video, which YouTube Kids does not have", () => {
+		expect(decl("youtube").nextKey).toBe("Shift+N");
+		expect(decl("youtube-kids")).not.toHaveProperty("nextKey");
+	});
+
 	it("offer no mobile site: m.youtube.com does not render correctly in the widget", () => {
 		expect(decl("youtube")).not.toHaveProperty("mobileSite");
 		expect(decl("youtube-kids")).not.toHaveProperty("mobileSite");

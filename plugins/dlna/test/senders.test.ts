@@ -39,6 +39,7 @@ function setup(dataDir = dir(), enabled = true) {
 			load: (l) => void calls.push({ ...l }),
 			transport: (t) => void calls.push({ ...t }),
 			volume: (v) => void calls.push({ ...v }),
+			queued: (next) => void calls.push({ queued: next }),
 		},
 		senders,
 		log: () => {},
@@ -115,6 +116,9 @@ describe("asking before a new sender plays (D1)", () => {
 		const before = s.calls.length;
 		await s.set(B);
 		await expect(s.av("Pause", B)).rejects.toThrow();
+		await expect(
+			s.av("SetNextAVTransportURI", B, { NextURI: `http://${B}/b.mp3` }),
+		).rejects.toThrow();
 		await s.av("Stop", B);
 		expect(s.calls).toHaveLength(before);
 		expect((await s.av("GetMediaInfo", B)).CurrentURI).toContain(A);
@@ -170,7 +174,6 @@ describe("asking before a new sender plays (D1)", () => {
 			positionSec: 1,
 			volume: 1,
 			muted: false,
-			hasNext: false,
 		});
 		s.later(ONCE_MS - 1);
 		await s.av("Pause", A);

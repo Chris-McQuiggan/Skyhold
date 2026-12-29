@@ -43,8 +43,13 @@ class FakeContents extends EventEmitter {
 	history = {
 		back: false,
 		forward: false,
+		/** The addresses of the page's own history, the present one last. */
+		urls: [] as string[],
 		canGoBack: () => this.history.back,
 		canGoForward: () => this.history.forward,
+		getActiveIndex: () => this.history.urls.length - 1,
+		getEntryAtIndex: (n: number) =>
+			this.history.urls[n] ? { url: this.history.urls[n] } : undefined,
 		goBack: vi.fn(),
 		goForward: vi.fn(),
 	};
@@ -333,11 +338,13 @@ describe("web widget views", () => {
 				url: "https://tv.example/show/1",
 				canGoBack: true,
 				canGoForward: false,
+				cameFrom: null,
 			},
 			{
 				url: "https://tv.example/show/1#t",
 				canGoBack: true,
 				canGoForward: false,
+				cameFrom: null,
 			},
 			{ failed: false },
 			{ title: "x".repeat(200) },
@@ -346,6 +353,25 @@ describe("web widget views", () => {
 			{ failed: true, loading: false },
 			{ crashed: true, audible: false },
 		]);
+	});
+
+	it("reports the page it came from, unless that was elsewhere", () => {
+		h.setViews(spec());
+		start();
+		wc().history.urls = [
+			"https://tv.example/show/1",
+			"https://tv.example/show/2",
+		];
+		wc().emit("did-navigate-in-page", {}, "https://tv.example/show/2", true);
+		expect(h.patches().at(-1)).toMatchObject({
+			cameFrom: "https://tv.example/show/1",
+		});
+		wc().history.urls = [
+			"https://signin.example/",
+			"https://tv.example/show/2",
+		];
+		wc().emit("did-navigate", {}, "https://tv.example/show/2");
+		expect(h.patches().at(-1)).toMatchObject({ cameFrom: null });
 	});
 
 	it("counts presses and keys in a page as touch, at most every few seconds", () => {
@@ -493,6 +519,73 @@ describe("web widget views", () => {
 			expect(wc().executeJavaScriptInIsolatedWorld).not.toHaveBeenCalled();
 		});
 
+		it("goes on to the next item with the page's own key, out of any field", async () => {
+			const { LEAVE_FIELD_SCRIPT } = await import("../src/web-views");
+			h.setViews(spec({ frame: null }));
+			start();
+			// Electron tells of the shell's own key as of a person's.
+			wc().sendInputEvent.mockImplementation((e: { type: string }) =>
+				wc().emit("input-event", {}, e),
+			);
+			h.setViews(
+				spec({
+					frame: null,
+					control: { seq: 1, action: "next", key: "Shift+N" },
+				}),
+			);
+			expect(wc().sendInputEvent).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(wc().scripts).toEqual([LEAVE_FIELD_SCRIPT]);
+			expect(wc().sendInputEvent.mock.calls.map((c) => c[0])).toEqual(
+				["keyDown", "char", "keyUp"].map((type) => ({
+					type,
+					keyCode: "N",
+					modifiers: ["shift"],
+				})),
+			);
+			expect(h.idle.touch).not.toHaveBeenCalled();
+			// A key without Shift; and the hub's key still goes in when the script cannot run.
+			wc().answer = () => {
+				throw new Error("between documents");
+			};
+			h.setViews(
+				spec({ frame: null, control: { seq: 2, action: "next", key: "J" } }),
+			);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(wc().sendInputEvent).toHaveBeenLastCalledWith({
+				type: "keyUp",
+				keyCode: "J",
+				modifiers: [],
+			});
+			// A person's own key counts.
+			wc().emit("input-event", {}, { type: "keyDown" });
+			expect(h.idle.touch).toHaveBeenCalledTimes(1);
+		});
+
+		it("goes back to the item before, where there is one", async () => {
+			h.setViews(spec());
+			start();
+			h.setViews(spec({ control: { seq: 1, action: "previous" } }));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(wc().history.goBack).not.toHaveBeenCalled();
+			wc().history.back = true;
+			h.setViews(spec({ control: { seq: 2, action: "previous" } }));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(wc().history.goBack).toHaveBeenCalledTimes(1);
+		});
+
+		it("lets the item it goes to be heard, on a page it had to mute", async () => {
+			h.setViews(spec());
+			start();
+			wc().answer = () => false;
+			h.setViews(spec({ control: { seq: 1, action: "pause" } }));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(wc().setAudioMuted).toHaveBeenLastCalledWith(true);
+			h.setViews(spec({ control: { seq: 2, action: "next", key: "J" } }));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(wc().setAudioMuted).toHaveBeenLastCalledWith(false);
+		});
+
 		it("treats a bridge failure as not reached", async () => {
 			h.setViews(spec());
 			start();
@@ -546,6 +639,62 @@ describe("web widget views", () => {
 			wc().crashed = true;
 			await vi.advanceTimersByTimeAsync(3000);
 			expect(h.reports.length).toBe(before);
+		});
+	});
+
+	describe("a mute from the hub", () => {
+		it("holds for whatever the page plays, and for a view made again", async () => {
+			h.setViews(spec({ muted: true }));
+			start();
+			expect(wc().setAudioMuted).toHaveBeenLastCalledWith(true);
+			// Playing gives back only the sound that the shell itself took.
+			wc().answer = () => true;
+			h.setViews(spec({ muted: true, control: { seq: 1, action: "play" } }));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(wc().setAudioMuted).toHaveBeenCalledTimes(1);
+			wc().crashed = true;
+			h.setViews(spec({ muted: true, generation: 2 }));
+			expect(wc(1).setAudioMuted).toHaveBeenLastCalledWith(true);
+			h.setViews(spec({ generation: 2 }));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(wc(1).setAudioMuted).toHaveBeenLastCalledWith(false);
+		});
+
+		it("ends only once the page has been paused, where that is why", async () => {
+			h.setViews(spec({ muted: true }));
+			start();
+			let paused = () => {};
+			wc().answer = () =>
+				new Promise((done) => {
+					paused = () => done(true);
+				});
+			h.setViews(spec({ control: { seq: 1, action: "pause" } }));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(wc().setAudioMuted).toHaveBeenLastCalledWith(true);
+			paused();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(wc().setAudioMuted).toHaveBeenLastCalledWith(false);
+		});
+
+		it("stays when it was set again meanwhile, or the page could not be paused", async () => {
+			h.setViews(spec({ muted: true }));
+			start();
+			let paused = (_reached: boolean) => {};
+			wc().answer = () =>
+				new Promise((done) => {
+					paused = done;
+				});
+			h.setViews(spec({ control: { seq: 1, action: "pause" } }));
+			await vi.advanceTimersByTimeAsync(0);
+			h.setViews(spec({ muted: true, control: { seq: 1, action: "pause" } }));
+			paused(true);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(wc().setAudioMuted).toHaveBeenCalledTimes(1);
+			h.setViews(spec({ control: { seq: 2, action: "pause" } }));
+			await vi.advanceTimersByTimeAsync(0);
+			paused(false);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(wc().setAudioMuted).toHaveBeenLastCalledWith(true);
 		});
 	});
 

@@ -80,6 +80,8 @@ export class AudioOutputService {
 	private volumes: CategoryVolumes = { ...DEFAULT_CATEGORY_VOLUMES };
 	/** Called when the Media volume changes, from anywhere. */
 	onMediaVolume: (level: number) => void = () => {};
+	/** Called when someone sets the Media volume, even to the level it has. */
+	onMediaVolumeSet: () => void = () => {};
 	private queue: Promise<void> = Promise.resolve();
 	private onChange: ((doc: AudioOutputDocument) => void) | null = null;
 
@@ -248,6 +250,7 @@ export class AudioOutputService {
 					);
 				if (category === "master") return this.setVolume(level);
 				this.setCategory(category, level);
+				if (category === "media") this.onMediaVolumeSet();
 			},
 		});
 	}

@@ -272,6 +272,7 @@ export function sanitizeWebWidgets(value: unknown): WebWidgetDecl[] {
 			decl = { kind: "locked", origins };
 		} else continue;
 		if (!webInScope(start.toString(), decl)) continue;
+		const mobile = raw.mobileSite === true && raw.mobile === true;
 		out.push({
 			key: raw.key,
 			name: raw.name,
@@ -288,9 +289,7 @@ export function sanitizeWebWidgets(value: unknown): WebWidgetDecl[] {
 				? { resumeWindowMs: Math.round(raw.resumeWindowMs) }
 				: {}),
 			...(raw.mobileSite === true ? { mobileSite: true } : {}),
-			...(raw.mobileSite === true && raw.mobile === true
-				? { mobile: true }
-				: {}),
+			...(mobile ? { mobile: true } : {}),
 			...(typeof raw.zoom === "number" && raw.zoom >= 0.25 && raw.zoom <= 3
 				? { zoom: raw.zoom }
 				: {}),
@@ -300,6 +299,13 @@ export function sanitizeWebWidgets(value: unknown): WebWidgetDecl[] {
 				? { minWidth: Math.round(raw.minWidth) }
 				: {}),
 			...positionOf(raw.position, raw.media === true),
+			// A letter only: never a key that moves in the page, confirms or closes something.
+			...(raw.media === true &&
+			!mobile &&
+			typeof raw.nextKey === "string" &&
+			/^(Shift\+)?[A-Z]$/.test(raw.nextKey)
+				? { nextKey: raw.nextKey }
+				: {}),
 			...(typeof raw.maxVideoHeight === "number" &&
 			raw.maxVideoHeight >= 144 &&
 			raw.maxVideoHeight <= 4320
@@ -974,7 +980,8 @@ class Supervisor {
 			}
 			case "cast.load":
 			case "cast.transport":
-			case "cast.volume": {
+			case "cast.volume":
+			case "cast.queued": {
 				if (!(this.status.kinds ?? []).includes("cast-target")) {
 					this.host.log.warn("A plugin that is not a cast target sent a cast", {
 						instanceId: id,

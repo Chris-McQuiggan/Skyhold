@@ -2,34 +2,31 @@
 /**
  * The Watch widget's player (docs/plugins/jellyfin.md, "Watch widget: playing"): the video inside
  * the widget with a control bar at the bottom: play or pause, back 10 s, forward 30 s, a seek bar,
- * audio track, subtitles and volume; for live TV, channel up and down and the guide instead of the
- * seek bar. The controls hide after a few seconds of playing and come back on touch. Text
- * subtitles are `<track>` elements (ADR-019); image subtitles are drawn into a new
- * stream by the provider.
+ * audio track, subtitles, mute and volume; for live TV, channel up and down and the guide instead of
+ * the seek bar. The controls hide after a few seconds of playing and come back on touch; while the
+ * sound is muted, the button that turns it on stays. Text subtitles are `<track>` elements
+ * (ADR-019); image subtitles are drawn into a new stream by the provider. The buttons are for this
+ * widget's video (`video.media`), whatever else plays.
  */
 import { SkyButton, SkyDialog } from "@skyhold/ui-kit";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useInvoke } from "../../bridge/useCore";
 import { useNow } from "../../time";
+import { useToast } from "../../toast";
 import SeekBar from "../music/SeekBar.vue";
 import { useWidget } from "../context";
 import { useVideoPlayback } from "./useVideoPlayback";
+import MediaMuteButton from "../../MediaMuteButton.vue";
 import { useMediaVolume } from "../../mediaVolume";
 
-const props = defineProps<{
+defineProps<{
 	/** Larger targets for the kids presentation; no track menus. */
 	kids?: boolean;
-	/** The next episode, offered with a countdown when this one ends. */
-	nextEpisode?: { id: string; title: string } | null;
-	/** Live TV: channel up and down. */
-	canChannel?: boolean;
 }>();
 const emit = defineEmits<{
 	close: [];
 	guide: [];
-	channel: [step: 1 | -1];
-	playNext: [];
 	retry: [];
 	tracks: [choice: { audioTrack?: number; subtitle?: number }];
 }>();
@@ -37,6 +34,7 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const invoke = useInvoke();
 const now = useNow();
+const toast = useToast();
 const { instance } = useWidget();
 const video = ref<HTMLVideoElement | null>(null);
 const { session } = useVideoPlayback(
@@ -69,12 +67,26 @@ function poke() {
 watch(playing, poke, { immediate: true });
 onBeforeUnmount(() => clearTimeout(hideTimer));
 
-const media = (commandId: string, args: Record<string, unknown> = {}) => {
+async function control(
+	action: "play" | "pause" | "stop" | "seek" | "next" | "previous",
+	more: { seconds?: number } = {},
+) {
 	poke();
-	void invoke(commandId, args);
-};
+	const r = await invoke("video.media", {
+		widgetId: instance.value.id,
+		action,
+		...more,
+	});
+	// What could not be started says so itself, in this player.
+	if (
+		r.status !== "ok" &&
+		(action === "next" || action === "previous") &&
+		session.value?.state !== "error"
+	)
+		toast(t("widgets.media.failed"), "watch");
+}
 const skip = (seconds: number) =>
-	media("media.seek", { seconds: Math.max(0, position.value + seconds) });
+	control("seek", { seconds: Math.max(0, position.value + seconds) });
 
 // ---- Tracks -------------------------------------------------------------------------------
 
@@ -123,10 +135,14 @@ const mediaVolume = useMediaVolume();
 
 // ---- The end of an episode --------------------------------------------------------------
 
+/** The next episode, offered with a countdown when this one ends. */
+const nextEpisode = computed(() =>
+	live.value ? undefined : session.value?.next,
+);
 const countdown = ref<number | null>(null);
 let countTimer: ReturnType<typeof setInterval> | undefined;
 watch(
-	() => session.value?.state === "ended" && !!props.nextEpisode,
+	() => session.value?.state === "ended" && !!nextEpisode.value,
 	(ended) => {
 		clearInterval(countTimer);
 		countdown.value = null;
@@ -139,7 +155,7 @@ watch(
 			if (countdown.value <= 0) {
 				clearInterval(countTimer);
 				countdown.value = null;
-				emit("playNext");
+				control("next");
 			}
 		}, 1000);
 	},
@@ -209,7 +225,7 @@ const errorText = computed(() => {
 						:label="t('widgets.watchView.playNow')"
 						@click="
 							cancelNext();
-							emit('playNext');
+							control('next');
 						"
 					/>
 					<SkyButton
@@ -221,6 +237,11 @@ const errorText = computed(() => {
 			<p v-if="session?.pauseReason === 'doorbell'" class="player__badge">
 				{{ t("widgets.castView.pausedDoorbell") }}
 			</p>
+			<MediaMuteButton
+				v-if="session?.muted && playing && !visible"
+				class="player__muted"
+				muted
+			/>
 		</div>
 		<div v-show="visible || !playing" class="player__bar">
 			<div class="player__text">
@@ -234,15 +255,16 @@ const errorText = computed(() => {
 				:duration="session.durationSec"
 				:seekable="!!session.src"
 				times
-				@seek="(seconds) => media('media.seek', { seconds })"
+				@seek="(seconds) => control('seek', { seconds })"
 			/>
 			<div class="player__row">
 				<SkyButton
-					v-if="live && canChannel"
+					v-if="live && session?.previous"
 					icon="previous"
 					icon-only
 					:label="t('widgets.watchView.channelDown')"
-					@click="emit('channel', -1)"
+					data-watch="channel-down"
+					@click="control('previous')"
 				/>
 				<SkyButton
 					v-if="!live"
@@ -262,7 +284,7 @@ const errorText = computed(() => {
 						playing ? t('widgets.watchView.pause') : t('widgets.watchView.play')
 					"
 					data-watch="toggle"
-					@click="media(playing ? 'media.pause' : 'media.play')"
+					@click="control(playing ? 'pause' : 'play')"
 				/>
 				<SkyButton
 					v-if="!live"
@@ -273,11 +295,12 @@ const errorText = computed(() => {
 					@click="skip(30)"
 				/>
 				<SkyButton
-					v-if="live && canChannel"
+					v-if="live && session?.next"
 					icon="next"
 					icon-only
 					:label="t('widgets.watchView.channelUp')"
-					@click="emit('channel', 1)"
+					data-watch="channel-up"
+					@click="control('next')"
 				/>
 				<SkyButton
 					v-if="live && !kids"
@@ -299,6 +322,10 @@ const errorText = computed(() => {
 						@click="choosing = 'subtitles'"
 					/>
 				</template>
+				<MediaMuteButton
+					v-if="playing || session?.muted"
+					:muted="session?.muted === true"
+				/>
 				<input
 					class="player__volume"
 					type="range"
@@ -314,7 +341,7 @@ const errorText = computed(() => {
 					:label="t('widgets.watchView.stop')"
 					data-watch="stop"
 					@click="
-						media('media.stop');
+						control('stop');
 						emit('close');
 					"
 				/>
@@ -398,6 +425,11 @@ const errorText = computed(() => {
 	padding: var(--sky-space-1) var(--sky-space-2);
 	border-radius: var(--sky-radius-m);
 	background: rgb(0 0 0 / 70%);
+}
+.player__muted {
+	position: absolute;
+	inset-block-start: var(--sky-space-2);
+	inset-inline-end: var(--sky-space-2);
 }
 .player__bar {
 	display: flex;

@@ -5,9 +5,11 @@
  * playing (`useMediaApp`). It never holds the view. Previous, next and the seek bar show when the
  * player's source accepts them.
  *
- * A web widget's media (YouTube, Kids TV) shows here too, from `media.web` (ADR-033):
- * first while it plays, and paused when nothing else is shown. Its controls reach that widget by
- * id (`web.media`), in its frame or playing in the background; tapping a background one opens it.
+ * The hub's own media shows here first (`useHubSession`): a web widget's (YouTube, Kids TV,
+ * ADR-033), a video's, a cast's or the hub player's, whichever plays or was paused last. Each
+ * section's buttons are for what it shows, whatever else plays or is paused: `web.media`,
+ * `video.media` and `cast.media`, or `media.*` with a player. Tapping web media that plays in the
+ * background opens it.
  */
 import type { NowPlaying } from "@skyhold/core";
 import { SkyButton, SkyIcon } from "@skyhold/ui-kit";
@@ -21,21 +23,24 @@ import SeekBar from "./SeekBar.vue";
 import { livePosition } from "./usePlayers";
 import { useMediaApp } from "./useMediaApp";
 import { useHubSession } from "./useHubSession";
-import { useVideoSession } from "../watch/useVideoPlayback";
+import { useCastControls } from "../cast/useCastControls";
 
 const { t } = useI18n();
 const invoke = useInvoke();
 const now = useNow();
 const playing = useCoreState<NowPlaying | null>("media.nowPlaying", null);
-const { webMedia: web, castShown, hubShown, hubPosition } = useHubSession();
-/** Native video from the Watch widget: the hub's own session (ADR-022). */
-const video = useVideoSession();
+const { hubPosition, shown, ...own } = useHubSession();
+const webShown = computed(() =>
+	shown.value === "web" ? own.webMedia.value : null,
+);
 const videoShown = computed(() =>
-	video.value &&
-	video.value.desired !== "stopped" &&
-	!["stopped", "ended", "error"].includes(video.value.state)
-		? video.value
-		: null,
+	shown.value === "video" ? own.videoShown.value : null,
+);
+const castShown = computed(() =>
+	shown.value === "cast" ? own.castShown.value : null,
+);
+const hubShown = computed(() =>
+	shown.value === "hub" ? own.hubShown.value : null,
 );
 const settings = useCoreState<{
 	skipBackSec?: number;
@@ -56,19 +61,18 @@ function hubSkip(seconds: number) {
 		relative: seconds,
 	});
 }
-const webShown = computed(() => {
-	const w = web.value;
-	if (!w) return null;
-	// Playing, it is the hub's sound; paused, it waits behind anything else shown here.
-	return w.state === "playing" ||
-		!(videoShown.value || castShown.value || hubShown.value)
-		? w
-		: null;
-});
-function webMedia(action: "play" | "pause" | "stop") {
+type Action = "play" | "pause" | "stop" | "next" | "previous";
+function webMedia(action: Action) {
 	const w = webShown.value;
 	if (w) void invoke("web.media", { widgetId: w.widgetId, action });
 }
+function videoMedia(action: Action) {
+	const v = videoShown.value;
+	if (v) void invoke("video.media", { widgetId: v.widgetId, action });
+}
+const { can: canCast, control: castMedia } = useCastControls(
+	() => castShown.value,
+);
 const { appForWeb, appForHub, appForPlayer, appForCast, openApp } =
 	useMediaApp();
 /** The app playing it, which a tap opens. */
@@ -141,6 +145,14 @@ function command(commandId: string, args: Record<string, unknown> = {}) {
 			</div>
 			<div class="np__controls">
 				<SkyButton
+					v-if="webShown.previous"
+					class="np__more"
+					icon-only
+					icon="previous"
+					:label="t('widgets.media.previous')"
+					@click.stop="webMedia('previous')"
+				/>
+				<SkyButton
 					variant="shared"
 					size="large"
 					icon-only
@@ -154,6 +166,14 @@ function command(commandId: string, args: Record<string, unknown> = {}) {
 					@click.stop="
 						webMedia(webShown.state === 'playing' ? 'pause' : 'play')
 					"
+				/>
+				<SkyButton
+					v-if="webShown.next"
+					class="np__more"
+					icon-only
+					icon="next"
+					:label="t('widgets.media.next')"
+					@click.stop="webMedia('next')"
 				/>
 				<SkyButton
 					class="np__clear"
@@ -172,7 +192,7 @@ function command(commandId: string, args: Record<string, unknown> = {}) {
 					:label="t('widgets.castView.stop')"
 					@click.stop="webMedia('stop')"
 				/>
-				<MediaVolumeControl />
+				<MediaVolumeControl :playing="webShown.state === 'playing'" />
 			</div>
 		</div>
 	</div>
@@ -198,6 +218,14 @@ function command(commandId: string, args: Record<string, unknown> = {}) {
 			</div>
 			<div class="np__controls">
 				<SkyButton
+					v-if="videoShown.previous"
+					class="np__more"
+					icon-only
+					icon="previous"
+					:label="t('widgets.media.previous')"
+					@click.stop="videoMedia('previous')"
+				/>
+				<SkyButton
 					variant="shared"
 					size="large"
 					icon-only
@@ -209,20 +237,25 @@ function command(commandId: string, args: Record<string, unknown> = {}) {
 							: t('widgets.media.play')
 					"
 					@click.stop="
-						invoke(
-							videoShown.desired === 'playing' ? 'media.pause' : 'media.play',
-							{},
-						)
+						videoMedia(videoShown.desired === 'playing' ? 'pause' : 'play')
 					"
+				/>
+				<SkyButton
+					v-if="videoShown.next"
+					class="np__more"
+					icon-only
+					icon="next"
+					:label="t('widgets.media.next')"
+					@click.stop="videoMedia('next')"
 				/>
 				<SkyButton
 					class="np__clear"
 					icon-only
 					icon="stop"
 					:label="t('widgets.castView.stop')"
-					@click.stop="invoke('media.stop', {})"
+					@click.stop="videoMedia('stop')"
 				/>
-				<MediaVolumeControl />
+				<MediaVolumeControl :playing="videoShown.desired === 'playing'" />
 			</div>
 		</div>
 	</div>
@@ -259,6 +292,14 @@ function command(commandId: string, args: Record<string, unknown> = {}) {
 			</div>
 			<div class="np__controls">
 				<SkyButton
+					v-if="canCast('previous')"
+					class="np__more"
+					icon-only
+					icon="previous"
+					:label="t('widgets.media.previous')"
+					@click.stop="castMedia('previous')"
+				/>
+				<SkyButton
 					variant="shared"
 					size="large"
 					icon-only
@@ -270,11 +311,16 @@ function command(commandId: string, args: Record<string, unknown> = {}) {
 							: t('widgets.media.play')
 					"
 					@click.stop="
-						invoke(
-							castShown.desired === 'playing' ? 'media.pause' : 'media.play',
-							{},
-						)
+						castMedia(castShown.desired === 'playing' ? 'pause' : 'play')
 					"
+				/>
+				<SkyButton
+					v-if="canCast('next')"
+					class="np__more"
+					icon-only
+					icon="next"
+					:label="t('widgets.media.next')"
+					@click.stop="castMedia('next')"
 				/>
 				<SkyButton
 					class="np__clear"
@@ -291,9 +337,9 @@ function command(commandId: string, args: Record<string, unknown> = {}) {
 					icon-only
 					icon="stop"
 					:label="t('widgets.castView.stop')"
-					@click.stop="invoke('media.stop', {})"
+					@click.stop="castMedia('stop')"
 				/>
-				<MediaVolumeControl />
+				<MediaVolumeControl :playing="castShown.desired === 'playing'" />
 			</div>
 		</div>
 	</div>
@@ -405,7 +451,7 @@ function command(commandId: string, args: Record<string, unknown> = {}) {
 					:label="t('widgets.media.next')"
 					@click.stop="invoke('media.next', { player: 'hub' })"
 				/>
-				<MediaVolumeControl />
+				<MediaVolumeControl :playing="hubShown.h.desired === 'playing'" />
 				<!-- Offered only while paused, but keeps its place, so nothing moves. -->
 				<SkyButton
 					class="np__clear"
@@ -598,6 +644,13 @@ function command(commandId: string, args: Record<string, unknown> = {}) {
 	.np__art {
 		inline-size: 88px;
 		block-size: 88px;
+	}
+}
+/* Half of a portrait panel, where five controls would be a few pixels too wide. */
+@container (max-width: 410px) and (min-height: 280px) {
+	.np .np__controls .sky-button--large {
+		min-inline-size: 72px;
+		min-block-size: 72px;
 	}
 }
 /* Narrow and short: one row without the cover, and one secondary line. */

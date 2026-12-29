@@ -1,4 +1,4 @@
-import { createCore, inProcessLauncher } from "@skyhold/core";
+import { createCore, inProcessLauncher, type CallContext } from "@skyhold/core";
 import type {
 	CastLoad,
 	CastStatus,
@@ -25,7 +25,6 @@ const status = (p: Partial<CastStatus> = {}): CastStatus => ({
 	positionSec: 0,
 	volume: 40,
 	muted: false,
-	hasNext: false,
 	...p,
 });
 
@@ -47,6 +46,8 @@ function fakeFetcher(types: Record<string, string>): Fetcher {
 function setup() {
 	const calls: Array<CastLoad | CastTransport | CastVolume> = [];
 	const changes: string[] = [];
+	/** What the core was told about an item to follow. */
+	const queued: boolean[] = [];
 	const r = new Renderer({
 		fetcher: fakeFetcher({
 			"a.mp3": "audio/mpeg",
@@ -59,11 +60,12 @@ function setup() {
 			load: (l) => void calls.push(l),
 			transport: (t) => void calls.push(t),
 			volume: (v) => void calls.push(v),
+			queued: (next) => void queued.push(next),
 		},
 		log: () => {},
 		onChange: (s) => void changes.push(s),
 	});
-	return { r, calls, changes };
+	return { r, calls, changes, queued };
 }
 
 const META =
@@ -256,8 +258,8 @@ describe("renderer actions", () => {
 		expect(calls.at(-1)).toEqual({ muted: false });
 	});
 
-	it("plays the queued next item when the current one ends", async () => {
-		const { r, calls } = setup();
+	it("plays the queued next item when the current one ends, not when it is stopped", async () => {
+		const { r, calls, queued } = setup();
 		await r.handle(
 			"AVTransport",
 			"SetAVTransportURI",
@@ -280,11 +282,27 @@ describe("renderer actions", () => {
 				)
 			).Actions,
 		).toContain("Next");
+		expect(queued).toEqual([true]);
+		const loads = () => calls.filter((c) => "ref" in c).length;
 		r.setStatus(status({ state: "playing" }));
 		r.setStatus(status({ state: "stopped" }));
-		await new Promise((res) => setTimeout(res, 0));
-		expect(calls.filter((c) => "ref" in c)).toHaveLength(2);
+		expect(loads()).toBe(1);
+		r.setStatus(status({ state: "playing" }));
+		r.setStatus(status({ state: "stopped", ended: true }));
+		expect(loads()).toBe(2);
 		expect(calls.at(-1)).toEqual({ action: "play" });
+		// Nothing follows that one, until the sender queues more, or takes it back.
+		r.setStatus(status({ state: "stopped", ended: true }));
+		r.advance();
+		expect(loads()).toBe(2);
+		for (const NextURI of ["http://h/a.mp3", ""])
+			await r.handle(
+				"AVTransport",
+				"SetNextAVTransportURI",
+				{ InstanceID: "0", NextURI, NextURIMetaData: "" },
+				"MA",
+			);
+		expect(queued).toEqual([true, true, false]);
 	});
 
 	it("builds LastChange events for the evented state", async () => {
@@ -300,6 +318,112 @@ describe("renderer actions", () => {
 			"<LastChange>&lt;Event/&gt;</LastChange>",
 		);
 	});
+});
+
+describe("what a sender queued, in the hub", () => {
+	const ui: CallContext = { channel: "ui", source: "ui" };
+
+	/** A sender's item plays, and it has queued another. */
+	async function playing() {
+		const loads: string[] = [];
+		let r!: Renderer;
+		const core = createCore({
+			logSink: () => {},
+			pluginLauncher: inProcessLauncher({
+				dlna: () => ({
+					pluginId: "dlna",
+					version: "1",
+					provides: [],
+					kinds: ["cast-target"],
+					start(ctx) {
+						r = new Renderer({
+							fetcher: fakeFetcher({ ".mp3": "audio/mpeg" }),
+							cast: {
+								...ctx.cast,
+								load: (l) => {
+									loads.push(l.ref);
+									ctx.cast.load(l);
+								},
+							},
+							log: () => {},
+							onChange: () => {},
+						});
+						ctx.cast.onStatus((s) => r.setStatus(s));
+						ctx.cast.onSkip(() => r.advance());
+					},
+				}),
+			}),
+		});
+		core.start();
+		core.plugins.add({
+			instanceId: "dlna",
+			pluginId: "dlna",
+			entry: "in-process",
+			settings: {},
+			credentials: {},
+			grants: [],
+			dataDir: "",
+		});
+		const settle = () => new Promise((res) => setTimeout(res, 20));
+		await settle();
+		const phone = async (action: string, args: object = {}) => {
+			await r.handle(
+				"AVTransport",
+				action,
+				{ InstanceID: "0", ...args } as Record<string, string>,
+				"Phone",
+			);
+			await settle();
+		};
+		const panel = async (commandId: string) => {
+			const result = await core.invoke(commandId, {}, ui);
+			await settle();
+			return result.status === "failed" ? result.code : result.status;
+		};
+		await phone("SetAVTransportURI", { CurrentURI: "http://h/a.mp3" });
+		await phone("SetNextAVTransportURI", { NextURI: "http://h/b.mp3" });
+		await phone("Play");
+		const cast = () => core.state.get("media.cast")!;
+		const report = async (state: string) => {
+			await core.invoke(
+				"cast.report",
+				{ generation: cast().generation, state, positionSec: 1 },
+				ui,
+			);
+			await settle();
+		};
+		await report("playing");
+		expect(cast()).toMatchObject({ desired: "playing", hasNext: true });
+		return { core, loads, cast, phone, panel, report };
+	}
+
+	it.each(["the panel", "the phone"])(
+		"does not start when %s stops what plays",
+		async (who) => {
+			const { core, loads, cast, phone, panel } = await playing();
+			if (who === "the panel") await panel("media.stop");
+			else await phone("Stop");
+			expect(loads).toHaveLength(1);
+			expect(cast().desired).toBe("stopped");
+			core.stop();
+		},
+	);
+
+	it.each(["at the end", "when someone asks for the next one"])(
+		"plays %s, once",
+		async (when) => {
+			const { core, loads, cast, panel, report } = await playing();
+			if (when === "at the end") await report("stopped");
+			else expect(await panel("media.next")).toBe("ok");
+			expect(loads).toHaveLength(2);
+			expect(cast()).toMatchObject({ desired: "playing", hasNext: false });
+			expect(await panel("media.next")).toBe("cannot-skip");
+			await report("stopped");
+			expect(loads).toHaveLength(2);
+			expect(cast().desired).toBe("stopped");
+			core.stop();
+		},
+	);
 });
 
 describe("GENA", () => {

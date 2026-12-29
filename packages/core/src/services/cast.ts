@@ -12,8 +12,11 @@
  * - `media.play`, `media.pause`, `media.stop` and `media.seek` without a player act on the cast
  *   (from the UI and MQTT, as for the hub's own session).
  * - The cast has no volume of its own (ADR-036): the sender's volume control reads and sets the
- *   hub's Media volume, which a sender may set no higher than the cast cap. Mute stays the
- *   cast's own.
+ *   hub's Media volume, which a sender may set no higher than the cast cap. Its mute is the
+ *   cast's own, set by the sender or on the panel, and lasts for what the same sender plays next.
+ * - Going on to the next item (`skip`) needs one that the sender queued, which its plugin keeps
+ *   and loads (`cast.queued`, `cast.skip`). A sender that keeps its queue to itself is skipped
+ *   where it plays from.
  * - An interrupt (the doorbell) pauses the cast; when the last interrupt ends, it resumes.
  * - Closing the Media widget stops the cast.
  *
@@ -26,6 +29,7 @@ import { onMediaInterrupts } from "./media-interrupts";
 import {
 	parseCastAuthorise,
 	parseCastLoad,
+	parseCastQueued,
 	parseCastTransport,
 	parseCastVolume,
 	type CastAuthoriseAnswer,
@@ -62,7 +66,7 @@ export interface CastSession {
 	desired: "playing" | "paused" | "stopped";
 	/** A seek request: the renderer seeks when `seq` changes. */
 	seek?: { seconds: number; seq: number };
-	/** The sender's mute; the level is the hub's Media volume (ADR-036). */
+	/** The sender's mute, or the panel's; the level is the hub's Media volume (ADR-036). */
 	muted: boolean;
 	pauseReason?: CastStatus["pauseReason"];
 	/** As the renderer last reported it. */
@@ -72,6 +76,7 @@ export interface CastSession {
 		durationSec?: number;
 	};
 	error?: string;
+	/** The sender queued an item to follow this one. */
 	hasNext: boolean;
 	/** The most a sender may set the Media volume to (D3, ADR-036). */
 	maxVolume: number;
@@ -103,6 +108,11 @@ export type CastAnswer =
 export const CAST_ASK_MS = 30_000;
 /** As for placement targets: then the default rule applies. */
 export const CAST_WHERE_MS = 10_000;
+/**
+ * A sender often stops between two items of its queue. What it plays this soon after is the next
+ * one, which stays muted; later, it is something new.
+ */
+export const CAST_NEXT_MS = 30_000;
 const BOTH_ZONES: OpenableZone[] = ["adult", "shared"];
 
 export const CAST_WIDGET_TYPE = "cast";
@@ -111,12 +121,16 @@ const MEDIA_COMMANDS = new Set([
 	"media.pause",
 	"media.stop",
 	"media.seek",
-	"media.next",
 ]);
+
+const ACTIONS = ["play", "pause", "stop", "seek", "next"] as const;
+type CastAction = (typeof ACTIONS)[number];
 
 export class CastService {
 	private session: CastSession | null = null;
-	private next: CastLoad["next"] | null = null;
+	/** When the session last stopped, and whether it had played to its end. */
+	private stoppedAt = 0;
+	private ended = false;
 	private load: CastLoad | null = null;
 	private generation = 0;
 	private seekSeq = 0;
@@ -130,6 +144,8 @@ export class CastService {
 	private instanceOfPrompt = "";
 	/** Sends `cast.status` to a cast target instance; set by the plugin host. */
 	sendStatus: (instanceId: string, status: CastStatus) => void = () => {};
+	/** Asks a cast target to go on to what its sender queued next; set by the plugin host. */
+	sendSkip: (instanceId: string) => void = () => {};
 	/** The cast target instances that are running; set by the core. */
 	castTargets: () => string[] = () => [];
 	/** Wakes the display (video and pictures). */
@@ -150,6 +166,29 @@ export class CastService {
 	/** A cast playing or meant to: not paused or stopped. */
 	playing(): boolean {
 		return this.session?.desired === "playing";
+	}
+
+	muted(): boolean {
+		return this.session?.muted === true;
+	}
+
+	/** Mute the cast, or turn its sound on again (`media.mute`); its sender hears of it. */
+	setMuted(muted: boolean): void {
+		const s = this.session;
+		if (!s || s.muted === muted) return;
+		s.muted = muted;
+		this.changed(true);
+	}
+
+	/** Go on to what the sender queued next: its plugin loads that and plays it. */
+	skip(step: 1 | -1): void {
+		const s = this.session;
+		if (step < 0 || !s?.hasNext)
+			throw new CommandError(
+				"cannot-skip",
+				"This can only be skipped where it plays from",
+			);
+		this.sendSkip(s.instanceId);
 	}
 
 	/** The hub's cap, or a target's own lower one. */
@@ -185,7 +224,6 @@ export class CastService {
 			positionSec: 0,
 			volume: this.mediaVolume(),
 			muted: false,
-			hasNext: false,
 		});
 	}
 
@@ -229,7 +267,7 @@ export class CastService {
 				const s = this.session;
 				if (s && s.widgetId === d.widgetId) {
 					delete s.widgetId;
-					this.stop(false);
+					this.stop("hub", false);
 				}
 			});
 	}
@@ -259,13 +297,19 @@ export class CastService {
 				t.action === "seek" ? t.seconds : undefined,
 				"sender",
 			);
+		} else if (method === "cast.queued") {
+			const q = parseCastQueued(params);
+			if (!q || q.next === s.hasNext) return;
+			s.hasNext = q.next;
+			this.publish();
 		} else if (method === "cast.volume") {
 			const v = parseCastVolume(params);
 			if (!v) return;
-			if (v.muted !== undefined) s.muted = v.muted;
-			// The Media volume tells the sender through `mediaVolumeChanged`, unless unchanged.
+			// The Media volume tells the sender through `mediaVolumeChanged`, unless unchanged. A
+			// new level ends a mute, so one sent with it comes after.
 			if (v.level !== undefined)
 				this.setMediaVolume(Math.min(v.level, s.maxVolume));
+			if (v.muted !== undefined) s.muted = v.muted;
 			this.changed(true);
 		}
 	}
@@ -274,10 +318,15 @@ export class CastService {
 		const previous = this.session;
 		const url = this.media.url(instanceId, load.ref);
 		if (!url) return;
+		const goesOn =
+			previous?.instanceId === instanceId &&
+			previous.sender === load.sender &&
+			(previous.desired !== "stopped" ||
+				this.clock.now() - this.stoppedAt < CAST_NEXT_MS);
 		this.cancelPlacement();
 		this.load = load;
 		const maxVolume = this.capFor(load);
-		this.next = load.next ?? null;
+		this.ended = false;
 		const session: CastSession = {
 			instanceId,
 			generation: ++this.generation,
@@ -286,9 +335,9 @@ export class CastService {
 			sender: load.sender,
 			desired: "stopped",
 			maxVolume,
-			muted: previous?.instanceId === instanceId ? previous.muted : false,
+			muted: goesOn && previous.muted,
 			reported: { state: "stopped", positionSec: 0 },
-			hasNext: !!load.next,
+			hasNext: false,
 		};
 		if (load.artworkRef) {
 			const art = this.media.url(instanceId, load.artworkRef);
@@ -319,9 +368,9 @@ export class CastService {
 		this.changed(true);
 	}
 
-	/** Play, pause, stop, seek or next, from the sender or from the hub. */
+	/** Play, pause, stop or seek, from the sender or from the hub. */
 	transport(
-		action: "play" | "pause" | "stop" | "seek" | "next",
+		action: "play" | "pause" | "stop" | "seek",
 		seconds: number | undefined,
 		from: "sender" | "hub",
 	): void {
@@ -341,6 +390,7 @@ export class CastService {
 				)
 					return;
 				s.desired = "playing";
+				this.ended = false;
 				delete s.pauseReason;
 				delete s.error;
 				this.onPlaying();
@@ -353,38 +403,23 @@ export class CastService {
 				else delete s.pauseReason;
 				break;
 			case "stop":
-				return this.stop(true);
+				return this.stop(from);
 			case "seek":
 				s.seek = { seconds: seconds ?? 0, seq: ++this.seekSeq };
 				break;
-			case "next": {
-				const n = this.next;
-				if (!n) throw new CommandError("no-next", "Nothing is queued next");
-				const wasPlaying = s.desired === "playing";
-				this.start(s.instanceId, {
-					ref: n.ref,
-					mediaClass: n.mediaClass,
-					...(n.title ? { title: n.title } : {}),
-					sender: s.sender,
-					...(this.load?.maxVolume !== undefined
-						? { maxVolume: this.load.maxVolume }
-						: {}),
-					...(this.load?.videoCasts
-						? { videoCasts: this.load.videoCasts }
-						: {}),
-				});
-				if (wasPlaying) this.transport("play", undefined, from);
-				return;
-			}
 		}
 		this.changed(true);
 	}
 
-	private stop(closeWidget: boolean): void {
+	/** Stopped on the hub, its mute ends; a sender may stop only to go on to its next item. */
+	private stop(from: "sender" | "hub", closeWidget = true): void {
 		const s = this.session;
 		if (!s) return;
 		this.cancelPlacement();
 		delete s.soundOnly;
+		if (from === "hub") s.muted = false;
+		if (s.desired !== "stopped") this.stoppedAt = this.clock.now();
+		this.ended = false;
 		s.desired = "stopped";
 		s.reported = { state: "stopped", positionSec: 0 };
 		if (closeWidget && s.widgetId) this.closeWidget(s.widgetId);
@@ -522,6 +557,7 @@ export class CastService {
 	private refuse(s: CastSession): void {
 		s.error = "The screen is busy: there was nowhere for this to play";
 		s.desired = "stopped";
+		this.stoppedAt = this.clock.now();
 		this.log.warn("A cast was not given a place", { instanceId: s.instanceId });
 		this.changed(true);
 	}
@@ -620,6 +656,7 @@ export class CastService {
 		if (r.error) {
 			s.error = r.error.slice(0, 200);
 			s.desired = "stopped";
+			this.stoppedAt = this.clock.now();
 			this.log.warn("A cast could not be played", {
 				instanceId: s.instanceId,
 				sender: s.sender,
@@ -627,10 +664,11 @@ export class CastService {
 				format: formatOf(s.url),
 			});
 		}
-		// Ended by itself: play the queued next item, if any.
+		// Ended by itself: its plugin plays what the sender queued next, if anything.
 		if (r.state === "stopped" && s.desired === "playing" && !r.error) {
-			if (this.next) return this.transport("next", undefined, "sender");
 			s.desired = "stopped";
+			this.stoppedAt = this.clock.now();
+			this.ended = true;
 		}
 		this.changed(false);
 	}
@@ -653,9 +691,6 @@ export class CastService {
 				break;
 			case "media.seek":
 				this.transport("seek", Number(args.seconds), "hub");
-				break;
-			case "media.next":
-				this.transport("next", undefined, "hub");
 				break;
 		}
 		return true;
@@ -696,6 +731,29 @@ export class CastService {
 					answer,
 					...(targetId ? { targetId } : {}),
 				} as CastAnswer);
+			},
+		});
+		registry.register<{ action: CastAction; seconds?: number }, void>({
+			commandId: "cast.media",
+			// The buttons for a cast, which never reach something else that plays; UI-only.
+			exposure: ["ui"],
+			args: {
+				type: "object",
+				additionalProperties: false,
+				required: ["action"],
+				properties: {
+					action: { type: "string", enum: [...ACTIONS] },
+					// For `seek`.
+					seconds: { type: "number", minimum: 0, maximum: 7 * 86_400 },
+				},
+			},
+			handler: ({ action, seconds }) => {
+				if (!this.session)
+					throw new CommandError("nothing-playing", "Nothing is cast here");
+				if (action === "next") return this.skip(1);
+				if (action === "seek" && seconds === undefined)
+					throw new CommandError("invalid-args", "Say where to seek to");
+				this.transport(action, seconds, "hub");
 			},
 		});
 		registry.register<
@@ -753,7 +811,7 @@ export class CastService {
 			muted: s.muted,
 			...(s.pauseReason ? { pauseReason: s.pauseReason } : {}),
 			...(s.error ? { error: s.error } : {}),
-			hasNext: s.hasNext,
+			...(this.ended && s.desired === "stopped" ? { ended: true } : {}),
 		};
 	}
 
@@ -794,7 +852,6 @@ export class CastService {
 		if (this.session.widgetId) this.closeWidget(this.session.widgetId);
 		this.session = null;
 		this.load = null;
-		this.next = null;
 		this.publish();
 	}
 }

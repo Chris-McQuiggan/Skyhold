@@ -6,7 +6,7 @@ import type {
 } from "@skyhold/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { inProcessLauncher } from "../src/plugins/in-process";
-import { CAST_ASK_MS, CAST_WHERE_MS } from "../src/services/cast";
+import { CAST_ASK_MS, CAST_NEXT_MS, CAST_WHERE_MS } from "../src/services/cast";
 import { makeCore, mqtt, ui } from "./helpers";
 
 afterEach(() => vi.useRealTimers());
@@ -14,6 +14,8 @@ afterEach(() => vi.useRealTimers());
 function castTarget(kinds: string[] = ["cast-target"]) {
 	let ctx: PluginContext | null = null;
 	const statuses: CastStatus[] = [];
+	/** How often the hub asked to go on to what the sender queued. */
+	let skips = 0;
 	const def: PluginDefinition = {
 		pluginId: "dlna",
 		version: "1",
@@ -22,9 +24,10 @@ function castTarget(kinds: string[] = ["cast-target"]) {
 		start(c) {
 			ctx = c;
 			c.cast.onStatus((s) => statuses.push(s));
+			c.cast.onSkip(() => void skips++);
 		},
 	};
-	return { def, statuses, ctx: () => ctx! };
+	return { def, statuses, skips: () => skips, ctx: () => ctx! };
 }
 
 async function setup(kinds?: string[]) {
@@ -96,7 +99,6 @@ describe("cast session (DLNA plugin, design 4.6)", () => {
 			positionSec: 0,
 			volume: 100,
 			muted: false,
-			hasNext: false,
 		});
 		// And whenever the volume changes on the hub while nothing is cast.
 		await core.invoke("audio.volume", { level: 40, category: "media" }, ui);
@@ -176,28 +178,157 @@ describe("cast session (DLNA plugin, design 4.6)", () => {
 		});
 	});
 
-	it("plays the queued next item when one ends, and ends with the instance", async () => {
-		const { core, ctx, cast } = await setup();
-		ctx().cast.load({
-			ref: "m1",
-			mediaClass: "audio",
-			sender: "MA",
-			next: { ref: "m2", mediaClass: "audio", title: "Next" },
-		});
-		ctx().cast.transport({ action: "play" });
-		await vi.advanceTimersByTimeAsync(10);
-		const g = cast()!.generation;
+	it("tells its plugin when an item played to its end, and not when it was stopped", async () => {
+		const { core, ctx, statuses, cast } = await setup();
+		const play = async (ref: string) => {
+			ctx().cast.load({ ref, mediaClass: "audio", sender: "MA" });
+			ctx().cast.transport({ action: "play" });
+			ctx().cast.queued(true);
+			await vi.advanceTimersByTimeAsync(10);
+		};
+		await play("m1");
+		expect(cast()).toMatchObject({ hasNext: true });
 		await core.invoke(
 			"cast.report",
-			{ generation: g, state: "stopped", positionSec: 0 },
+			{ generation: cast()!.generation, state: "stopped", positionSec: 0 },
 			ui,
 		);
-		expect(cast()).toMatchObject({ title: "Next", desired: "playing" });
-		expect(cast()!.generation).toBe(g + 1);
+		await vi.advanceTimersByTimeAsync(10);
+		// What follows is the plugin's to play: the core starts nothing itself.
+		expect(cast()).toMatchObject({ desired: "stopped" });
+		expect(statuses.at(-1)).toMatchObject({ state: "stopped", ended: true });
+		// A new item starts with none after it, until its sender queues one.
+		ctx().cast.load({ ref: "m2", mediaClass: "audio", sender: "MA" });
+		await vi.advanceTimersByTimeAsync(10);
+		expect(cast()).toMatchObject({ hasNext: false });
+		await play("m3");
+		for (const stop of [
+			() => core.invoke("media.stop", {}, ui),
+			async () => ctx().cast.transport({ action: "stop" }),
+		]) {
+			await play("m4");
+			await stop();
+			await vi.advanceTimersByTimeAsync(10);
+			expect(statuses.at(-1)).toMatchObject({ state: "stopped" });
+			expect(statuses.at(-1)).not.toHaveProperty("ended");
+		}
 		const removed = core.plugins.remove("dlna");
 		await vi.advanceTimersByTimeAsync(5000);
 		await removed;
 		expect(cast()).toBeNull();
+	});
+});
+
+describe("skipping and muting a cast", () => {
+	async function playing(sender = "Phone") {
+		const s = await setup();
+		const tick = (ms = 10) => vi.advanceTimersByTimeAsync(ms);
+		/** "ok", or why not. */
+		const run = async (
+			commandId: string,
+			args: object = {},
+			as: typeof ui | typeof mqtt = ui,
+		) => {
+			const r = await s.core.invoke(commandId, args, as);
+			await tick();
+			return r.status === "ok"
+				? "ok"
+				: r.status === "failed"
+					? r.code
+					: r.status;
+		};
+		const play = async (ref: string, from = sender) => {
+			s.ctx().cast.load({ ref, mediaClass: "audio", sender: from });
+			s.ctx().cast.transport({ action: "play" });
+			await tick();
+		};
+		await play("m1");
+		return { ...s, tick, run, play };
+	}
+
+	it("goes on to what the sender queued, which its plugin loads", async () => {
+		const { ctx, run, skips, cast, tick } = await playing();
+		// A phone that keeps its queue to itself.
+		for (const [command, args] of [
+			["media.next", {}],
+			["media.previous", {}],
+			["cast.media", { action: "next" }],
+		] as const)
+			expect(await run(command, args)).toBe("cannot-skip");
+		expect([skips(), cast()!.desired]).toEqual([0, "playing"]);
+		ctx().cast.queued(true);
+		await tick();
+		expect(await run("media.next")).toBe("ok");
+		expect(await run("cast.media", { action: "next" })).toBe("ok");
+		expect(await run("media.previous")).toBe("cannot-skip");
+		expect(skips()).toBe(2);
+		ctx().cast.queued(false);
+		await tick();
+		expect(await run("media.next")).toBe("cannot-skip");
+	});
+
+	it("has buttons that never reach something else that plays (cast.media)", async () => {
+		const { core, run, cast } = await playing();
+		const media = (args: object, as?: typeof mqtt) =>
+			run("cast.media", args, as);
+		await media({ action: "pause" });
+		expect(cast()).toMatchObject({ desired: "paused", pauseReason: "hub" });
+		core.web.onPlaying();
+		expect(await media({ action: "seek", seconds: 30 })).toBe("ok");
+		expect(cast()!.seek).toMatchObject({ seconds: 30 });
+		expect(await media({ action: "seek" })).toBe("invalid-args");
+		expect(await media({ action: "play" })).toBe("ok");
+		expect(cast()!.desired).toBe("playing");
+		expect(await media({ action: "previous" })).toBe("rejected");
+		expect(await media({ action: "stop" }, mqtt)).toBe("rejected");
+		expect(await media({ action: "stop" })).toBe("ok");
+		expect(cast()!.desired).toBe("stopped");
+		const idle = await setup();
+		expect(
+			await idle.core.invoke("cast.media", { action: "play" }, ui),
+		).toMatchObject({ status: "failed", code: "nothing-playing" });
+	});
+
+	it("stays muted for what the same sender plays next, and the sender hears of it", async () => {
+		const { core, ctx, statuses, cast, run, play, tick } = await playing();
+		await run("media.mute", { muted: true });
+		expect(statuses.at(-1)).toMatchObject({ muted: true, volume: 100 });
+		await play("m2");
+		expect(cast()!.muted).toBe(true);
+		// Many senders stop between two items.
+		ctx().cast.transport({ action: "stop" });
+		await tick(CAST_NEXT_MS - 1_000);
+		await play("m3");
+		expect(cast()!.muted).toBe(true);
+		// Later it is something new, and so is what someone else sends.
+		ctx().cast.transport({ action: "stop" });
+		await tick(CAST_NEXT_MS);
+		await play("m4");
+		expect(cast()!.muted).toBe(false);
+		await run("media.mute", { muted: true });
+		await play("m5", "Tablet");
+		expect(cast()!.muted).toBe(false);
+		// Stopped on the panel, it is over at once.
+		await run("media.mute", { muted: true });
+		await run("cast.media", { action: "stop" });
+		expect(statuses.at(-1)).toMatchObject({ muted: false });
+		await play("m6", "Tablet");
+		expect(cast()!.muted).toBe(false);
+		core.stop();
+	});
+
+	it("is heard again when its sender sets another volume, not the one it has", async () => {
+		const { core, ctx, cast, run, tick } = await playing();
+		const volume = async (v: { level?: number; muted?: boolean }) => {
+			ctx().cast.volume(v);
+			await tick();
+			return [core.audioOutput.mediaVolume(), cast()!.muted];
+		};
+		await run("media.mute", { muted: true });
+		expect(await volume({ level: 60 })).toEqual([60, false]);
+		expect(await volume({ level: 50, muted: true })).toEqual([50, true]);
+		expect(await volume({ level: 50 })).toEqual([50, true]);
+		expect(await volume({ muted: false })).toEqual([50, false]);
 	});
 });
 

@@ -3,17 +3,19 @@
  * Now playing in the dock (design 4.3, ADR-021 D4): shown when the layout does not show the
  * now-playing element within reach. Artwork (or the music icon), title, the player and progress,
  * with previous, play or pause and next on the effective player. Previous and next show when
- * its source accepts them. Tapping the text opens the app that is playing (`useMediaApp`).
+ * its source can go there. Tapping the text opens the app that is playing (`useMediaApp`).
  *
  * Given `web` instead, it shows a web widget's media (ADR-033): its title, the app,
- * and play or pause by id (`web.media`).
+ * and its controls by id (`web.media`).
  *
- * Given `hub` (the hub player, ADR-030) or `cast` (an audio cast), it controls the hub's own
- * session. A cast opens the app of the
- * provider streaming it, or nothing when it comes from elsewhere.
+ * Given `hub` (the hub player, ADR-030) or `cast` (an audio cast, `cast.media`), it controls the
+ * hub's own media. A cast opens the app of the provider streaming it, or nothing when it comes
+ * from elsewhere; with that provider's queue behind it, it is skipped there, for every speaker
+ * that plays it (ADR-021).
  *
  * For the hub's own sound (the hub player, a cast, a web widget) the speaker button shows the
- * Media volume slider (ADR-036). A speaker elsewhere keeps its own volume in the Music app.
+ * Media volume slider (ADR-036), with a mute while it plays. Muted, the button turns the sound on
+ * again. A speaker elsewhere keeps its own volume in the Music app.
  */
 import type {
 	CastSession,
@@ -26,9 +28,11 @@ import { SkyIcon, SkySlider } from "@skyhold/ui-kit";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useInvoke } from "../bridge/useCore";
+import MediaMuteButton from "../MediaMuteButton.vue";
 import { useMediaVolume } from "../mediaVolume";
 import { useSettings } from "../settings";
 import { useNow } from "../time";
+import { useCastControls } from "../widgets/cast/useCastControls";
 import { useMediaApp } from "../widgets/music/useMediaApp";
 import { clock, livePosition } from "../widgets/music/usePlayers";
 
@@ -58,12 +62,16 @@ const skip = (seconds: number) => {
 };
 const invoke = useInvoke();
 const now = useNow();
-const command = (commandId: string) =>
-	invoke(
-		commandId,
-		// A cast is the hub's session, which commands without a player reach.
-		props.cast ? {} : { player: props.hub ? "hub" : props.playing?.player },
-	);
+const castControls = useCastControls(() => props.cast);
+/** Send a button's action to what is shown, whatever else plays or is paused. */
+function control(action: "play" | "pause" | "next" | "previous") {
+	if (props.web)
+		return invoke("web.media", { widgetId: props.web.widgetId, action });
+	if (props.cast) return castControls.control(action);
+	return invoke(`media.${action}`, {
+		player: props.hub ? "hub" : props.playing?.player,
+	});
+}
 const state = computed(
 	() =>
 		props.web?.state ??
@@ -71,15 +79,7 @@ const state = computed(
 		props.hub?.h.desired ??
 		props.playing?.state,
 );
-const toggle = () => {
-	const w = props.web;
-	if (w)
-		return invoke("web.media", {
-			widgetId: w.widgetId,
-			action: w.state === "playing" ? "pause" : "play",
-		});
-	return command(state.value === "playing" ? "media.pause" : "media.play");
-};
+const toggle = () => control(state.value === "playing" ? "pause" : "play");
 /** Take what is paused out of Now playing; its app still has its place. */
 const clear = () =>
 	invoke("media.clear", {
@@ -91,12 +91,12 @@ const clear = () =>
 					? "hub"
 					: "player",
 	});
-const can = (control: "next" | "previous") =>
-	props.cast
-		? false
-		: props.hub
-			? !props.hub.item.spoken
-			: !!props.playing && props.playing.controls?.[control] !== false;
+const can = (side: "next" | "previous") => {
+	if (props.web) return props.web[side] === true;
+	if (props.cast) return castControls.can(side);
+	if (props.hub) return !props.hub.item.spoken;
+	return !!props.playing && props.playing.controls?.[side] !== false;
+};
 const position = computed(() =>
 	props.cast
 		? null
@@ -148,7 +148,13 @@ const detail = computed(() =>
 /** The hub's own sound has the Media volume; a speaker elsewhere has its own. */
 const hubSound = computed(() => !!(props.web || props.cast || props.hub));
 const mediaVolume = useMediaVolume();
+const { muted } = mediaVolume;
 const volumeOpen = ref(false);
+/** One touch ends a mute; otherwise it shows the slider, or puts it away. */
+function volume() {
+	if (muted.value) void mediaVolume.mute(false);
+	else volumeOpen.value = !volumeOpen.value;
+}
 const root = ref<HTMLElement | null>(null);
 /** A press anywhere else closes the slider. */
 const outside = (e: PointerEvent) => {
@@ -233,7 +239,8 @@ const app = computed(() =>
 			type="button"
 			class="dock-np__control"
 			:aria-label="t('widgets.media.previous')"
-			@click="command('media.previous')"
+			data-dock-previous
+			@click="control('previous')"
 		>
 			<SkyIcon name="previous" />
 		</button>
@@ -262,7 +269,8 @@ const app = computed(() =>
 			type="button"
 			class="dock-np__control"
 			:aria-label="t('widgets.media.next')"
-			@click="command('media.next')"
+			data-dock-next
+			@click="control('next')"
 		>
 			<SkyIcon name="next" />
 		</button>
@@ -270,15 +278,23 @@ const app = computed(() =>
 			v-if="hubSound"
 			type="button"
 			class="dock-np__control"
-			:aria-label="t('settings.audioOutput.media')"
-			:aria-expanded="volumeOpen"
+			:aria-label="
+				muted ? t('widgets.media.unmute') : t('settings.audioOutput.media')
+			"
+			:aria-expanded="muted ? undefined : volumeOpen"
 			data-dock-volume
-			@click="volumeOpen = !volumeOpen"
+			@click="volume"
 		>
-			<SkyIcon name="speaker" />
+			<SkyIcon :name="muted ? 'speakerOff' : 'speaker'" />
 		</button>
 		<div v-if="volumeOpen" class="dock-np__volume" data-dock-volume-panel>
+			<MediaMuteButton
+				v-if="muted || state === 'playing'"
+				:muted="muted"
+				@mute="volumeOpen = false"
+			/>
 			<SkySlider
+				class="dock-np__slider"
 				:value="mediaVolume.level.value"
 				:label="t('settings.audioOutput.media')"
 				:format="(value) => t('settings.audioOutput.percent', { value })"
@@ -320,7 +336,7 @@ const app = computed(() =>
 	background: var(--sky-dock-item);
 	color: var(--sky-dock-text);
 }
-.dock-np button {
+.dock-np > button {
 	border: 0;
 	background: none;
 	color: inherit;
@@ -397,10 +413,19 @@ const app = computed(() =>
 	inset-inline: var(--sky-space-3);
 	inset-block-end: calc(100% + var(--sky-space-1));
 	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: var(--sky-space-2);
 	padding: var(--sky-space-2);
 	border-radius: var(--sky-radius-m);
-	background: var(--sky-dock-item);
+	/* A surface of the panel, not the dock's own dark: the slider's text is for one. */
+	background: var(--sky-surface);
+	color: var(--sky-text);
 	box-shadow: var(--sky-elevation-2);
+}
+.dock-np__slider {
+	flex: 1;
+	min-inline-size: 0;
 }
 /* Play and pause is round, as everywhere media plays. */
 .dock-np__control--main {

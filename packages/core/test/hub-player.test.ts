@@ -257,6 +257,111 @@ describe("the hub player (ADR-030)", () => {
 	});
 });
 
+describe("the next and the previous one, asked for without a player", () => {
+	async function playing(item: string, failing?: Set<string>) {
+		const s = await setup(failing);
+		/** "ok", or why not. */
+		const run = async (commandId: string, args: object = {}) => {
+			const r = await s.core.invoke(commandId, args, ui);
+			await vi.advanceTimersByTimeAsync(10);
+			return r.status === "ok"
+				? "ok"
+				: r.status === "failed"
+					? r.code
+					: r.status;
+		};
+		await run("media.enqueue", { player: "hub", item: `lib/${item}` });
+		return { ...s, run };
+	}
+
+	it("go through the queue, and at its ends leave what plays alone", async () => {
+		const { run, hp, report } = await playing("album1");
+		await report("position", 100);
+		expect(await run("media.previous")).toBe("no-previous");
+		expect(hp()).toMatchObject({
+			index: 0,
+			positionSec: 100,
+			desired: "playing",
+		});
+		expect(await run("media.next")).toBe("ok");
+		// The panel's button starts this one again first; asked for in words, it is the one before.
+		await report("position", 100);
+		await run("media.previous", { player: "hub" });
+		expect(hp()).toMatchObject({ index: 1, seek: { seconds: 0 } });
+		await report("position", 100);
+		expect(await run("media.previous")).toBe("ok");
+		expect(hp().index).toBe(0);
+		await run("media.next");
+		await run("media.next");
+		await report("position", 100);
+		expect(await run("media.next")).toBe("no-next");
+		expect(hp()).toMatchObject({
+			index: 2,
+			positionSec: 100,
+			desired: "playing",
+		});
+	});
+
+	it("go round a queue that repeats, past what cannot be played", async () => {
+		const { run, hp } = await playing("album1", new Set(["t3"]));
+		await run("media.repeat", { player: "hub", mode: "all" });
+		await run("media.next");
+		await run("media.next");
+		// The last one failed, so it went on to the first.
+		expect(hp().queue[2]!.unplayable).toBe(true);
+		expect(hp().index).toBe(0);
+		expect(await run("media.previous")).toBe("ok");
+		expect(hp().index).toBe(1);
+		expect(await run("media.next")).toBe("ok");
+		expect(hp().index).toBe(0);
+	});
+
+	it("go by chapter in a book, and play it on", async () => {
+		const { run, hp, report } = await playing("book1");
+		const at = async (positionSec: number, command: string) => {
+			await report("position", positionSec);
+			const answer = await run(command);
+			return [answer, hp().positionSec, hp().desired];
+		};
+		expect(await at(700, "media.previous")).toEqual(["ok", 0, "playing"]);
+		expect(await at(100, "media.previous")).toEqual([
+			"no-previous",
+			100,
+			"playing",
+		]);
+		expect(await at(700, "media.next")).toEqual(["ok", 1200, "playing"]);
+		expect(await at(1300, "media.next")).toEqual(["no-next", 1300, "playing"]);
+		await run("media.pause");
+		expect(await at(1300, "media.previous")).toEqual(["ok", 600, "playing"]);
+	});
+
+	it("say so when nothing they reach can be played", async () => {
+		const { run, hp } = await playing("album1", new Set(["t2", "t3"]));
+		expect(await run("media.next")).toBe("unavailable");
+		expect(hp().src).toBeNull();
+	});
+
+	it("keep a mute, which ends when something is chosen and with the queue", async () => {
+		const { run, hp, report } = await playing("album1");
+		const mute = async () => {
+			await run("media.mute", { muted: true });
+			expect(hp().muted).toBe(true);
+		};
+		await mute();
+		await report("ended", 1800);
+		await run("media.next");
+		expect(hp()).toMatchObject({ index: 2, muted: true });
+		await run("media.queue-play", { player: "hub", entry: "hub/2/lib/t3" });
+		expect(hp().muted).toBe(false);
+		await mute();
+		await report("ended", 1800);
+		expect(hp()).toMatchObject({ desired: "paused", muted: false });
+		await mute();
+		await run("media.enqueue", { player: "hub", item: "lib/book1" });
+		expect(hp().muted).toBe(false);
+	});
+});
+
 describe("the hub player's queue by entry", () => {
 	it("plays and removes entries, keeps what plays, and refuses an entry that moved", async () => {
 		vi.useFakeTimers();

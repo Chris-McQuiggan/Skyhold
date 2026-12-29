@@ -88,6 +88,151 @@ describe("web widget declarations (ADR-033)", () => {
 			}),
 		).toBe(true);
 	});
+
+	it("takes a letter as the page's key for the next item, and nothing that does more", () => {
+		const key = (nextKey: unknown, extra: object = {}) =>
+			sanitizeWebWidgets([{ ...decl, ...extra, nextKey }])[0]!.nextKey;
+		expect(key("Shift+N")).toBe("Shift+N");
+		expect(key("N")).toBe("N");
+		for (const other of ["Enter", "Escape", "Control+W", "Shift+Tab", "n", 7])
+			expect(key(other), String(other)).toBeUndefined();
+		// Without the media bridge the hub cannot tell that the page plays.
+		expect(key("N", { media: false })).toBeUndefined();
+		// A page for phones has no keyboard shortcuts.
+		expect(key("N", { mobileSite: true, mobile: true })).toBeUndefined();
+	});
+});
+
+describe("skipping and muting a page (ADR-050)", () => {
+	const tube: WebWidgetDecl = {
+		...decl,
+		startUrl: "https://media.example.lan/",
+		nextKey: "Shift+N",
+		position: { param: "t", paths: ["/watch"] },
+	};
+	/** Two web apps: one with a key for its next item, one without. */
+	async function start() {
+		vi.useFakeTimers();
+		const core = makeCore({
+			pluginLauncher: inProcessLauncher({
+				site: () => ({ ...plugin(), webWidgets: () => [tube] }),
+				plain: () => ({ ...plugin(), webWidgets: () => [decl] }),
+			}),
+		});
+		const open = async (instanceId: string, pluginId: string, zone: string) => {
+			core.plugins.add({
+				instanceId,
+				pluginId,
+				entry: "x",
+				settings: {},
+				credentials: {},
+				grants: [],
+				dataDir: "/tmp/x",
+			});
+			await vi.advanceTimersByTimeAsync(10);
+			const r = await core.invoke<{ widgetId: string }>(
+				"widget.open",
+				{ configured: `web-${instanceId}-jellyfin`, target: { zone } },
+				ui,
+			);
+			if (r.status !== "ok") throw new Error("not opened");
+			return r.value.widgetId;
+		};
+		const id = await open("a", "site", "adult");
+		const other = await open("b", "plain", "shared");
+		const plays = (widgetId: string) =>
+			core.web.report(widgetId, { audible: true, media: "playing" });
+		const control = () => core.state.get("widgets.web")[id]!.control;
+		const muted = () =>
+			Object.entries(core.state.get("widgets.web"))
+				.filter(([, view]) => view.muted)
+				.map(([widgetId]) => widgetId);
+		/** "ok", or why not. */
+		const run = async (commandId: string, args: object = {}, as = ui) => {
+			const r = await core.invoke(commandId, args, as);
+			return r.status === "ok"
+				? "ok"
+				: r.status === "failed"
+					? r.code
+					: r.status;
+		};
+		return { core, id, other, plays, control, muted, run };
+	}
+	const page = (path: string) => `https://media.example.lan${path}`;
+
+	it("presses the page's own key for the next one, open or in the background", async () => {
+		const { core, id, plays, control, run } = await start();
+		plays(id);
+		expect(core.state.get("media.web")).toMatchObject({ next: true });
+		expect(await run("media.next")).toBe("ok");
+		expect(control()).toMatchObject({ action: "next", key: "Shift+N" });
+		const { seq } = control()!;
+		await run("widget.minimise", { widgetId: id });
+		expect(await run("web.media", { widgetId: id, action: "next" })).toBe("ok");
+		expect(control()!.seq).toBeGreaterThan(seq);
+		expect(
+			await run("web.media", { widgetId: id, action: "next" }, mqtt as never),
+		).toBe("rejected");
+	});
+
+	it("goes back only to an item the page has just come from", async () => {
+		const { core, id, plays, control, run } = await start();
+		plays(id);
+		const back = () => core.state.get("media.web")!.previous === true;
+		for (const [now, from, can] of [
+			["/watch?v=1", null, false],
+			["/watch?v=1", "/", false],
+			// The same one, from another place in it.
+			["/watch?v=1", "/watch?v=1&t=60", false],
+			["/", "/watch?v=1", false],
+			["/watch?v=2&t=5", "/watch?v=1", true],
+		] as const) {
+			core.web.report(id, { url: page(now), cameFrom: from && page(from) });
+			expect(back(), `${now} from ${from}`).toBe(can);
+			expect(await run("media.previous")).toBe(can ? "ok" : "no-previous");
+		}
+		expect(control()).toMatchObject({ action: "previous" });
+		// Kept with the page, and never told to anything but the hub's own state.
+		expect(core.state.get("widgets.webStatus")[id]).not.toHaveProperty(
+			"cameFrom",
+		);
+	});
+
+	it("says that a page without a key can only be skipped on it", async () => {
+		const { core, other, plays, run } = await start();
+		plays(other);
+		expect(core.state.get("media.web")).not.toHaveProperty("next");
+		for (const action of ["next", "previous"]) {
+			expect(await run(`media.${action}`)).toBe("cannot-skip");
+			expect(await run("web.media", { widgetId: other, action })).toBe(
+				"cannot-skip",
+			);
+		}
+		expect(core.state.get("widgets.web")[other]!.control).toBeUndefined();
+	});
+
+	it("stays muted over the page's next items, until another page plays or it stops", async () => {
+		const { core, id, other, plays, muted, run } = await start();
+		plays(id);
+		await run("media.mute", { muted: true });
+		expect(muted()).toEqual([id]);
+		expect(core.state.get("media.web")).toMatchObject({ muted: true });
+		await run("media.next");
+		core.web.report(id, { audible: false });
+		plays(id);
+		expect(muted()).toEqual([id]);
+		plays(other);
+		expect(muted()).toEqual([]);
+		await run("media.mute", { muted: true });
+		expect(muted()).toEqual([other]);
+		await run("web.media", { widgetId: other, action: "stop" });
+		expect(muted()).toEqual([]);
+		// Closed, it leaves nothing muted for the next page.
+		plays(id);
+		await run("media.mute", { muted: true });
+		await run("widget.close", { widgetId: id });
+		expect(core.web.muted()).toBe(false);
+	});
 });
 
 describe("web widgets in the core (ADR-033)", () => {

@@ -246,7 +246,11 @@ export const MEDIA_QUERY_LIMITS = {
 	chapters: 1000,
 } as const;
 
-/** The commands a `media.players` provider receives, with its own ids (ADR-021). */
+/**
+ * The commands a `media.players` provider receives, with its own ids (ADR-021).
+ * `media.previous` with `before: true` is for someone who asked for the item before this one: never
+ * this one from its start, and `no-previous` when it is the first.
+ */
 export const PLAYER_COMMANDS = [
 	"media.play",
 	"media.pause",

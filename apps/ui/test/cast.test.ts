@@ -88,6 +88,34 @@ describe("cast session in the renderer (DLNA plugin)", () => {
 		core.stop();
 	});
 
+	it("mutes a video beside its volume, and shows what its sender muted", async () => {
+		const { wrapper, core } = await mountApp();
+		core.cast.receive("dlna", "cast.load", {
+			ref: "v1",
+			mediaClass: "video",
+			sender: "Phone",
+		});
+		core.cast.transport("play", undefined, "sender");
+		const mute = () => wrapper.find("[data-cast-widget] [data-media-mute]");
+		for (let i = 0; i < 20 && !mute().exists(); i++) {
+			await new Promise((r) => setTimeout(r, 20));
+			await settle();
+		}
+		const video = wrapper.get("[data-cast-widget] video")
+			.element as HTMLVideoElement;
+		expect(mute().attributes("aria-label")).toBe("Mute");
+		await mute().trigger("click");
+		await settle();
+		expect(core.cast.current()).toMatchObject({ muted: true });
+		expect(video.muted).toBe(true);
+		expect(mute().attributes("aria-label")).toBe("Turn the sound on");
+		core.cast.receive("dlna", "cast.volume", { muted: false });
+		await settle();
+		expect(video.muted).toBe(false);
+		expect(mute().attributes("aria-label")).toBe("Mute");
+		core.stop();
+	});
+
 	it("asks about a new sender on the panel, and passes the answer back", async () => {
 		const { wrapper, core } = await mountApp();
 		const answer = core.cast.authorise("dlna", {

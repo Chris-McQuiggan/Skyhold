@@ -2,17 +2,26 @@
  * Media commands and Now playing (design 4.6, ADR-021).
  *
  * Commands: `media.play`, `pause`, `stop` and `seek` (`ui`, `mqtt`) and `media.volume`,
- * `next`, `previous`, `enqueue`, `shuffle` and `repeat` (`ui`). `media.volume` always names a
- * player: the hub's own Media volume is `audio.volume` (ADR-036). With a `player` argument (an
- * instance-prefixed `media.players` id) the core routes the command to that player's provider as
- * `command.invoke` with the provider's own ids; a non-UI request with `player` is refused (D3).
- * Without `player` they act on the hub's own media session, which has no source yet (the DLNA
- * cast target and web media bridge come later), so they fail with `nothing-playing`.
+ * `next`, `previous`, `mute`, `enqueue`, `shuffle` and `repeat` (`ui`). `media.volume` always
+ * names a player: the hub's own Media volume is `audio.volume` (ADR-036). With a `player` argument
+ * (an instance-prefixed `media.players` id) the core routes the command to that player's provider
+ * as `command.invoke` with the provider's own ids; a non-UI request with `player` is refused (D3).
+ * Without `player` they act on what plays on the hub, else on what was paused last
+ * (media-session.ts), and fail with `nothing-playing` when there is nothing.
+ *
+ * `media.next` and `media.previous` without `player` go to what comes after or before what plays,
+ * whatever that is, and fail without changing anything: `no-next` or `no-previous` when there is
+ * none, `cannot-skip` when the hub cannot reach it. "Previous" is never the present one from its
+ * start, which it may be for a player that is named. When another player's queue plays on the hub
+ * (`media.castSource`), that queue goes on, for every speaker that plays it.
+ *
+ * `media.mute` turns off the sound of what plays on the hub, for as long as that plays: starting
+ * something else, stopping, or setting the Media volume ends it, and the next track does not. It
+ * never applies to alarms and notifications (ADR-036).
  *
  * Now playing (`media.nowPlaying`): the hub player's effective player when playing or paused,
- * else the hub's session (none yet), else the room player's effective player. It never holds
- * the view and is not mirrored to MQTT. A player cleared from it (now-playing-clear.ts) is
- * passed over.
+ * else the room player's effective player. It never holds the view and is not mirrored to MQTT.
+ * A player cleared from it (now-playing-clear.ts) is passed over.
  */
 import {
 	effectivePlayer,
@@ -55,6 +64,10 @@ export interface NowPlaying {
 export interface CastSource {
 	/** The effective player (instance-prefixed): the hub's, or the group it plays in. */
 	player: string;
+	/** Its queue has an item after this one. */
+	next: boolean;
+	/** It can go back, to the start of this item or to the one before. */
+	previous: boolean;
 }
 
 const PLAYER: JsonSchema = { type: "string", minLength: 3, maxLength: 500 };
@@ -87,6 +100,8 @@ export class MediaControlService {
 	hubPlayer:
 		| ((commandId: string, args: Record<string, unknown>) => Promise<void>)
 		| null = null;
+	/** Mute what plays on the hub, or end every mute there. False with nothing to mute. */
+	mute: (muted: boolean) => boolean = () => false;
 
 	/** Notes a player's state; true when it is cleared from Now playing. Set by the core. */
 	cleared: (id: string, item: string, playing: boolean) => boolean = () =>
@@ -191,7 +206,11 @@ export class MediaControlService {
 				(shown.state === "playing" ||
 					(shown.state === "paused" && cast.desired === "paused"))
 			)
-				found.push({ player: shown.id });
+				found.push({
+					player: shown.id,
+					next: shown.controls?.next !== false,
+					previous: shown.controls?.previous !== false,
+				});
 		}
 		return found.length === 1 ? found[0]! : null;
 	}
@@ -259,6 +278,20 @@ export class MediaControlService {
 		);
 		reg("media.next", ["ui"], {});
 		reg("media.previous", ["ui"], {});
+		// What plays on the hub; a speaker's own mute is `media.volume`.
+		registry.register<{ muted: boolean }, void>({
+			commandId: "media.mute",
+			exposure: ["ui"],
+			args: {
+				type: "object",
+				additionalProperties: false,
+				required: ["muted"],
+				properties: { muted: { type: "boolean" } },
+			},
+			handler: ({ muted }) => {
+				if (!this.mute(muted)) throw nothingPlaying();
+			},
+		});
 		reg(
 			"media.enqueue",
 			["ui"],
@@ -315,11 +348,7 @@ export class MediaControlService {
 				args as unknown as Record<string, unknown>,
 			);
 		}
-		if (args.player === undefined)
-			throw new CommandError(
-				"nothing-playing",
-				"Nothing is playing on the hub",
-			);
+		if (args.player === undefined) throw nothingPlaying();
 		// D3: speakers are controlled from the screen only.
 		if (ctx.channel !== "ui")
 			throw new CommandError(
@@ -332,6 +361,32 @@ export class MediaControlService {
 			args.muted === undefined
 		)
 			throw new CommandError("invalid-args", "Give a level or muted");
+		return this.toProvider(commandId, { ...args, player: args.player });
+	}
+
+	/**
+	 * Go on to the next item of the queue that the hub's cast comes from, or back to the one
+	 * before, for every speaker that plays it. False when it is not known whose the cast is.
+	 */
+	async skipCastQueue(step: 1 | -1): Promise<boolean> {
+		const source = this.castSource();
+		if (!source) return false;
+		if (step > 0 && !source.next)
+			throw new CommandError("no-next", "Nothing comes after this");
+		await this.toProvider(
+			step > 0 ? "media.next" : "media.previous",
+			{ player: source.player },
+			step < 0 ? { before: true } : {},
+		);
+		return true;
+	}
+
+	/** Send a command to the provider of the player it names, with the provider's own ids. */
+	private async toProvider(
+		commandId: string,
+		args: Args & { player: string },
+		more: Record<string, unknown> = {},
+	): Promise<void> {
 		const player = splitId(args.player);
 		if (!player) throw new CommandError("unknown-player", "No such player");
 		const ids: Record<string, string> = { player: player.id };
@@ -377,6 +432,7 @@ export class MediaControlService {
 			...(commandId === "media.enqueue" && args.mode === undefined
 				? { mode: "play" }
 				: {}),
+			...more,
 			...ids,
 		};
 		const reply = await this.host.command(
@@ -410,4 +466,8 @@ export class MediaControlService {
 			);
 		}
 	}
+}
+
+function nothingPlaying(): CommandError {
+	return new CommandError("nothing-playing", "Nothing is playing on the hub");
 }

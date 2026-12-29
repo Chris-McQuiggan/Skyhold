@@ -80,18 +80,20 @@ const layoutShowsNowPlaying = computed(() =>
 	),
 );
 /**
- * What the dock shows, in the order of the Now playing element (ADR-021 D4): a web widget's
- * media that plays, in its frame or in the background (ADR-033), so a paused book never stands
- * in for the video in front of people and the Media volume is to hand; an audio cast, the hub
- * player, a room player, then background web media that is paused. Native video is left out: it
- * plays only while its widget, with its own controls, is open.
+ * What the dock shows, as the Now playing element does (ADR-021 D4): a web widget's media that
+ * plays, in its frame or in the background (ADR-033), so a paused book never stands in for the
+ * video in front of people and the Media volume is to hand; an audio cast or the hub player,
+ * whichever plays or was paused last; a room player, then background web media that is paused.
+ * Native video is left out: it plays only while its widget, with its own controls, is open.
  */
-const { webMedia, castShown, hubShown, hubPosition } = useHubSession();
+const { webMedia, castShown, hubShown, hubPosition, shown } = useHubSession();
 const dockMedia = computed(() => {
 	if (layoutShowsNowPlaying.value && !editing.value) return null;
-	if (webMedia.value?.state === "playing") return { web: webMedia.value };
+	if (shown.value === "web" && webMedia.value?.state === "playing")
+		return { web: webMedia.value };
 	const web = webMedia.value?.background ? webMedia.value : undefined;
-	if (castShown.value) return { cast: castShown.value };
+	if (castShown.value && shown.value !== "hub")
+		return { cast: castShown.value };
 	if (hubShown.value)
 		return { hub: { ...hubShown.value, positionSec: hubPosition.value } };
 	if (nowPlaying.value) return { playing: nowPlaying.value };

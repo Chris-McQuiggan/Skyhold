@@ -278,6 +278,7 @@ export const ICONS = {
 		"M16 9a4 4 0 0 1 0 6",
 		"M19 6a8 8 0 0 1 0 12",
 	],
+	speakerOff: ["M4 9h4l5-4v14l-5-4H4z", "M16.5 9.5l5 5", "M21.5 9.5l-5 5"],
 	/** Where sound plays (choose a player): a pair of speaker cabinets, no sound waves. */
 	speakers: [
 		"M3 4h7v16H3z",

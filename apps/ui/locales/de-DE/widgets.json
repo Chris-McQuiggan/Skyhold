@@ -204,6 +204,8 @@
 		"previous": "Zurück",
 		"next": "Weiter",
 		"volume": "Lautstärke",
+		"mute": "Stummschalten",
+		"unmute": "Ton einschalten",
 		"choosePlayer": "Wiedergabe auf",
 		"playingOn": "auf {player}",
 		"thisHub": "Dieser Hub",

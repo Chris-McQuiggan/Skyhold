@@ -550,6 +550,7 @@ export class Core {
 			this.clock,
 			this.queries,
 			this.plugins,
+			this.capabilities,
 			this.log.child("video"),
 		);
 		this.video.registerCommands(this.commands);
@@ -574,7 +575,13 @@ export class Core {
 		this.cast.mediaVolume = () => this.audioOutput.mediaVolume();
 		this.cast.setMediaVolume = (level) =>
 			this.audioOutput.setCategory("media", level);
-		this.audioOutput.onMediaVolume = () => this.cast.mediaVolumeChanged();
+		// Whoever sets how loud it is wants to hear it, so a mute ends. A cast sender may say again
+		// what the level is, which changes nothing.
+		this.audioOutput.onMediaVolumeSet = () => this.mediaControl.mute(false);
+		this.audioOutput.onMediaVolume = () => {
+			this.mediaControl.mute(false);
+			this.cast.mediaVolumeChanged();
+		};
 		this.offerSetup = options.offerSetup === true;
 		this.watchdog = this.createWatchdog(options);
 		this.nowPlayingClear = new NowPlayingClear(this.state, this.clock);
@@ -716,6 +723,7 @@ export class Core {
 		this.cast.castCap = () => this.settings.get().audioProcessing.castMaxVolume;
 		this.cast.sendStatus = (id, status) =>
 			this.plugins.notify(id, "cast.status", status);
+		this.cast.sendSkip = (id) => this.plugins.notify(id, "cast.skip", {});
 		this.cast.castTargets = () => this.plugins.castTargets();
 		this.plugins.onCastTarget = (id) => this.cast.greet(id);
 		this.cast.wake = () =>

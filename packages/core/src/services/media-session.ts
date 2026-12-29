@@ -28,35 +28,31 @@ export interface MediaSources {
 	alarmRinger: AlarmRinger;
 }
 
+/** The hub's sources; of several paused, the first is meant when it is not known which was last. */
+const SOURCES = ["video", "cast", "hub", "web"] as const;
+type Source = (typeof SOURCES)[number];
+
 /** Connect the hub's media sources to each other and to the session the hub shows. */
 export function connectMediaSession(s: MediaSources): void {
+	const services = {
+		video: s.video,
+		cast: s.cast,
+		hub: s.hubPlayer,
+		web: s.web,
+	};
 	// One audible hub source at a time (ADR-022). The last to play keeps the commands that name
 	// no player once it is paused, so a remote pause then play resumes it, not an older source.
-	let lastPlayed: "hub" | "cast" | "video" | "web" | undefined;
-	s.hubPlayer.onPlaying = () => {
-		lastPlayed = "hub";
-		s.cast.pauseFor("other-source");
-		s.video.pauseFor("other-source");
-		s.web.pauseFor("other-source");
-	};
-	s.cast.onPlaying = () => {
-		lastPlayed = "cast";
-		s.hubPlayer.pause("other-source");
-		s.video.pauseFor("other-source");
-		s.web.pauseFor("other-source");
-	};
-	s.video.onPlaying = () => {
-		lastPlayed = "video";
-		s.hubPlayer.pause("other-source");
-		s.cast.pauseFor("other-source");
-		s.web.pauseFor("other-source");
-	};
-	s.web.onPlaying = () => {
-		lastPlayed = "web";
-		s.hubPlayer.pause("other-source");
-		s.cast.pauseFor("other-source");
-		s.video.pauseFor("other-source");
-	};
+	let lastPlayed: Source | undefined;
+	for (const source of SOURCES)
+		services[source].onPlaying = () => {
+			lastPlayed = source;
+			for (const other of SOURCES) {
+				if (other === source) continue;
+				services[other].pauseFor("other-source");
+				// It was muted for what it played then.
+				services[other].setMuted(false);
+			}
+		};
 	// A playing video never goes away, and keeps the display on (design 4.7).
 	s.idle.watching = () => s.web.watching() ?? s.video.watching();
 	// Any media playing keeps the display on, and wakes it as it starts: a panel with no other
@@ -78,77 +74,116 @@ export function connectMediaSession(s: MediaSources): void {
 		s.state.subscribe(path, () => {
 			if (s.idle.playing()) void Promise.resolve().then(() => s.idle.check());
 		});
-	s.mediaControl.hubPlayer = (commandId, args) =>
-		s.hubPlayer.userCommand(commandId, args);
-	// Without a player, media commands act on the hub's session: a web widget with sound, one
-	// playing without sound while no other source plays, native video, a cast, else the hub
-	// player. A paused source never takes them from a page that plays, nor once it has been
-	// paused longer than `remoteResumeMin` or cleared from Now playing.
-	const fresh = (source: "hub" | "cast" | "web") =>
+
+	/**
+	 * What plays: a web widget with sound first, and one that plays without sound only while no
+	 * other source plays.
+	 */
+	const playing = (): Source | undefined => {
+		if (s.web.active()) return "web";
+		if (s.video.playing()) return "video";
+		if (s.cast.playing()) return "cast";
+		if (s.hubPlayer.playing()) return "hub";
+		return s.web.engagedNow() ? "web" : undefined;
+	};
+	/** Loaded, so that it could play on. */
+	const loaded: Record<Source, () => boolean> = {
+		video: () => s.video.active(),
+		cast: () => s.cast.active(),
+		hub: () => s.hubPlayer.active(),
+		web: () => s.web.current() !== undefined,
+	};
+	/** Of the paused sources that `counts` allows, the last one that played. */
+	const paused = (counts: (source: Source) => boolean) =>
+		[...(lastPlayed ? [lastPlayed] : []), ...SOURCES].find(
+			(source) => loaded[source]() && counts(source),
+		);
+	// A paused source keeps the commands for `remoteResumeMin`, unless it is cleared from Now
+	// playing. A video is on screen in front of people, so it always does.
+	const fresh = (source: Source) =>
+		source === "video" ||
 		!s.nowPlayingClear.isStale(
 			source,
 			s.settings.get().remoteResumeMin * 60_000,
 		);
-	const webSession = () =>
-		s.web.active() ||
-		(s.web.engagedNow() &&
-			!s.video.playing() &&
-			!s.cast.playing() &&
-			!s.hubPlayer.playing());
+	/** The source a command that names no player acts on: what plays, else the last one paused. */
+	const sourceFor = (commandId?: string): Source | undefined => {
+		const now = playing();
+		if (now) return now;
+		// A video that ended or failed is still on screen: it can be closed, or left for the one
+		// beside it.
+		if (
+			lastPlayed === "video" &&
+			s.video.onScreen() &&
+			(commandId === "media.stop" || stepOf(commandId))
+		)
+			return "video";
+		const last = paused(fresh);
+		if (last && last !== "web") return last;
+		// A cast that ended can be played again, unless a page was paused since.
+		if (
+			commandId === "media.play" &&
+			!(last && lastPlayed === "web") &&
+			!s.hubPlayer.active() &&
+			s.cast.current() &&
+			fresh("cast")
+		)
+			return "cast";
+		return last;
+	};
+
+	s.mediaControl.hubPlayer = (commandId, args) =>
+		s.hubPlayer.userCommand(commandId, args);
 	s.mediaControl.session = async (commandId, args) => {
-		if (webSession()) return s.web.handleMediaCommand(commandId, args);
-		// A page paused last, with nothing else playing, before an older paused source.
-		if (
-			lastPlayed === "web" &&
-			!s.video.playing() &&
-			!s.cast.playing() &&
-			!s.hubPlayer.playing() &&
-			fresh("web") &&
-			s.web.handleMediaCommand(commandId, args)
-		)
-			return true;
-		if (s.video.active()) return s.video.handleMediaCommand(commandId, args);
-		if (
-			(s.cast.active() || (!s.hubPlayer.active() && s.cast.current())) &&
-			(s.cast.playing() || fresh("cast"))
-		)
-			return s.cast.handleMediaCommand(commandId, args);
-		if (s.hubPlayer.active() && (s.hubPlayer.playing() || fresh("hub"))) {
-			await s.hubPlayer.command(commandId, args);
+		const step = stepOf(commandId);
+		switch (sourceFor(commandId)) {
+			case "web":
+				return s.web.handleMediaCommand(commandId, args);
+			case "video":
+				return s.video.handleMediaCommand(commandId, args);
+			case "cast":
+				if (!step) return s.cast.handleMediaCommand(commandId, args);
+				// From another player's queue, which plays on every speaker of its group (ADR-021).
+				if (!(await s.mediaControl.skipCastQueue(step))) s.cast.skip(step);
+				return true;
+			case "hub":
+				await (step
+					? s.hubPlayer.skip(step)
+					: s.hubPlayer.command(commandId, args));
+				return true;
+			case undefined:
+				return false;
+		}
+	};
+	s.mediaControl.mute = (muted) => {
+		if (!muted) {
+			for (const source of SOURCES) services[source].setMuted(false);
 			return true;
 		}
-		// A web widget the core or Now playing paused, playing in the background or not.
-		return fresh("web") && s.web.handleMediaCommand(commandId, args);
+		const source = sourceFor();
+		if (source) services[source].setMuted(true);
+		return source !== undefined;
 	};
+
 	const session = () => {
-		const cast = s.cast.current();
-		const video = s.video.current();
-		const web = s.web.nowPlaying();
+		// As for commands, but what is paused shows until it is cleared, and a paused page does not.
+		const source =
+			playing() ??
+			paused(
+				(x) =>
+					x === "video" || (x !== "web" && !s.nowPlayingClear.isCleared(x)),
+			);
+		const title = {
+			video: s.video.current()?.title,
+			cast: s.cast.current()?.title,
+			hub: s.hubPlayer.current()?.title,
+			web: s.web.nowPlaying()?.title,
+		};
 		s.state.set(
 			"media.session",
-			web && webSession()
-				? { active: true, source: "web", title: web.title }
-				: video && s.video.active()
-					? {
-							active: true,
-							source: "video",
-							title: video.title,
-						}
-					: cast &&
-						  cast.desired !== "stopped" &&
-						  !s.nowPlayingClear.isCleared("cast")
-						? {
-								active: true,
-								source: "cast",
-								title: cast.title ?? null,
-							}
-						: s.hubPlayer.active() && !s.nowPlayingClear.isCleared("hub")
-							? {
-									active: true,
-									source: "hub",
-									title: s.hubPlayer.current()?.title ?? null,
-								}
-							: { active: false },
+			source
+				? { active: true, source, title: title[source] ?? null }
+				: { active: false },
 		);
 	};
 	s.state.subscribe("media.cleared", session, { immediate: false });
@@ -157,4 +192,13 @@ export function connectMediaSession(s: MediaSources): void {
 	s.state.subscribe("media.video", session, { immediate: false });
 	s.state.subscribe("widgets.webStatus", session, { immediate: false });
 	session();
+}
+
+/** Which way a command skips: 1 to the next, -1 to the previous, 0 when it does not. */
+function stepOf(commandId: string | undefined): 1 | -1 | 0 {
+	return commandId === "media.next"
+		? 1
+		: commandId === "media.previous"
+			? -1
+			: 0;
 }

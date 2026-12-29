@@ -65,6 +65,7 @@ export interface RendererDeps {
 		load(load: CastLoad): void;
 		transport(t: CastTransport): void;
 		volume(v: CastVolume): void;
+		queued(next: boolean): void;
 	};
 	videoCasts?: CastVideoMode;
 	/** Who may play when the hub asks first (D1); without it, every sender may. */
@@ -141,12 +142,10 @@ export class Renderer {
 		positionSec: 0,
 		volume: 50,
 		muted: false,
-		hasNext: false,
 	};
 	private sender = "";
 	/** Media refs the plugin serves, newest last. */
 	private readonly sources = new Map<string, Source>();
-	private wasPlaying = false;
 
 	constructor(private readonly d: RendererDeps) {
 		this.status.volume = 50;
@@ -154,16 +153,14 @@ export class Renderer {
 
 	/** The core's view of the session. */
 	setStatus(status: CastStatus): void {
-		const ended =
-			this.wasPlaying && status.state === "stopped" && !status.error;
-		this.wasPlaying = status.state === "playing";
 		this.status = status;
 		if (status.state !== "stopped" && this.senderAddress)
 			this.d.senders?.active(this.senderAddress);
 		this.d.onChange("AVTransport");
 		this.d.onChange("RenderingControl");
-		// The item ended by itself and the sender queued another: play it (SetNextAVTransportURI).
-		if (ended && this.next) this.advance();
+		// The item ended by itself, rather than being stopped, and the sender queued another: play it
+		// (SetNextAVTransportURI).
+		if (status.ended) this.advance();
 	}
 
 	private remember(source: Source): string {
@@ -243,7 +240,8 @@ export class Renderer {
 		});
 	}
 
-	private advance(): void {
+	/** Play the item the sender queued next: at the end of this one, or when asked to go on. */
+	advance(): void {
 		const n = this.next;
 		if (!n) return;
 		this.current = n;
@@ -418,6 +416,7 @@ export class Renderer {
 			this.next = uri
 				? await this.prepare(uri, args.NextURIMetaData ?? "")
 				: null;
+			this.d.cast.queued(this.next !== null);
 			this.d.onChange("AVTransport");
 			return {};
 		},

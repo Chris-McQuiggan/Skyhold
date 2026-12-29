@@ -365,6 +365,44 @@ describe("the queue and the hub's own speaker", () => {
 		});
 	});
 
+	it("goes back to the one before, however long this one has played, when asked for that", async () => {
+		const { core, fake } = await start();
+		// The hub plays that queue, as a cast.
+		core.cast.receive("dlna", "cast.load", {
+			ref: "m1",
+			mediaClass: "audio",
+			sender: "Music Assistant",
+		});
+		core.cast.transport("play", undefined, "sender");
+		const run = (commandId: string, args: object = {}) =>
+			core.invoke(commandId, args, ui);
+		/** What moved the queue so far. */
+		const moves = () =>
+			fake.commands.filter((c) => /next|previous|play_index/.test(c.command));
+		expect(await run("media.next")).toMatchObject({ status: "ok" });
+		expect(moves()).toMatchObject([
+			{ command: "player_queues/next", args: { queue_id: "downstairs" } },
+		]);
+		expect(await run("media.previous")).toMatchObject({
+			status: "failed",
+			code: "no-previous",
+		});
+		expect(moves()).toHaveLength(1);
+		fake.emit("queue_updated", "downstairs", {
+			...fake.data.queues[0]!,
+			current_index: 2,
+		});
+		await settle();
+		expect(await run("media.previous")).toMatchObject({ status: "ok" });
+		expect(moves().at(-1)).toMatchObject({
+			command: "player_queues/play_index",
+			args: { queue_id: "downstairs", index: 1 },
+		});
+		// The button on the panel is Music Assistant's own, which starts this one again first.
+		await run("media.previous", { player: "ma/downstairs" });
+		expect(moves().at(-1)).toMatchObject({ command: "player_queues/previous" });
+	});
+
 	it("says where each entry is in the whole queue", async () => {
 		const { core } = await start();
 		const r = await core.queries.query("media.players", "media.queue", {

@@ -25,6 +25,9 @@
  *   hub plays, else a paused one. `media.seek` moves a page's media through the media bridge.
  *   The Now playing element controls one by id with the UI-only `web.media`, and reads
  *   `media.web`.
+ * - Going on to the next item (`skip`) presses the page's own key for it, where its declaration
+ *   names one; the previous one is the item the page has just come from (ADR-050). A mute is the
+ *   hub's own, whatever the page does, until something else starts or this one stops.
  * - The frame's on-screen keyboard types into a page with the UI-only `web.type` (design 4.2). What
  *   is typed may be a password: it goes straight to the shell and is never kept in state, events
  *   or logs. The shell reports only that a field wants text (`typing`).
@@ -73,6 +76,8 @@ export interface WebView {
 	/** Tell the page it is on a phone, for its mobile site (ADR-033). */
 	mobile?: boolean;
 	frame: WebFrame | null;
+	/** Its sound is turned off (`media.mute`), whatever it plays. */
+	muted?: boolean;
 	/** A media action for the shell to run in the page; it runs each `seq` once. */
 	control?: WebControl;
 	/** Back or forward in the page's own history; it runs each `seq` once. */
@@ -81,10 +86,12 @@ export interface WebView {
 
 /**
  * A media action for the shell to run in a page. A seek goes to `seconds`, or moves by
- * `relative` seconds from where it is.
+ * `relative` seconds from where it is. `next` presses `key`, the page's own for it; `previous`
+ * goes back to the item the page has just come from.
  */
 export type WebControl =
-	| { seq: number; action: "pause" | "play" }
+	| { seq: number; action: "pause" | "play" | "previous" }
+	| { seq: number; action: "next"; key: string }
 	| { seq: number; action: "seek"; seconds?: number; relative?: number };
 
 /** One press of the on-screen keyboard, for the page's focused field. */
@@ -124,6 +131,8 @@ export interface WebStatus {
 	/** Whether the page's own history has somewhere to go, for the frame's Back and Forward. */
 	canGoBack?: boolean;
 	canGoForward?: boolean;
+	/** It shows an item, and has just come from another one, to which it can go back. */
+	previousItem?: boolean;
 	/** Kept (minimised or replaced) and still playing, or paused, in a hidden view. */
 	background?: boolean;
 	/**
@@ -134,6 +143,12 @@ export interface WebStatus {
 	 */
 	soundControl?: "level" | "element" | "muted";
 }
+
+/** What the shell reports about a web view. */
+export type WebReport = Partial<Omit<WebStatus, "previousItem">> & {
+	/** The address the page came from, in its own history; null when there is none in its scope. */
+	cameFrom?: string | null;
+};
 
 /** Per instance, how the volume bridge last held a page's sound, when not fully (ADR-036). */
 export type WebSoundControl = Record<string, "element" | "muted">;
@@ -151,6 +166,11 @@ export interface WebNowPlaying {
 	state: "playing" | "paused";
 	pausedBy?: WebStatus["pausedBy"];
 	background: boolean;
+	/** Its sound is turned off on the hub. */
+	muted?: boolean;
+	/** It can go on to what the page plays next, and back to the item it has just come from. */
+	next?: boolean;
+	previous?: boolean;
 }
 
 /** How long a background view stays after it was last audible: the gap between two videos. */
@@ -165,6 +185,11 @@ export const RETRY_MS = 30_000;
 export const DEFAULT_WEB_VIEW_CAP = 3;
 
 type Reason = NonNullable<WebStatus["pausedBy"]>;
+
+const MEDIA_ACTIONS = ["play", "pause", "stop", "next", "previous"] as const;
+type WebMediaAction = (typeof MEDIA_ACTIONS)[number];
+/** Each of a union's members without its `seq`. */
+type Unnumbered<T> = T extends unknown ? Omit<T, "seq"> : never;
 
 const FRAME_MAX = 100_000;
 const num = {
@@ -187,6 +212,8 @@ export class WebWidgetService {
 	private seq = 0;
 	/** Stopped from Now playing: its background view ends. */
 	private stopped = new Set<string>();
+	/** Those whose sound is off, until something else starts or they stop. */
+	private readonly silenced = new Set<string>();
 	private recheck: unknown = null;
 	private retryTimer: unknown = null;
 	/** Instances whose health was last reported as not well. */
@@ -224,7 +251,7 @@ export class WebWidgetService {
 			pause: () => this.pauseAudible("doorbell"),
 			resume: () => {
 				for (const [id, s] of this.status)
-					if (s.pausedBy === "doorbell") this.control(id, "play");
+					if (s.pausedBy === "doorbell") this.control(id, { action: "play" });
 			},
 		});
 		this.refreshTypes();
@@ -381,10 +408,7 @@ export class WebWidgetService {
 				this.onType(id, typed);
 			},
 		});
-		registry.register<
-			{ widgetId: string; action: "play" | "pause" | "stop" },
-			void
-		>({
+		registry.register<{ widgetId: string; action: WebMediaAction }, void>({
 			commandId: "web.media",
 			// Now playing's controls for one web widget, open or in the background. UI-only.
 			exposure: ["ui"],
@@ -394,7 +418,7 @@ export class WebWidgetService {
 				required: ["widgetId", "action"],
 				properties: {
 					widgetId,
-					action: { type: "string", enum: ["play", "pause", "stop"] },
+					action: { type: "string", enum: [...MEDIA_ACTIONS] },
 				},
 			},
 			handler: ({ widgetId: id, action }) => {
@@ -526,12 +550,17 @@ export class WebWidgetService {
 	// ---- The shell's reports ------------------------------------------------------------------
 
 	/** What the shell sees in a web view. Only the fields given change. */
-	report(widgetId: string, patch: Partial<WebStatus>): void {
+	report(widgetId: string, { cameFrom, ...patch }: WebReport): void {
 		const w = this.widgets.instance(widgetId);
 		const web = w ? this.webOf(w) : undefined;
 		if (!w || !web) return;
 		const before = this.status.get(widgetId) ?? { audible: false };
 		const next: WebStatus = { ...before, ...patch };
+		if (cameFrom !== undefined) {
+			const from = itemOf(web.decl, cameFrom);
+			const now = itemOf(web.decl, next.url);
+			next.previousItem = !!from && !!now && from !== now;
+		}
 		if (next.audible) next.audibleAt = this.clock.now();
 		if (patch.crashed === false) delete next.crashed;
 		if (patch.failed === false) delete next.failed;
@@ -550,12 +579,7 @@ export class WebWidgetService {
 			delete next.pausedAt;
 			this.stopped.delete(widgetId);
 		}
-		const becameAudible = next.audible && !before.audible;
-		if (becameAudible) {
-			// Newest wins: the hub's other sources and other web widgets pause.
-			this.onPlaying();
-			this.pauseAudible("other-source", widgetId);
-		}
+		if (next.audible && !before.audible) this.takeOver(widgetId);
 		this.updateHold(w, web.decl, next);
 		this.publish();
 	}
@@ -631,6 +655,27 @@ export class WebWidgetService {
 		this.pauseAudible(reason);
 	}
 
+	/** Newest wins: the hub's other sources and other web widgets pause, and their mutes end. */
+	private takeOver(widgetId: string): void {
+		this.onPlaying();
+		this.pauseAudible("other-source", widgetId);
+		for (const id of this.silenced)
+			if (id !== widgetId) this.silenced.delete(id);
+	}
+
+	muted(): boolean {
+		return this.silenced.size > 0;
+	}
+
+	/** Mute the web widget that has the session, or give every one its sound back (`media.mute`). */
+	setMuted(muted: boolean): void {
+		if (muted) {
+			const id = this.current();
+			if (id) this.silenced.add(id);
+		} else this.silenced.clear();
+		this.publish();
+	}
+
 	/**
 	 * Pause every web widget whose media plays: audible, or playing as the media bridge sees it,
 	 * because Electron does not always report a playing page, such as one in the background, as
@@ -641,23 +686,14 @@ export class WebWidgetService {
 			if (id !== except && this.engaged(s)) {
 				s.pausedBy = reason;
 				s.pausedAt = this.clock.now();
-				this.control(id, "pause");
+				this.control(id, { action: "pause" });
 			}
 	}
 
-	private control(
-		widgetId: string,
-		action: WebControl["action"],
-		seek: { seconds?: number; relative?: number } = {},
-	): void {
+	private control(widgetId: string, control: Unnumbered<WebControl>): void {
 		// A play keeps `pausedBy` until the page is audible again, so a background view waiting to
 		// play is kept, and Now playing says paused until the sound is back.
-		this.controls.set(
-			widgetId,
-			action === "seek"
-				? { seq: ++this.seq, action, ...seek }
-				: { seq: ++this.seq, action },
-		);
+		this.controls.set(widgetId, { ...control, seq: ++this.seq });
 		this.publish();
 	}
 
@@ -682,14 +718,15 @@ export class WebWidgetService {
 
 	/**
 	 * The web widget media commands without a player reach, and Now playing shows: playing,
-	 * else playing as the media bridge sees it, else paused by the core or Now playing.
+	 * else playing as the media bridge sees it, else paused by the core or Now playing. One that
+	 * the core paused may be audible for a moment more, and no longer counts as playing.
 	 */
 	current(): string | undefined {
 		let engaged: string | undefined;
 		let paused: string | undefined;
 		for (const [id, s] of this.status) {
 			if (!this.widgets.instance(id) || this.stopped.has(id)) continue;
-			if (this.playing(s)) return id;
+			if (this.playing(s) && !s.pausedBy) return id;
 			if (s.media === "playing") engaged ??= id;
 			else if (s.pausedBy) paused ??= id;
 		}
@@ -699,7 +736,8 @@ export class WebWidgetService {
 	/** A web widget plays with sound: it takes the media commands before any other source. */
 	active(): boolean {
 		const id = this.current();
-		return !!id && !!this.status.get(id)?.audible;
+		const s = id ? this.status.get(id) : undefined;
+		return s?.audible === true && !s.pausedBy;
 	}
 
 	/**
@@ -745,7 +783,16 @@ export class WebWidgetService {
 			state: this.engaged(s) ? "playing" : "paused",
 			...(s.pausedBy ? { pausedBy: s.pausedBy } : {}),
 			background: w.status !== "open",
+			...(this.silenced.has(id) ? { muted: true } : {}),
+			...(this.nextKey(id)
+				? { next: true, ...(s.previousItem ? { previous: true } : {}) }
+				: {}),
 		};
+	}
+
+	private nextKey(widgetId: string): string | undefined {
+		const w = this.widgets.instance(widgetId);
+		return w ? this.webOf(w)?.decl.nextKey : undefined;
 	}
 
 	/** Stop one web widget's media: cleared from Now playing. */
@@ -754,8 +801,8 @@ export class WebWidgetService {
 	}
 
 	/**
-	 * `media.play`, `pause`, `stop` and `seek` without a player, when a web widget is the
-	 * session. A seek needs the media bridge; a page without it cannot seek.
+	 * The media commands without a player, when a web widget is the session. A seek needs the
+	 * media bridge; a page without it cannot seek.
 	 */
 	handleMediaCommand(
 		commandId: string,
@@ -773,45 +820,59 @@ export class WebWidgetService {
 				typeof args.seconds === "number" ? args.seconds : undefined;
 			if (relative === undefined && seconds === undefined)
 				throw new CommandError("invalid-args", "Say where to seek to");
-			this.control(
-				id,
-				"seek",
-				relative !== undefined ? { relative } : { seconds },
-			);
+			this.control(id, {
+				action: "seek",
+				...(relative !== undefined ? { relative } : { seconds }),
+			});
 			return true;
 		}
-		const action =
-			commandId === "media.play"
-				? "play"
-				: commandId === "media.pause"
-					? "pause"
-					: commandId === "media.stop"
-						? "stop"
-						: null;
+		const action = MEDIA_ACTIONS.find((a) => commandId === `media.${a}`);
 		if (!action) return false;
 		this.media(id, action);
 		return true;
 	}
 
 	/**
-	 * Play, pause or stop one web widget's media. Pausing keeps a background view for 10 minutes;
-	 * stopping ends it (an open widget just pauses).
+	 * Play, pause, stop or skip one web widget's media. Pausing keeps a background view for 10
+	 * minutes; stopping ends it (an open widget just pauses).
 	 */
-	private media(id: string, action: "play" | "pause" | "stop"): void {
+	private media(id: string, action: WebMediaAction): void {
+		if (action === "next" || action === "previous")
+			return this.skip(id, action);
 		const s = this.status.get(id);
 		if (action === "play") {
 			this.stopped.delete(id);
-			this.onPlaying();
-			this.pauseAudible("other-source", id);
-			this.control(id, "play");
+			this.takeOver(id);
+			this.control(id, { action });
 			return;
 		}
 		if (s) {
 			s.pausedBy = "hub";
 			s.pausedAt = this.clock.now();
 		}
-		if (action === "stop") this.stopped.add(id);
-		this.control(id, "pause");
+		if (action === "stop") {
+			this.stopped.add(id);
+			this.silenced.delete(id);
+		}
+		this.control(id, { action: "pause" });
+	}
+
+	/**
+	 * Go on to what the page plays next, or back to the item it has just come from, and play it
+	 * (ADR-050). Whether anything comes next is the page's to know.
+	 */
+	private skip(id: string, action: "next" | "previous"): void {
+		const key = this.nextKey(id);
+		if (!key)
+			throw new CommandError(
+				"cannot-skip",
+				"This app can only be skipped on its own page",
+			);
+		if (action === "previous" && !this.status.get(id)?.previousItem)
+			throw new CommandError("no-previous", "Nothing came before this");
+		this.stopped.delete(id);
+		this.takeOver(id);
+		this.control(id, action === "next" ? { action, key } : { action });
 	}
 
 	/**
@@ -896,6 +957,7 @@ export class WebWidgetService {
 				...(web.decl.mobile ? { mobile: true } : {}),
 				// Hidden in the background; the renderer reports a frame again when it is open.
 				frame: open ? (this.frames.get(w.id) ?? null) : null,
+				...(this.silenced.has(w.id) ? { muted: true } : {}),
 				...(control ? { control } : {}),
 				...(this.navs.has(w.id) ? { nav: this.navs.get(w.id)! } : {}),
 			};
@@ -910,6 +972,7 @@ export class WebWidgetService {
 				this.controls.delete(id);
 				this.navs.delete(id);
 				this.stopped.delete(id);
+				this.silenced.delete(id);
 			}
 		// A background view ends when its time runs out, without any report to say so.
 		this.clock.clearTimeout(this.recheck);
@@ -956,6 +1019,14 @@ export function positionUrl(
 	if (strip) u.searchParams.delete(position.param);
 	else u.searchParams.set(position.param, String(Math.floor(seconds)));
 	return u.toString();
+}
+
+/** The item a page shows, by its address without the position, or null when it shows none. */
+function itemOf(
+	decl: WebWidgetDecl,
+	url: string | null | undefined,
+): string | null {
+	return url && decl.position ? positionUrl(url, decl.position, 0, true) : null;
 }
 
 function paramOf(url: string, name: string): number {
