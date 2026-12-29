@@ -17,7 +17,8 @@ rules. Each works without the other.
 
 ## Status
 
-Approved. Nothing is built. Voice and the avatar may ship in any release and do not
+Approved. Of what it needs, the hub can [skip and mute what plays](#skipping-and-muting). Nothing else is
+built. Voice and the avatar may ship in any release and do not
 hold up v1 (design 12). The decisions are in:
 
 - [ADR-047](../adr/ADR-047-voice-through-a-plugin.md): how voice reaches the core;
@@ -62,7 +63,7 @@ are [in its guide](https://github.com/Chris-McQuiggan/Seneschal/blob/dev/protoco
 | "Pause", "carry on", "stop"                  | `core.media.pause`, `core.media.resume`, `core.media.stop` | `media.pause`, `media.play`, `media.stop` | What plays on the hub. "Carry on with my book" is for a book that was paused here. Otherwise the request goes on to a speaker in the room |
 | "Next song", "skip this", "previous track"   | `core.media.next`, `core.media.previous`                   | `media.next`, `media.previous`            | [What plays on the hub](#skipping-and-muting). Otherwise the request goes on, as above                                                    |
 | "Turn it up", "set the volume to 40 percent" | `core.volume.up`, `core.volume.down`, `core.volume.set`    | `audio.volume`                            | The hub's **Media** volume, while the hub plays. Never the alarms' or the master                                                          |
-| "Mute", "turn the sound back on"             | `core.volume.mute`, `core.volume.unmute`                   | `media.mute` (new)                        | [What plays on the hub](#skipping-and-muting), and never an alarm                                                                         |
+| "Mute", "turn the sound back on"             | `core.volume.mute`, `core.volume.unmute`                   | `media.mute`                              | [What plays on the hub](#skipping-and-muting), and never an alarm                                                                         |
 
 #### Skipping and muting
 
@@ -318,15 +319,15 @@ playing. A command added later says here what it sends.
 
 ## What it needs of Skyhold
 
-| Need                                                                                                         | Today                                                                                                                                                                                         |
-| ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Grants checked for the `voice` channel, as [ADR-047](../adr/ADR-047-voice-through-a-plugin.md) requires      | Checked for the `plugin` channel only                                                                                                                                                         |
-| Command results with a type, facts and, when several things fit, the choices                                 | A command that fails gives a code and an English sentence                                                                                                                                     |
-| For the plugin: the apps, lists, offers and results, and whether something plays, sounds or a recipe is open | The SDK offers none of these                                                                                                                                                                  |
-| A volume that can be raised and lowered                                                                      | `audio.volume` sets a level only                                                                                                                                                              |
-| Skipping whatever plays on the hub, without naming a speaker                                                 | The hub player's tracks and chapters, and a cast whose sender gave the next. For Music Assistant's queue the panel names the speaker, and the Watch app changes episode and channel by itself |
-| A mute for whatever plays on the hub, which the panel shows and can end                                      | Only the hub player can be muted, and nothing on the panel shows it                                                                                                                           |
-| A connection that pins a certificate and sends a token                                                       | The SDK's WebSocket can do neither                                                                                                                                                            |
+| Need                                                                                                         | Today                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| Grants checked for the `voice` channel, as [ADR-047](../adr/ADR-047-voice-through-a-plugin.md) requires      | Checked for the `plugin` channel only                                                                                          |
+| Command results with a type, facts and, when several things fit, the choices                                 | A command that fails gives a code and an English sentence                                                                      |
+| For the plugin: the apps, lists, offers and results, and whether something plays, sounds or a recipe is open | The SDK offers none of these                                                                                                   |
+| A volume that can be raised and lowered                                                                      | `audio.volume` sets a level only                                                                                               |
+| Skipping whatever plays on the hub, without naming a speaker                                                 | Built, for touch only: `media.next` and `media.previous` ([core contracts](../../packages/core/README.md#skipping-and-muting)) |
+| A mute for whatever plays on the hub, which the panel shows and can end                                      | Built, for touch only: `media.mute`                                                                                            |
+| A connection that pins a certificate and sends a token                                                       | The SDK's WebSocket can do neither                                                                                             |
 
 ## What it needs of Seneschal
 

@@ -12,9 +12,11 @@ export const SDK_API_VERSION = 1;
  * (ADR-031), a read-only connection test with unsaved settings. Minor 2: `signIn` (ADR-031) and
  * web widget declarations in `hello` (ADR-033). Minor 4: a result for each connection in `probe`.
  * Minor 5: `lookup`, choices for a settings form (ADR-031). Minor 6: `network`, the instance's
- * resolved network declaration, with `hello`, `probe`, `lookup` and `signIn` (ADR-035).
+ * resolved network declaration, with `hello`, `probe`, `lookup` and `signIn` (ADR-035). Minor 7:
+ * what a cast's sender queued next (`cast.queued`, `cast.skip`), and a web widget's `nextKey`
+ * (ADR-050).
  */
-export const SDK_API_MINOR = 6;
+export const SDK_API_MINOR = 7;
 
 export type JsonRpcId = string | number;
 
@@ -191,6 +193,13 @@ export interface WebWidgetDecl {
 	 * For example YouTube's `t` on `/watch`.
 	 */
 	position?: { param: string; paths?: string[] };
+	/**
+	 * The page's own keyboard shortcut for "play the next one" (needs `media`): a letter, with
+	 * `Shift+` where it takes one. The hub presses it when someone asks for the next one while the
+	 * page is what plays (ADR-050), and can then go back to the item before too, which it knows by
+	 * `position`. Without it the page cannot be skipped from the hub. Not used on a mobile site.
+	 */
+	nextKey?: string;
 	/**
 	 * The highest video resolution the page is offered, as the short edge in pixels (144 to
 	 * 4320). The shell's fixed preload declines larger formats when the page asks what it can

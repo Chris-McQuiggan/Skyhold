@@ -98,6 +98,7 @@ describe("plugin runtime", () => {
 		ctx.cast.load({ url: "u" } as never);
 		ctx.cast.transport({ action: "pause" } as never);
 		ctx.cast.volume({ level: 5 } as never);
+		ctx.cast.queued(true);
 		const methods = tr.sent.filter((s) => !("id" in s)).map((s) => s.method);
 		expect(methods).toEqual([
 			"state.update",
@@ -107,7 +108,11 @@ describe("plugin runtime", () => {
 			"cast.load",
 			"cast.transport",
 			"cast.volume",
+			"cast.queued",
 		]);
+		expect(tr.sent.find((s) => s.method === "cast.queued")!.params).toEqual({
+			next: true,
+		});
 		expect(tr.sent.find((s) => s.method === "health")!.params).toEqual({
 			status: "degraded",
 			reason: "Slow",
@@ -224,7 +229,9 @@ describe("plugin runtime", () => {
 		tr.push({ jsonrpc: "2.0", method: "hub.devices", params: { ids: ["a"] } });
 		await tr.request("hello", hello());
 		const status = vi.fn();
+		const skip = vi.fn();
 		p.context().cast.onStatus(status);
+		p.context().cast.onSkip(skip);
 		tr.push({ jsonrpc: "2.0", method: "hub.devices", params: { ids: ["a"] } });
 		tr.push({ jsonrpc: "2.0", method: "media.progress", params: { id: "m" } });
 		tr.push({
@@ -232,7 +239,9 @@ describe("plugin runtime", () => {
 			method: "cast.status",
 			params: { state: "playing" },
 		});
+		tr.push({ jsonrpc: "2.0", method: "cast.skip", params: {} });
 		await vi.waitFor(() => expect(status).toHaveBeenCalled());
+		expect(skip).toHaveBeenCalledTimes(1);
 		expect(onHubDevices).toHaveBeenCalledTimes(1);
 		expect(onProgress).toHaveBeenCalledWith({ id: "m" }, expect.anything());
 		expect((await tr.request("heartbeat")).result).toBe("ok");

@@ -450,6 +450,9 @@ describe("photos that move, and the timeline", () => {
 			title: "Video",
 			desired: "playing",
 		});
+		await frame().get("[data-media-mute]").trigger("click");
+		await settle();
+		expect(core.state.get("media.video.muted")).toBe(true);
 		await frame().get('button[aria-label="Previous photo"]').trigger("click");
 		await new Promise((r) => setTimeout(r, 50));
 		await settle();

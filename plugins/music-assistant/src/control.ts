@@ -2,7 +2,11 @@
  * Carrying out the `media.*` commands the core routes to a player (ADR-021), on the player's
  * active queue, and reading that queue (`media.queue`).
  */
-import type { MediaQueries, PluginDefinition } from "@skyhold/sdk";
+import {
+	PluginError,
+	type MediaQueries,
+	type PluginDefinition,
+} from "@skyhold/sdk";
 import type { Connection } from "./connection";
 import { mediaItem, type MaItem, type MaPlayer, type MaQueue } from "./mapping";
 import type { Players } from "./players";
@@ -33,12 +37,22 @@ export function createControl(conn: Connection, players: Players) {
 			});
 		};
 
+	const previous = queueCommand("player_queues/previous");
+
 	const commands: PluginDefinition["commands"] = {
 		"media.play": queueCommand("player_queues/play"),
 		"media.pause": queueCommand("player_queues/pause"),
 		"media.stop": queueCommand("player_queues/stop"),
 		"media.next": queueCommand("player_queues/next"),
-		"media.previous": queueCommand("player_queues/previous"),
+		"media.previous": async (args) => {
+			if ((args as { before?: boolean }).before !== true) return previous(args);
+			// Once an item has played for some seconds, Music Assistant's own `previous` starts it
+			// again, so the one before is asked for by its place in the queue.
+			const queue_id = await queueId(players.player(args));
+			const at = players.queues.get(queue_id)?.current_index;
+			if (!at) throw new PluginError("no-previous", "Nothing came before this");
+			await conn.cmd("player_queues/play_index", { queue_id, index: at - 1 });
+		},
 		"media.seek": queueCommand("player_queues/seek", (a) => ({
 			position: Math.round(Number(a.seconds)),
 		})),

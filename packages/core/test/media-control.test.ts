@@ -30,6 +30,7 @@ function plugin(players: MediaPlayer[], received: unknown[]): PluginDefinition {
 				"media.volume",
 				"media.enqueue",
 				"media.next",
+				"media.previous",
 			].map((c) => [c, handler(c)]),
 		),
 		start(ctx) {
@@ -232,8 +233,9 @@ describe("Whose stream an audio cast is", () => {
 	it("is the provider playing its own queue here, any plugin and not only the default one", async () => {
 		const idle = { id: "ma", players: [hub({ state: "idle" })] };
 		const other = { id: "other", players: [hub()] };
-		expect(await source([idle, other])).toEqual({ player: "other/hub" });
-		expect(await source([other, idle])).toEqual({ player: "other/hub" });
+		const found = { player: "other/hub", next: true, previous: true };
+		expect(await source([idle, other])).toEqual(found);
+		expect(await source([other, idle])).toEqual(found);
 	});
 
 	it("is nobody's without its own queue, a hub player, or a match in state", async () => {
@@ -243,7 +245,7 @@ describe("Whose stream an audio cast is", () => {
 		expect(await from(hub({ hub: false, room: true }))).toBeNull();
 		expect(await from(hub({ state: "paused" }))).toBeNull();
 		expect(await from(hub(), "stopped")).toBeNull();
-		expect(await from(hub({ state: "paused" }), "paused")).toEqual({
+		expect(await from(hub({ state: "paused" }), "paused")).toMatchObject({
 			player: "ma/hub",
 		});
 	});
@@ -268,6 +270,53 @@ describe("Whose stream an audio cast is", () => {
 					sources: { "media.library": { mode: "prefer", instances: ["kids"] } },
 				},
 			]),
-		).toEqual({ player: "kids/hub" });
+		).toMatchObject({ player: "kids/hub" });
+	});
+
+	it("is the queue in which the cast is skipped, for every speaker that plays it", async () => {
+		const skip = async (
+			players: MediaPlayer[],
+			commandId = "media.next",
+			from = "playing",
+		) => {
+			const { core, received } = await setup(players);
+			core.cast.receive("dlna", "cast.load", {
+				ref: "m1",
+				mediaClass: "audio",
+				sender: "Music",
+			});
+			core.cast.transport("play", undefined, "sender");
+			if (from === "paused") core.cast.transport("pause", undefined, "sender");
+			const r = await core.invoke(commandId, {}, ui);
+			core.stop();
+			return [r.status === "failed" ? r.code : r.status, ...received];
+		};
+		expect(await skip([hub()])).toEqual([
+			"ok",
+			["media.next", { player: "hub" }],
+		]);
+		// The one before, never this one from its start.
+		expect(await skip([hub()], "media.previous")).toEqual([
+			"ok",
+			["media.previous", { player: "hub", before: true }],
+		]);
+		expect(
+			await skip([hub({ state: "paused" })], "media.next", "paused"),
+		).toEqual(["ok", ["media.next", { player: "hub" }]]);
+		const group = player("downstairs", {
+			type: "group",
+			state: "playing",
+			ownSource: true,
+			members: ["hub", "kitchen"],
+		});
+		expect(await skip([hub({ activeGroup: "downstairs" }), group])).toEqual([
+			"ok",
+			["media.next", { player: "downstairs" }],
+		]);
+		expect(await skip([hub({ controls: { next: false } })])).toEqual([
+			"no-next",
+		]);
+		// Nobody's: only on to what its sender queued.
+		expect(await skip([hub({ ownSource: false })])).toEqual(["cannot-skip"]);
 	});
 });

@@ -200,13 +200,13 @@ Approved with D2 and D3 and listed in the design's v1 exposure table
 a `player` argument to the provider of that `media.players` id, and one without it to the hub's
 media session.
 
-| Command                                                 | Arguments                                                                                        | Exposure                                             | Behaviour                                                                                  |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `media.play`, `media.pause`, `media.stop`, `media.seek` | Existing arguments, plus `player?`                                                               | `ui`, `mqtt` (unchanged); with `player`, `ui` only   | On a player: resume, pause, stop, seek to seconds                                          |
-| `media.volume`                                          | `player`, `level` 0 to 100 or `muted`                                                            | `ui` ([ADR-036](../adr/ADR-036-sound-categories.md)) | Set the player's own volume, or mute. The hub's own Media volume is `audio.volume`         |
-| `media.next`, `media.previous`                          | `player?`                                                                                        | `ui`                                                 | Skip in the queue. Without `player`, on the hub's session when its source supports it      |
-| `media.enqueue`                                         | `player`, `item` (a `media.library` id), `mode`: `play` (default), `next` or `add`, `startItem?` | `ui`                                                 | `play` replaces the queue and starts; `next` inserts after the current item; `add` appends |
-| `media.shuffle`, `media.repeat`                         | `player`, `on` or `mode` (`off`, `one`, `all`)                                                   | `ui`                                                 | Change the player's queue settings                                                         |
+| Command                                                 | Arguments                                                                                        | Exposure                                             | Behaviour                                                                                                                                                                                                    |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `media.play`, `media.pause`, `media.stop`, `media.seek` | Existing arguments, plus `player?`                                                               | `ui`, `mqtt` (unchanged); with `player`, `ui` only   | On a player: resume, pause, stop, seek to seconds                                                                                                                                                            |
+| `media.volume`                                          | `player`, `level` 0 to 100 or `muted`                                                            | `ui` ([ADR-036](../adr/ADR-036-sound-categories.md)) | Set the player's own volume, or mute. The hub's own Media volume is `audio.volume`                                                                                                                           |
+| `media.next`, `media.previous`                          | `player?`                                                                                        | `ui`                                                 | Skip in the queue. Without `player`, skip [what plays on the hub](../../packages/core/README.md#skipping-and-muting): when that is a queue of this service, the queue itself, for every speaker of its group |
+| `media.enqueue`                                         | `player`, `item` (a `media.library` id), `mode`: `play` (default), `next` or `add`, `startItem?` | `ui`                                                 | `play` replaces the queue and starts; `next` inserts after the current item; `add` appends                                                                                                                   |
+| `media.shuffle`, `media.repeat`                         | `player`, `on` or `mode` (`off`, `one`, `all`)                                                   | `ui`                                                 | Change the player's queue settings                                                                                                                                                                           |
 
 - `player` and `item` ids carry the instance prefix (ADR-020); a command naming ids of two
   instances is refused.
@@ -303,7 +303,7 @@ source; tests record responses from 2.10.13.
 | Search and recent  | `music/search` (`search_query`, `media_types`, `limit`, `library_only`), `music/recently_played_items`                                                                                                |
 | Queue contents     | `player_queues/items` (`queue_id`, `limit` up to 500, `offset`)                                                                                                                                       |
 | Play an item       | `player_queues/play_media` (`queue_id`, `media` as a URI, `option`: `replace`, `next`, `add`; `start_item`)                                                                                           |
-| Transport          | `player_queues/play`, `pause`, `stop`, `next`, `previous`, `seek`, `shuffle`, `repeat`                                                                                                                |
+| Transport          | `player_queues/play`, `pause`, `stop`, `next`, `previous`, `play_index`, `seek`, `shuffle`, `repeat`                                                                                                  |
 | Volume             | `players/cmd/volume_set`, `players/cmd/volume_mute` (group players: `players/cmd/group_volume`)                                                                                                       |
 | Artwork            | HTTP `GET /imageproxy/<proxy_id>?size=<80\|160\|256\|512\|1024>&fmt=jpeg`                                                                                                                             |
 | Events             | `player_added`, `player_updated`, `player_removed`, `queue_updated`, `queue_items_updated`, `queue_time_updated`, `media_item_added`, `media_item_updated`, `media_item_deleted`, `providers_updated` |
@@ -400,7 +400,11 @@ against each new minimum version.
   id is random (read from the 2.10.13 source). With no match, or more than one, no player is taken
   to be the hub. `roomPlayer` is still chosen by hand.
 - **The hub's own session:** `media.*` commands without `player` act on it (a cast, video, web media
-  or the hub player); with nothing playing they fail with `nothing-playing`.
+  or the hub player); with nothing playing they fail with `nothing-playing`. While the hub plays a Music
+  Assistant queue, skipping moves that queue.
+- **The item before:** Music Assistant's own `previous` starts an item again once it has played for some
+  seconds, which is what the panel's button does. Someone who asks for the one before gets it by its
+  place in the queue (`player_queues/play_index`).
 - **UI:** the Now playing element and a T1 **Music** widget (browse by category, open items,
   search, play, play next and add to queue, a player bar with previous, play or pause, next,
   volume and **Playing on**), and Now playing in the dock whenever the layout does not show the

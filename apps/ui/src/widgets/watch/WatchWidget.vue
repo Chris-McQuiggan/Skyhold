@@ -20,6 +20,12 @@ import type {
 	VideoLibraryState,
 	VideoQueries,
 } from "@skyhold/sdk";
+import {
+	channelChoice,
+	itemChoice,
+	numbering,
+	type VideoChoice,
+} from "@skyhold/core";
 import { SkyButton, SkyIcon, SkyScrollArea, SkyTabs } from "@skyhold/ui-kit";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -31,14 +37,7 @@ import { useToast } from "../../toast";
 import ElementPlaceholder from "../ElementPlaceholder.vue";
 import TextField from "../TextField.vue";
 import { useSideNav, useWidget } from "../context";
-import {
-	detailOf,
-	formatClock,
-	isOn,
-	minutes,
-	numbering,
-	type WatchSnapshot,
-} from "./model";
+import { formatClock, isOn, minutes, type WatchSnapshot } from "./model";
 import { useVideoSession } from "./useVideoPlayback";
 import WatchContinue from "./WatchContinue.vue";
 import WatchGuide from "./WatchGuide.vue";
@@ -106,108 +105,72 @@ watch(
 	{ immediate: true },
 );
 
-const playingItem = ref<VideoItem | null>(null);
-const nextEpisode = ref<VideoItem | null>(null);
-
-async function play(
-	item: VideoItem,
-	startSec = 0,
-	tracks: { audioTrack?: number; subtitle?: number } = {},
+interface Tracks {
+	audioTrack?: number;
+	subtitle?: number;
+}
+async function start(
+	choice: VideoChoice,
+	more: Tracks & { startSec?: number } = {},
 ) {
-	playingItem.value = item;
-	const detail = detailOf(item);
 	const r = await invoke("video.play", {
 		widgetId: instance.value.id,
-		id: item.id,
-		title: item.name.slice(0, 200),
-		...(detail ? { detail: detail.slice(0, 200) } : {}),
-		...(item.poster ? { artworkUrl: item.poster.small } : {}),
-		...(startSec > 0 ? { startSec } : {}),
-		...tracks,
+		...choice,
+		...more,
 	});
-	if (r.status !== "ok")
-		return toast(t("widgets.watchView.errors.failed"), "watch");
-	save({
-		playing: {
-			id: item.id,
-			positionSec: startSec,
-			title: item.name,
-			...(detail ? { detail } : {}),
-		},
-	});
-	nextEpisode.value = null;
-	if (item.kind === "episode" && item.seasonId) {
-		const season = await query("video.library", "video.item", {
-			id: item.seasonId,
-		});
-		const list = season?.children ?? [];
-		const at = list.findIndex((e) => e.id === item.id);
-		nextEpisode.value =
-			at >= 0 ? (list.slice(at + 1).find((e) => e.playable) ?? null) : null;
-	}
+	if (r.status !== "ok") toast(t("widgets.watchView.errors.failed"), "watch");
 }
+const play = (item: VideoItem, startSec = 0) =>
+	start(itemChoice(item), startSec > 0 ? { startSec } : {});
+const playChannel = (c: Channel) => start(channelChoice(c));
 
-async function playChannel(c: Channel, audioTrack?: number) {
-	playingItem.value = null;
-	nextEpisode.value = null;
-	const detail = c.now?.title;
-	const r = await invoke("video.play", {
-		widgetId: instance.value.id,
-		id: c.id,
-		live: true,
-		title: c.name.slice(0, 200),
-		...(detail ? { detail: detail.slice(0, 200) } : {}),
-		...(c.logo ? { artworkUrl: c.logo.small } : {}),
-		...(audioTrack !== undefined ? { audioTrack } : {}),
-	});
-	if (r.status !== "ok")
-		return toast(t("widgets.watchView.errors.failed"), "watch");
-	save({ playing: { id: c.id, live: true, title: c.name } });
-}
-
-function changeChannel(step: 1 | -1) {
-	const list = channels.value;
-	const at = list.findIndex((c) => c.id === session.value?.id);
-	const next = list[(at + step + list.length) % list.length];
-	if (next) void playChannel(next);
-}
-
-function retry() {
-	const s = session.value;
-	const p = snap.value.playing;
-	if (!s || !p) return;
-	if (p.live) {
-		const c = channels.value.find((x) => x.id === p.id);
-		if (c) void playChannel(c);
-		return;
-	}
-	void play(
-		playingItem.value ?? {
-			id: p.id,
-			kind: "film",
-			name: p.title,
-			playable: true,
-		},
-		s.positionSec,
-	);
-}
-
-function changeTracks(choice: { audioTrack?: number; subtitle?: number }) {
+/** The same once more, from where it is: after a failure, or with other tracks. */
+function again(tracks: Tracks = {}) {
 	const s = session.value;
 	if (!s) return;
-	const audioTrack = choice.audioTrack ?? s.src?.audioTrack;
-	if (s.live) {
-		const c = channels.value.find((x) => x.id === s.id);
-		if (c) void playChannel(c, audioTrack);
-		return;
-	}
-	const item = playingItem.value;
-	if (!item) return;
-	void play(item, s.positionSec, {
+	const { id, title, detail, artworkUrl, live, positionSec } = s;
+	void start(
+		{
+			id,
+			title,
+			...(live ? { live } : {}),
+			...(detail ? { detail } : {}),
+			...(artworkUrl ? { artworkUrl } : {}),
+		},
+		{
+			...(!live && positionSec > 0 ? { startSec: positionSec } : {}),
+			...tracks,
+		},
+	);
+}
+function changeTracks(choice: Tracks) {
+	const audioTrack = choice.audioTrack ?? session.value?.src?.audioTrack;
+	again({
 		...(audioTrack !== undefined ? { audioTrack } : {}),
 		...(choice.subtitle !== undefined ? { subtitle: choice.subtitle } : {}),
 	});
 }
+
+// What plays here is part of the snapshot, whoever chose it: this app, or whoever asked for the
+// next one.
+watch(
+	() => (showPlayer.value ? session.value?.id : undefined),
+	() => {
+		const s = showPlayer.value ? session.value : null;
+		if (!s) return;
+		save({
+			playing: {
+				id: s.id,
+				title: s.title,
+				...(s.live
+					? { live: true }
+					: { positionSec: Math.floor(s.positionSec) }),
+				...(s.detail && !s.live ? { detail: s.detail } : {}),
+			},
+		});
+	},
+	{ immediate: true },
+);
 
 // The position is part of the snapshot, saved now and then while playing.
 let lastSaved = 0;
@@ -215,7 +178,8 @@ watch(
 	() => session.value?.positionSec,
 	(position) => {
 		const p = snap.value.playing;
-		if (!p || p.live || position === undefined) return;
+		if (!p || p.live || p.id !== session.value?.id || position === undefined)
+			return;
 		if (
 			Math.abs(position - (p.positionSec ?? 0)) < 15 &&
 			Date.now() - lastSaved < 15_000
@@ -228,7 +192,7 @@ watch(
 onBeforeUnmount(() => {
 	const p = snap.value.playing;
 	const s = session.value;
-	if (p && s && !p.live)
+	if (p && s && p.id === s.id && !p.live)
 		save({ playing: { ...p, positionSec: Math.floor(s.positionSec) } });
 });
 
@@ -481,18 +445,12 @@ const kidsTv = ref(false);
 	<div v-else-if="showPlayer" class="watch" :class="{ 'side-nav': sideNav }">
 		<WatchPlayer
 			:kids="kids"
-			:next-episode="
-				nextEpisode ? { id: nextEpisode.id, title: nextEpisode.name } : null
-			"
-			:can-channel="channels.length > 1"
 			@close="save({ playing: undefined })"
 			@guide="
-				invoke('media.stop', {});
+				invoke('video.media', { widgetId: instance.id, action: 'stop' });
 				save({ playing: undefined, tab: 'guide' });
 			"
-			@channel="changeChannel"
-			@play-next="nextEpisode && play(nextEpisode)"
-			@retry="retry"
+			@retry="again()"
 			@tracks="changeTracks"
 		/>
 	</div>

@@ -13,6 +13,7 @@ import { useNow } from "../../time";
 import { useWidget } from "../context";
 import SeekBar from "../music/SeekBar.vue";
 import { useVideoPlayback } from "../watch/useVideoPlayback";
+import MediaMuteButton from "../../MediaMuteButton.vue";
 import { useMediaVolume } from "../../mediaVolume";
 
 const props = defineProps<{ photo: PhotoDetail }>();
@@ -54,9 +55,15 @@ const position = computed(() => {
 			: 0;
 	return Math.min(duration.value, s.positionSec + since);
 });
+/** For this video, whatever else plays. */
+const control = (
+	action: "play" | "pause" | "stop" | "seek",
+	more: { seconds?: number } = {},
+) =>
+	void invoke("video.media", { widgetId: instance.value.id, action, ...more });
 function toggle() {
-	if (playing.value) return void invoke("media.pause", {});
-	if (started.value) return void invoke("media.play", {});
+	if (playing.value) return control("pause");
+	if (started.value) return control("play");
 	void invoke("video.play", {
 		widgetId: instance.value.id,
 		id: props.photo.id,
@@ -68,7 +75,7 @@ function toggle() {
 const media = useMediaVolume();
 // Going on to another photo, or away, ends it.
 onBeforeUnmount(() => {
-	if (started.value) void invoke("media.stop", {});
+	if (started.value) control("stop");
 	emit("playing", false);
 });
 </script>
@@ -100,7 +107,11 @@ onBeforeUnmount(() => {
 				:duration="duration"
 				:seekable="started"
 				times
-				@seek="(seconds) => invoke('media.seek', { seconds })"
+				@seek="(seconds) => control('seek', { seconds })"
+			/>
+			<MediaMuteButton
+				v-if="playing || (started && session?.muted)"
+				:muted="session?.muted === true"
 			/>
 			<input
 				v-if="started"

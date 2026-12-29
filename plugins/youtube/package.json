@@ -7,7 +7,7 @@
 	"skyhold": {
 		"apiVersion": {
 			"major": 1,
-			"minor": 2
+			"minor": 7
 		},
 		"provides": [],
 		"commandRequests": [],
@@ -69,6 +69,7 @@
 				"key": "youtube",
 				"name": "YouTube",
 				"icon": "video",
+				"nextKey": "Shift+N",
 				"startUrl": "https://www.youtube.com/",
 				"scope": {
 					"kind": "locked",

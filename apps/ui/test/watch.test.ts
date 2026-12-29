@@ -5,10 +5,12 @@ import type {
 	Programme,
 	VideoItem,
 } from "@skyhold/sdk";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buttonByText, mountApp, settle } from "./helpers";
 
 afterEach(() => {
+	vi.useRealTimers();
+	vi.restoreAllMocks();
 	document.body.innerHTML = "";
 });
 
@@ -378,6 +380,97 @@ describe("the Watch widget, browsing and playing", () => {
 		await buttonByText(frame() as never, "Play now").trigger("click");
 		await wait();
 		expect(core.state.get("media.video")).toMatchObject({ title: "Episode 2" });
+		core.stop();
+	});
+
+	it("plays the next episode by itself once the countdown is over", async () => {
+		const { frame, core } = await mount();
+		await tab(frame, "Series");
+		await buttonByText(frame() as never, "Puppy Days").trigger("click");
+		await wait();
+		await buttonByText(frame() as never, "Episode 1").trigger("click");
+		await wait();
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		(frame().get("video").element as HTMLVideoElement).dispatchEvent(
+			new Event("ended"),
+		);
+		await wait();
+		const title = () => core.state.get("media.video")!.title;
+		vi.advanceTimersByTime(9_000);
+		await wait(1);
+		expect(title()).toBe("Episode 1");
+		vi.advanceTimersByTime(1_000);
+		await wait();
+		expect(title()).toBe("Episode 2");
+		core.stop();
+	});
+
+	it("keeps up with someone who asks for the next one elsewhere", async () => {
+		const { frame, core } = await mount();
+		await tab(frame, "Series");
+		await buttonByText(frame() as never, "Puppy Days").trigger("click");
+		await wait();
+		await buttonByText(frame() as never, "Episode 1").trigger("click");
+		await wait();
+		const widgetId = frame().attributes("data-widget-id")!;
+		const kept = () =>
+			core.state.get(`widgets.instances.${widgetId}.snapshot.playing`);
+		expect(kept()).toMatchObject({ id: "dev/e1", title: "Episode 1" });
+		expect(
+			await core.invoke("media.next", {}, { channel: "ui", source: "ui" }),
+		).toMatchObject({ status: "ok" });
+		await wait();
+		expect(frame().get("[data-watch-player]").text()).toContain("Episode 2");
+		// What it offers to carry on with later.
+		expect(kept()).toMatchObject({ id: "dev/e2", title: "Episode 2" });
+		core.stop();
+	});
+
+	it("mutes a film beside its volume, and keeps the way back in sight", async () => {
+		const { frame, core } = await mount();
+		await tab(frame, "Films");
+		await buttonByText(frame() as never, "The Lighthouse Keeper").trigger(
+			"click",
+		);
+		await wait();
+		await frame().get('[data-watch="resume"]').trigger("click");
+		await wait();
+		const video = frame().get("video").element as HTMLVideoElement;
+		const bar = () => frame().get(".player__bar").element as HTMLElement;
+		await frame().get(".player__bar [data-media-mute]").trigger("click");
+		await wait(1);
+		expect(video.muted).toBe(true);
+		expect(frame().find(".player__muted").exists()).toBe(false);
+		// The buttons hide after a while; the one for the sound stays.
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		frame()
+			.get("[data-watch-player]")
+			.element.dispatchEvent(new Event("pointerdown"));
+		vi.advanceTimersByTime(4_000);
+		vi.useRealTimers();
+		await wait(1);
+		expect(bar().style.display).toBe("none");
+		await frame().get(".player__muted").trigger("click");
+		await wait(1);
+		expect(video.muted).toBe(false);
+		expect(frame().find(".player__muted").exists()).toBe(false);
+		core.stop();
+	});
+
+	it("says so when the next channel cannot be started", async () => {
+		const { frame, core, wrapper } = await mount();
+		await buttonByText(frame() as never, "News at Now").trigger("click");
+		await wait(3);
+		await buttonByText(
+			frame().get("[data-watch-programme]") as never,
+			"Watch",
+		).trigger("click");
+		await wait();
+		vi.spyOn(core.video, "skip").mockRejectedValue(new Error("away"));
+		await frame().get('[data-watch="channel-up"]').trigger("click");
+		await wait(2);
+		expect(wrapper.text()).toContain("That did not work. Try again.");
+		expect(core.state.get("media.video")).toMatchObject({ title: "One" });
 		core.stop();
 	});
 

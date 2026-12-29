@@ -31,6 +31,10 @@
  *   least the declaration's `minWidth` wide. Back and Forward run in the page's own history.
  * - A press or key in a page counts as touch for the return to the ambient view and display power
  *   (design 4.7), as a press on the renderer does: input to a view never reaches the renderer.
+ * - Going on to a page's next item presses the page's own key for it, after leaving a field that
+ *   would take the key as text, and works in a hidden view as well; going to the one before it goes
+ *   back in the page's history (ADR-050). Neither counts as touch. A page muted from the hub gets its
+ *   sound back only once it has been paused, where that is why the mute ended.
  * - A minimised web widget whose media plays keeps its view, hidden, until the core drops it from
  *   `widgets.web` (ADR-033); a media page is not throttled while hidden.
  * - Text (design 4.2, spike S1): while a text field in a shown page has focus after a person's
@@ -45,6 +49,7 @@ import {
 	volumeGain,
 	webInScope,
 	type Core,
+	type WebReport,
 	type WebStatus,
 	type WebView,
 } from "@skyhold/core";
@@ -303,6 +308,11 @@ export const TYPING_SCRIPT = `(() => {${FOCUSED}
 	seen.press = [];
 	return { editable, changed, pressed };
 })()`;
+/** Leave the focused field, so that a key goes to the page and not into the field's text. */
+export const LEAVE_FIELD_SCRIPT = `(() => {
+	const e = document.activeElement;
+	if (e && e !== document.body && e.blur) e.blur();
+})()`;
 /** Keep the field in sight once the keyboard has taken part of the page's height. */
 const REVEAL_SCRIPT = `(() => {${FOCUSED}
 	if (e && e.scrollIntoView) e.scrollIntoView({ block: "nearest" });
@@ -317,6 +327,12 @@ interface Live {
 	mutedByShell: boolean;
 	/** Muted because the volume bridge reached no media element (ADR-036). */
 	mutedForVolume: boolean;
+	/** Muted from the hub (`media.mute`). */
+	muted: boolean;
+	/** The last media action sent to the page; done once that has run. */
+	acting: Promise<void>;
+	/** The shell itself presses a key in the page. */
+	pressing: boolean;
 	instanceId: string;
 	/** It has played sound, so the volume bridge holds it. */
 	heard: boolean;
@@ -387,7 +403,7 @@ export function startWebViews(o: WebViewsOptions): { stop(): void } {
 		return ses;
 	};
 
-	const report = (widgetId: string, patch: Partial<WebStatus>) =>
+	const report = (widgetId: string, patch: WebReport) =>
 		core.web.report(widgetId, patch);
 
 	const host = (url: string) => {
@@ -423,10 +439,12 @@ export function startWebViews(o: WebViewsOptions): { stop(): void } {
 			if (!webInScope(url, spec.scope)) return;
 			// The frame's Back and Forward follow the page's own history.
 			const history = wc.navigationHistory;
+			const from = history.getEntryAtIndex(history.getActiveIndex() - 1)?.url;
 			report(widgetId, {
 				url,
 				canGoBack: history.canGoBack(),
 				canGoForward: history.canGoForward(),
+				cameFrom: from && webInScope(from, spec.scope) ? from : null,
 			});
 		};
 		wc.on("did-navigate", (_e, url) => {
@@ -444,9 +462,9 @@ export function startWebViews(o: WebViewsOptions): { stop(): void } {
 			if (isMainFrame) seen(url);
 		});
 		wc.on("input-event", (_e, input) => {
-			if (!TOUCH_INPUT.has(input.type)) return;
-			touched();
 			const l = live.get(widgetId);
+			if (l?.pressing || !TOUCH_INPUT.has(input.type)) return;
+			touched();
 			if (l) l.pressedAt = Date.now();
 		});
 		wc.on("page-title-updated", (_e, title) =>
@@ -537,6 +555,9 @@ export function startWebViews(o: WebViewsOptions): { stop(): void } {
 			navSeq: spec.nav?.seq ?? 0,
 			mutedByShell: false,
 			mutedForVolume: false,
+			muted: false,
+			acting: Promise.resolve(),
+			pressing: false,
 			instanceId: spec.instanceId,
 			heard: false,
 			volumeCheck: null,
@@ -606,7 +627,15 @@ export function startWebViews(o: WebViewsOptions): { stop(): void } {
 	};
 
 	const setMuted = (l: Live) =>
-		l.view.webContents.setAudioMuted(l.mutedByShell || l.mutedForVolume);
+		l.view.webContents.setAudioMuted(
+			l.mutedByShell || l.mutedForVolume || l.muted,
+		);
+
+	function mute(l: Live, muted: boolean): void {
+		if (l.muted === muted || l.view.webContents.isDestroyed()) return;
+		l.muted = muted;
+		setMuted(l);
+	}
 
 	async function holdVolume(widgetId: string, l: Live): Promise<void> {
 		const wc = l.view.webContents;
@@ -719,6 +748,25 @@ export function startWebViews(o: WebViewsOptions): { stop(): void } {
 		wc.sendInputEvent({ type: "keyUp", keyCode: typed.key });
 	};
 
+	/** Press a letter in a page, with Shift or without: "Shift+N". */
+	async function pressKey(l: Live, key: string): Promise<void> {
+		const wc = l.view.webContents;
+		try {
+			await wc.executeJavaScriptInIsolatedWorld(BRIDGE_WORLD, [
+				{ code: LEAVE_FIELD_SCRIPT },
+			]);
+		} catch {
+			// The page is between documents.
+		}
+		if (wc.isDestroyed() || wc.isCrashed()) return;
+		const keyCode = key.slice(-1);
+		const modifiers: Array<"shift"> = key.startsWith("Shift+") ? ["shift"] : [];
+		l.pressing = true;
+		for (const type of ["keyDown", "char", "keyUp"] as const)
+			wc.sendInputEvent({ type, keyCode, modifiers });
+		l.pressing = false;
+	}
+
 	async function control(
 		spec: WebView,
 		l: Live,
@@ -736,6 +784,16 @@ export function startWebViews(o: WebViewsOptions): { stop(): void } {
 				// The page is between documents.
 			}
 			void readState(spec.widgetId, l);
+			return;
+		}
+		if (c.action === "next" || c.action === "previous") {
+			if (c.action === "next") await pressKey(l, c.key);
+			else if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
+			// What it plays now is to be heard.
+			if (l.mutedByShell && !wc.isDestroyed()) {
+				l.mutedByShell = false;
+				setMuted(l);
+			}
 			return;
 		}
 		const action = c.action;
@@ -806,7 +864,15 @@ export function startWebViews(o: WebViewsOptions): { stop(): void } {
 			} else if (l.shown) l.view.setVisible((l.shown = false));
 			if (spec.control && spec.control.seq !== l.controlSeq) {
 				l.controlSeq = spec.control.seq;
-				void control(spec, l, spec.control);
+				l.acting = control(spec, l, spec.control);
+			}
+			if (spec.muted) mute(l, true);
+			else if (l.muted) {
+				const { widgetId } = spec;
+				void l.acting.then(() => {
+					if (live.get(widgetId) !== l) return;
+					if (!core.state.get("widgets.web")?.[widgetId]?.muted) mute(l, false);
+				});
 			}
 			if (spec.nav && spec.nav.seq !== l.navSeq) {
 				l.navSeq = spec.nav.seq;

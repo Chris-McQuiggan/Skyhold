@@ -2,7 +2,7 @@
  * Helpers for the Watch widget: guide geometry, labels and the resume snapshot. Times are
  * Temporal instants shown in the hub's time zone (ADR-007).
  */
-import type { Programme, VideoItem } from "@skyhold/sdk";
+import type { Programme } from "@skyhold/sdk";
 import { formatTime } from "../../time";
 
 /** The resume snapshot (design 4.2: 24 hours). Never a stream URL or a token. */
@@ -48,16 +48,6 @@ export function placement(
 export const isOn = (p: Programme, now: number) =>
 	Date.parse(p.start) <= now && Date.parse(p.end) > now;
 
-/** "S1 E3" for an episode or a season, empty otherwise. */
-export function numbering(i: VideoItem): string {
-	if (i.kind === "season" && i.seasonNumber !== undefined)
-		return `S${i.seasonNumber}`;
-	if (i.episodeNumber === undefined) return "";
-	return i.seasonNumber !== undefined
-		? `S${i.seasonNumber} E${i.episodeNumber}`
-		: `E${i.episodeNumber}`;
-}
-
 /** Whole minutes, at least 1. */
 export const minutes = (seconds: number) =>
 	Math.max(1, Math.round(seconds / 60));
@@ -68,11 +58,4 @@ export function formatClock(
 	timeZone: string,
 ): string {
 	return formatTime(Temporal.Instant.from(instant), locale, timeZone);
-}
-
-/** The second line for Now playing and the player: series and episode, or the channel. */
-export function detailOf(i: VideoItem): string | undefined {
-	if (i.kind === "episode" && i.seriesName)
-		return [i.seriesName, numbering(i)].filter(Boolean).join(" · ");
-	return undefined;
 }

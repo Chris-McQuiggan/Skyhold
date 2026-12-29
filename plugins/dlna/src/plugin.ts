@@ -103,6 +103,7 @@ export function createDlnaPlugin(deps: DlnaDeps = {}): PluginDefinition {
 			onChange: (service) => gena?.changed(service),
 		});
 		ctx.cast.onStatus((status) => renderer?.setStatus(status));
+		ctx.cast.onSkip(() => renderer?.advance());
 		server = createRendererServer({
 			uuid,
 			friendlyName: () => friendlyName,

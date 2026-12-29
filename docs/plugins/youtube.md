@@ -60,17 +60,18 @@ declarations, their scopes, their resume and hold behaviour and their instance s
 
 ### Declarations
 
-| Field                 | `youtube`                                                     | `youtube-kids`                                                |
-| --------------------- | ------------------------------------------------------------- | ------------------------------------------------------------- |
-| Default name and icon | YouTube                                                       | Kids TV                                                       |
-| Start URL             | `https://www.youtube.com/`                                    | `https://www.youtubekids.com/`                                |
-| Scope                 | `locked`, [YouTube origins](#scopes)                          | `locked`, [YouTube Kids origins](#scopes)                     |
-| Resume window         | 24 hours, page and playback position (design 4.2)             | 24 hours, page and playback position                          |
-| Hold                  | While playing (the shell's T3 default); not merely while open | While playing                                                 |
-| Media position        | URL parameter `t` (seconds) on `/watch` pages                 | `t` on `/watch`; whether YouTube Kids honours it is unchecked |
-| Pop-ups, downloads    | Denied (ADR-010 default)                                      | Denied                                                        |
-| Device permissions    | None requested; all denied by default                         | None requested                                                |
-| Fullscreen            | Scoped to the widget's bounds (design 4.2, spike S3)          | Scoped to the widget's bounds                                 |
+| Field                 | `youtube`                                                                     | `youtube-kids`                                                |
+| --------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Default name and icon | YouTube                                                                       | Kids TV                                                       |
+| Start URL             | `https://www.youtube.com/`                                                    | `https://www.youtubekids.com/`                                |
+| Scope                 | `locked`, [YouTube origins](#scopes)                                          | `locked`, [YouTube Kids origins](#scopes)                     |
+| Resume window         | 24 hours, page and playback position (design 4.2)                             | 24 hours, page and playback position                          |
+| Hold                  | While playing (the shell's T3 default); not merely while open                 | While playing                                                 |
+| Media position        | URL parameter `t` (seconds) on `/watch` pages                                 | `t` on `/watch`; whether YouTube Kids honours it is unchecked |
+| Next video            | Its own key, `Shift+N` ([ADR-050](../adr/ADR-050-reading-web-app-results.md)) | None: it cannot be skipped from outside the page              |
+| Pop-ups, downloads    | Denied (ADR-010 default)                                                      | Denied                                                        |
+| Device permissions    | None requested; all denied by default                                         | None requested                                                |
+| Fullscreen            | Scoped to the widget's bounds (design 4.2, spike S3)                          | Scoped to the widget's bounds                                 |
 
 ### Scopes
 
@@ -141,7 +142,7 @@ default sum.
   (design 4.7). A paused or idle YouTube page does not hold it;
   the periods then count from when it stopped. Taps and keys in the page count as touch.
 - Minimised or replaced while a video plays, it keeps playing in the background. Now playing and
-  the dock show it, with play, pause and stop, and tapping it opens the app again
+  the dock show it, with play, pause, stop and next, and tapping it opens the app again
   ([ADR-033](../adr/ADR-033-web-widget-views.md),
   accepted). Its view ends 10 minutes after a pause, or at once on Stop or Close.
 - Minimised or replaced, an instance is kept for 24 hours with its page and playback position, and
@@ -245,6 +246,10 @@ YouTube's player, and touch and layout are unverified.
 - **Position:** the media bridge reads the seconds played every 3 s. The core keeps them as `t` in
   the snapshot on `/watch`, rewriting it when they move by 10 s or more, so a resume within 24
   hours (including after a restart) starts up to about 10 s early.
+- **Next and previous:** next is the following video of a playlist, or else the one YouTube suggests.
+  Previous is offered only when the page has just come from another video, and goes back to that one.
+  Tried in Electron 45.2.3 while signed out, with the page on screen; not on the hub, and not in the
+  background.
 - **Hold:** a video the bridge sees playing holds the view, with sound or muted. A paused one, or
   YouTube's home page, does not.
 - **D8, 1080p:** the declarations set `maxVideoHeight: 1080`. The shell's fixed preload declines

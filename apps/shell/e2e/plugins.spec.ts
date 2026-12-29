@@ -702,3 +702,110 @@ test("a web app whose page cannot load says so, and shows it once it can", async
 		mealie.close();
 	}
 });
+
+/** Stands in for YouTube: silent videos, where Shift+N goes on to the next one. */
+const VIDEO_PAGE = `<!doctype html><title>YouTube</title><input id="search"><audio id="video" loop></audio><script>
+	const video = document.getElementById("video");
+	const wav = new Uint8Array(44 + 8000).fill(128);
+	const head = new DataView(wav.buffer);
+	[..."RIFF"].forEach((c, i) => (wav[i] = c.charCodeAt(0)));
+	[..."WAVEfmt "].forEach((c, i) => (wav[8 + i] = c.charCodeAt(0)));
+	[..."data"].forEach((c, i) => (wav[36 + i] = c.charCodeAt(0)));
+	head.setUint32(4, 36 + 8000, true);
+	head.setUint32(16, 16, true);
+	head.setUint16(20, 1, true);
+	head.setUint16(22, 1, true);
+	head.setUint32(24, 8000, true);
+	head.setUint32(28, 8000, true);
+	head.setUint16(32, 1, true);
+	head.setUint16(34, 8, true);
+	head.setUint32(40, 8000, true);
+	video.src = URL.createObjectURL(new Blob([wav], { type: "audio/wav" }));
+	const show = () => {
+		const title = "Video " + new URLSearchParams(location.search).get("v");
+		navigator.mediaSession.metadata = new MediaMetadata({ title });
+	};
+	const go = (n) => {
+		history.pushState({}, "", "/watch?v=" + n);
+		show();
+	};
+	addEventListener("popstate", show);
+	addEventListener("keydown", (e) => {
+		if (e.key === "N" && e.shiftKey && e.target === document.body)
+			go(1 + Number(new URLSearchParams(location.search).get("v")));
+	});
+</script>`;
+
+test("a web app goes on to its next video and back, and is muted, from Now playing", async () => {
+	const dataDir = mkdtempSync(join(tmpdir(), "skyhold-e2e-skip-"));
+	writeFileSync(
+		join(dataDir, "config.jsonc"),
+		JSON.stringify({
+			plugins: [{ instanceId: "youtube", plugin: "youtube", settings: {} }],
+		}),
+	);
+	const env: Record<string, string> = {
+		...(process.env as Record<string, string>),
+		SKYHOLD_DATA_DIR: dataDir,
+	};
+	delete env.ELECTRON_RUN_AS_NODE;
+	const app = await electron.launch({ args: [shellDir], env });
+	/** Runs in the web app's page, as a person who has touched it. */
+	const inPage = <T>(code: string) =>
+		app.evaluate(({ webContents }, js) => {
+			const wc = webContents
+				.getAllWebContents()
+				.find((w) => w.getURL().startsWith("https://www.youtube.com/"));
+			return wc?.executeJavaScript(js, true);
+		}, code) as Promise<T>;
+	const muted = () =>
+		app.evaluate(({ webContents }) =>
+			webContents
+				.getAllWebContents()
+				.find((w) => w.getURL().startsWith("https://www.youtube.com/"))
+				?.isAudioMuted(),
+		);
+	try {
+		const page = await app.firstWindow();
+		await app.evaluate(({ session }, html) => {
+			session
+				.fromPartition("persist:youtube")
+				.protocol.handle(
+					"https",
+					() =>
+						new Response(html, { headers: { "Content-Type": "text/html" } }),
+				);
+		}, VIDEO_PAGE);
+		await page.locator('[data-dock="apps"]').click({ timeout: 15_000 });
+		await page.locator('[data-app="web-youtube-youtube"]').click();
+		await page.locator('[data-target-id="zone:adult"]').click();
+		await expect
+			.poll(() => inPage("document.readyState"), { timeout: 15_000 })
+			.toBe("complete");
+		await inPage("go(1); video.play()");
+		const now = page.locator("[data-web-now-playing]");
+		await expect(now).toContainText("Video 1", { timeout: 15_000 });
+		const button = (name: string) =>
+			now.getByRole("button", { name, exact: true });
+		// Nothing came before the first one.
+		await expect(button("Previous")).toHaveCount(0);
+
+		// The key is not typed into the field that has the focus.
+		await inPage("document.getElementById('search').focus()");
+		await button("Next").click();
+		await expect(now).toContainText("Video 2", { timeout: 15_000 });
+		expect(await inPage("document.getElementById('search').value")).toBe("");
+		expect(await inPage("video.paused")).toBe(false);
+
+		await button("Media").click();
+		await now.getByRole("button", { name: "Mute" }).click();
+		await expect.poll(muted).toBe(true);
+		await button("Previous").click();
+		await expect(now).toContainText("Video 1", { timeout: 15_000 });
+		expect(await muted()).toBe(true);
+		await button("Turn the sound on").click();
+		await expect.poll(muted).toBe(false);
+	} finally {
+		await app.close();
+	}
+});

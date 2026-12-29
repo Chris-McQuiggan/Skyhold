@@ -8,6 +8,8 @@
  *   `seek` without a player reach it when it is the hub's session (MQTT too). Its loudness is
  *   the hub's Media volume and the item owner's level adjustment, applied by the renderer
  *   (ADR-036); `media.volume` with `player: "hub"` sets only its mute.
+ * - `media.next` and `media.previous` without a player go to the chapter or item beside the present
+ *   one (`skip`): never to its own start, and with none left it plays on.
  * - Containers are expanded with `media.tracks`. Streams come from `media.playback`, asked for
  *   again on a restart-seek. A failing stream is retried once, then skipped; three in a row stop.
  * - Spoken items : a rate per item, chapters for next and previous, and 5 s earlier
@@ -99,6 +101,7 @@ export interface HubPlayerState {
 	desired: "playing" | "paused";
 	positionSec: number;
 	measuredAt: number;
+	/** Until the sound is turned on again, the volume is changed or something else is played. */
 	muted: boolean;
 	repeat: "off" | "one" | "all";
 	/** The stream for the current item, when loaded. Never persisted. */
@@ -241,6 +244,17 @@ export class HubPlayerService {
 		return this.s.queue[this.s.index];
 	}
 
+	muted(): boolean {
+		return this.s.muted;
+	}
+
+	/** Mute what plays, or turn its sound on again (`media.mute`). */
+	setMuted(muted: boolean): void {
+		if (this.s.muted === muted) return;
+		this.s.muted = muted;
+		this.publish(false);
+	}
+
 	/**
 	 * Cleared from Now playing, or its Listen widget closed: the item's provider gets its place
 	 * (a spoken item's session closes), and the hub forgets the queue (ADR-021 D4).
@@ -259,6 +273,7 @@ export class HubPlayerService {
 		this.s.src = null;
 		this.s.desired = "paused";
 		this.s.state = "idle";
+		this.s.muted = false;
 		delete this.s.pauseReason;
 		this.pausedAt = null;
 		this.publish();
@@ -346,8 +361,11 @@ export class HubPlayerService {
 		return this.catching;
 	}
 
-	/** Keep the place of a paused item right while someone looks at it (`media.catch-up`). */
-	private async refreshPlace(): Promise<void> {
+	/**
+	 * Keep the place of a paused item right, without saying so: while someone looks at it
+	 * (`media.catch-up`), and before a skip that counts from it.
+	 */
+	private async refreshPlace(waitMs = RESUME_CHECK_MS): Promise<void> {
 		const item = this.current();
 		if (
 			item?.source !== "spoken" ||
@@ -357,7 +375,7 @@ export class HubPlayerService {
 			this.isKnown(item)
 		)
 			return;
-		const answer = await this.placeElsewhere(item, RESUME_CHECK_MS);
+		const answer = await this.placeElsewhere(item, waitMs);
 		if (
 			answer &&
 			this.current() === item &&
@@ -416,8 +434,8 @@ export class HubPlayerService {
 						"not-supported",
 						"Set the hub's Media volume instead",
 					);
-				if (typeof args.muted === "boolean") this.s.muted = args.muted;
-				return this.publish();
+				if (typeof args.muted === "boolean") this.setMuted(args.muted);
+				return;
 			case "media.next":
 				return this.next(true);
 			case "media.previous":
@@ -504,6 +522,13 @@ export class HubPlayerService {
 
 	private async playEntry(entry: string): Promise<void> {
 		const i = this.entryIndex(entry);
+		// Chosen to be heard.
+		this.s.muted = false;
+		await this.playAt(i);
+	}
+
+	/** Play the queue's item `i` from its start, or a spoken one from its provider's place. */
+	private async playAt(i: number): Promise<void> {
 		void this.progress("stopped");
 		this.s.index = i;
 		this.s.positionSec = 0;
@@ -654,6 +679,7 @@ export class HubPlayerService {
 			this.failures = 0;
 			this.retried = false;
 			this.pausedAt = null;
+			this.s.muted = false;
 			// Without a start, a spoken item starts where its provider says.
 			await this.load(startSec ?? 0, startSec === undefined);
 			const item = this.current();
@@ -798,6 +824,19 @@ export class HubPlayerService {
 		while (i < this.s.queue.length && this.s.queue[i]!.unplayable) i++;
 		if (i < this.s.queue.length) return i;
 		return this.s.repeat === "all" && this.s.queue.length ? 0 : -1;
+	}
+
+	/** The queue index before the current one, or -1 at the start. */
+	private preceding(): number {
+		const before = (from: number, down: number) => {
+			let i = from;
+			while (i > down && this.s.queue[i]!.unplayable) i--;
+			return i > down ? i : -1;
+		};
+		const i = before(this.s.index - 1, -1);
+		return i < 0 && this.s.repeat === "all"
+			? before(this.s.queue.length - 1, this.s.index)
+			: i;
 	}
 
 	private async loadSpoken(
@@ -1023,7 +1062,12 @@ export class HubPlayerService {
 		void this.progress("playing");
 	}
 
-	pause(reason: HubPlayerState["pauseReason"] = "hub"): void {
+	/** Pause for another hub source that started (ADR-022). */
+	pauseFor(reason: "other-source"): void {
+		this.pause(reason);
+	}
+
+	private pause(reason: HubPlayerState["pauseReason"] = "hub"): void {
 		if (this.endCheck()) {
 			this.s.state = this.s.queue.length ? "paused" : "idle";
 			if (reason === "doorbell") this.s.pauseReason = reason;
@@ -1050,6 +1094,7 @@ export class HubPlayerService {
 		this.s.state = this.s.queue.length ? "paused" : "idle";
 		// Its provider keeps a spoken item's place, and so does the hub.
 		if (this.current()?.source !== "spoken") this.s.positionSec = 0;
+		this.s.muted = false;
 		this.pausedAt = null;
 		this.publish();
 	}
@@ -1088,6 +1133,39 @@ export class HubPlayerService {
 		);
 	}
 
+	/**
+	 * Go to the chapter or item after the present one (1) or before it (-1), and play it: for
+	 * someone who asks for the next or the previous one without looking at the panel. "Previous" is
+	 * never the start of the present one, and with none left nothing changes. A paused book counts
+	 * from where it was last listened to, on whatever device (ADR-030).
+	 */
+	async skip(step: 1 | -1): Promise<void> {
+		const item = this.current();
+		if (!item)
+			throw new CommandError(
+				"nothing-playing",
+				"Nothing is playing on the hub",
+			);
+		await this.refreshPlace(ACTION_CHECK_MS);
+		// Replaced while it waited: the skip was for the other one.
+		if (this.current() !== item) return;
+		const c = item.spoken ? this.chapterAt(item, this.s.positionSec) : -1;
+		const chapter = c >= 0 ? item.chapters?.[c + step] : undefined;
+		if (chapter) {
+			await this.seekTo(chapter.startSec);
+			if (this.s.desired !== "playing") await this.begin(this.s.positionSec);
+			return;
+		}
+		const i = step > 0 ? this.following() : this.preceding();
+		if (i < 0)
+			throw step > 0
+				? new CommandError("no-next", "Nothing comes after this")
+				: new CommandError("no-previous", "Nothing came before this");
+		await this.playAt(i);
+		if (!this.s.src)
+			throw new CommandError("unavailable", "That cannot be played now");
+	}
+
 	private async next(user: boolean): Promise<void> {
 		const item = this.current();
 		if (user && item?.spoken && item.chapters?.length) {
@@ -1102,6 +1180,7 @@ export class HubPlayerService {
 			this.s.src = null;
 			this.s.state = "paused";
 			this.s.positionSec = 0;
+			this.s.muted = false;
 			return this.publish();
 		}
 		this.s.index = i;

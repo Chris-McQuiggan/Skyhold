@@ -87,8 +87,8 @@ in the widget ends the cast, and the sender sees it stopped. Closing the widget 
 
 **Media widget, cast view.** This shows artwork or video, the title, artist and album, and
 "Playing from <sender name>". It has play and pause, a seek bar when the duration is known, and
-volume up to the cast maximum. There is no next or previous unless the sender queued a next
-track. The sender's name is the SSDP or HTTP `User-Agent`, or the device's friendly name when
+volume with a mute. Now playing has a next button while the sender has queued a next track, and no
+previous one. The sender's name is the SSDP or HTTP `User-Agent`, or the device's friendly name when
 the sender is itself a UPnP device; failing that, its address.
 
 **One audible source.** A cast starting with sound pauses whatever had sound, and is paused by
@@ -146,8 +146,14 @@ No new commands, and no change to the exposure table.
 - With a `player` argument they act on a `media.players` speaker. Music Assistant lists the hub's
   renderer as a player, so the hub can be reached either way; the
   [Music Assistant plugin](music-assistant.md#mediaplayers-d1-adr-021) marks it "This hub".
-- `media.next` and `media.previous` act on a cast only when the sender queued a next URI; `next`
-  plays it early.
+- `media.next` plays the item that the sender queued (`SetNextAVTransportURI`) early. A sender that keeps
+  its queue to itself, as many phone apps do, can be skipped only where it plays from, and nobody can go back
+  to an item it has played. When the cast is the queue of a `media.players` provider, as from Music
+  Assistant, both act on that queue instead
+  ([core contracts](../../packages/core/README.md#skipping-and-muting)).
+- `media.mute` and the sender's mute are one and the same, so each shows the other's.
+- The buttons for a cast on the panel use the UI-only `cast.media`, which never reaches another
+  source.
 
 ## Configuration
 
@@ -244,14 +250,15 @@ Tests use recorded requests from Home Assistant, Music Assistant and BubbleUPnP.
 
 - **Plugin to core:**
   - `cast.load` with a media ref, the media class (`audio`, `video`, `image`), metadata (title,
-    artists, album, an artwork ref, duration), an optional next ref, and the sender's address
-    and name;
-  - `cast.transport`, one of `play`, `pause`, `stop`, `seek` with seconds, or `next`;
-  - `cast.volume`, with a level and mute.
+    artists, album, an artwork ref, duration), and the sender's address and name;
+  - `cast.transport`, one of `play`, `pause`, `stop`, or `seek` with seconds;
+  - `cast.volume`, with a level and mute;
+  - `cast.queued`: whether the sender has queued an item to follow this one, which the plugin keeps.
 - **Core to plugin:** `cast.status`, with the state (`playing`, `paused`, `stopped`,
   `transitioning`), position, duration, volume and mute, the reason for a pause (for example
-  `doorbell` or `other-source`), and errors. The plugin answers queries such as
-  `GetPositionInfo` and builds GENA events from it.
+  `doorbell` or `other-source`), whether it stopped because it played to its end (`ended`), and errors.
+  The plugin answers queries such as `GetPositionInfo` and builds GENA events from it. `cast.skip` asks it
+  to go on to the item the sender queued.
 - **Ask first (D1):** the plugin holds the cast as `transitioning` and asks the core with
   `cast.authorise`. The core shows the on-device prompt and answers.
 
@@ -459,8 +466,10 @@ Built in [`plugins/dlna`](../../plugins/dlna/), with the core's cast session
   cannot resolve to a forbidden address afterwards, and again after each redirect).
 - Media and artwork are proxied as media refs. A source without ranges or a size is relayed as an
   unbounded stream. `audio/x-flac` and `audio/x-wav` are served as `audio/flac` and `audio/wav`.
-- `SetNextAVTransportURI` is kept by the plugin, which loads the next item when the current one
-  ends, or on `Next`.
+- `SetNextAVTransportURI` is kept by the plugin, which loads the next item when the current one has
+  played to its end, on `Next`, and when someone skips on the hub. After a stop it loads nothing.
+- **Mute:** it stays for what the same sender plays within 30 seconds of its own stop, because some senders
+  stop between two tracks. Stopping on the hub ends it.
 - The core places video and pictures by the D2 rule (adult zone, then shared zone, never
   replacing a widget that holds the view), wakes the display, and opens the non-launchable
   Media widget (`cast`). Audio plays in a background player and shows in Now playing. The

@@ -2,9 +2,13 @@
  * The `cast-target` contract (design 4.6, DLNA plugin document "SDK contract"). A cast target
  * plugin feeds the hub's one media session; it provides no capability.
  *
- * Plugin to core (notifications): `cast.load`, `cast.transport`, `cast.volume`.
- * Core to plugin (notification): `cast.status`, which the plugin turns into its protocol's state
- * (for DLNA, GetPositionInfo answers and GENA events).
+ * Plugin to core (notifications): `cast.load`, `cast.transport`, `cast.volume`, `cast.queued`.
+ * Core to plugin (notifications): `cast.status`, which the plugin turns into its protocol's state
+ * (for DLNA, GetPositionInfo answers and GENA events), and `cast.skip`.
+ *
+ * What a sender queues is the plugin's to keep. It says with `cast.queued` whether something
+ * follows, loads that itself once a status says that the item played to its end (`ended`), and
+ * does so at once when the hub asks it to go on (`cast.skip`).
  *
  * Media and artwork are media refs the plugin serves through the media path (ADR-019); the core
  * never receives a sender's URL.
@@ -23,8 +27,6 @@ export interface CastLoad {
 	/** A media ref of the artwork. */
 	artworkRef?: string;
 	durationSec?: number;
-	/** The sender queued a next item (DLNA `SetNextAVTransportURI`). */
-	next?: { ref: string; mediaClass: CastMediaClass; title?: string };
 	/** Where a video or picture plays (DLNA D2): opened by the default rule, asked, or sound only. */
 	videoCasts?: CastVideoMode;
 	/** The most this cast's volume may be set to, from the sender or on the hub (D3). */
@@ -55,8 +57,12 @@ export type CastTransport =
 	| { action: "play" }
 	| { action: "pause" }
 	| { action: "stop" }
-	| { action: "seek"; seconds: number }
-	| { action: "next" };
+	| { action: "seek"; seconds: number };
+
+/** Whether the sender queued an item to follow this one; a new `cast.load` starts with none. */
+export interface CastQueued {
+	next: boolean;
+}
 
 export interface CastVolume {
 	/** 0–100: the cast's own volume, not the hub's output volume. */
@@ -76,8 +82,8 @@ export interface CastStatus {
 	pauseReason?: "doorbell" | "hub" | "other-source";
 	/** Why the cast stopped with an error, safe to show the sender. */
 	error?: string;
-	/** Whether a queued next item exists. */
-	hasNext: boolean;
+	/** Stopped because it played to its end: what the sender queued may follow. */
+	ended?: boolean;
 }
 
 const text = (v: unknown, max: number) =>
@@ -118,18 +124,6 @@ export function parseCastLoad(raw: unknown): CastLoad | null {
 		p.durationSec < 7 * 86_400
 	)
 		out.durationSec = p.durationSec;
-	const next = p.next as Record<string, unknown> | undefined;
-	const nextClass = mediaClass(next?.mediaClass);
-	if (
-		next &&
-		typeof next.ref === "string" &&
-		isMediaRef(next.ref) &&
-		nextClass
-	) {
-		out.next = { ref: next.ref, mediaClass: nextClass };
-		const nt = text(next.title, 200);
-		if (nt) out.next.title = nt;
-	}
 	return out;
 }
 
@@ -139,7 +133,6 @@ export function parseCastTransport(raw: unknown): CastTransport | null {
 		case "play":
 		case "pause":
 		case "stop":
-		case "next":
 			return { action: p.action };
 		case "seek":
 			return typeof p.seconds === "number" &&
@@ -150,6 +143,11 @@ export function parseCastTransport(raw: unknown): CastTransport | null {
 		default:
 			return null;
 	}
+}
+
+export function parseCastQueued(raw: unknown): CastQueued | null {
+	const p = raw as Record<string, unknown> | null;
+	return typeof p?.next === "boolean" ? { next: p.next } : null;
 }
 
 export function parseCastVolume(raw: unknown): CastVolume | null {

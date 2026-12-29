@@ -169,6 +169,7 @@ describe("v1 exposure table (design 4.1)", () => {
 		"media.stop": ["ui", "mqtt"],
 		"media.next": ["ui"],
 		"media.previous": ["ui"],
+		"media.mute": ["ui"],
 		"media.enqueue": ["ui"],
 		"media.shuffle": ["ui"],
 		"media.repeat": ["ui"],

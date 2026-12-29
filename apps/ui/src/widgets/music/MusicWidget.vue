@@ -42,6 +42,7 @@ import TextField from "../TextField.vue";
 import NowPlayingView from "./NowPlayingView.vue";
 import SeekBar from "./SeekBar.vue";
 import { clock, livePosition, usePlayers } from "./usePlayers";
+import MediaMuteButton from "../../MediaMuteButton.vue";
 import { useMediaVolume } from "../../mediaVolume";
 
 interface Snapshot {
@@ -109,6 +110,7 @@ const hubPlayer = computed<MediaPlayer>(() => {
 			: {}),
 		...(h ? { positionSec: h.positionSec, positionAt: h.measuredAt } : {}),
 		volume: mediaVolume.level.value,
+		muted: h?.muted === true,
 		repeat: h?.repeat ?? "off",
 		controls: { next: true, previous: true, seek: true },
 	};
@@ -206,6 +208,14 @@ watch(volumeOpen, (on) => {
 onBeforeUnmount(() =>
 	document.removeEventListener("pointerdown", outsideVolume, true),
 );
+/** What plays on this hub can be muted; one touch turns the sound on again. */
+const hubMuted = computed(
+	() => shown.value?.id === "hub" && shown.value.muted === true,
+);
+function volume() {
+	if (hubMuted.value) void mediaVolume.mute(false);
+	else volumeOpen.value = !volumeOpen.value;
+}
 function setVolume(level: number) {
 	if (shown.value?.id === "hub") return void mediaVolume.set(level);
 	void control("media.volume", { level });
@@ -515,13 +525,15 @@ const shownList = computed(() =>
 					@click="control('media.next')"
 				/>
 				<SkyButton
-					icon="speaker"
+					:icon="hubMuted ? 'speakerOff' : 'speaker'"
 					icon-only
-					:label="t('widgets.media.volume')"
-					:aria-expanded="volumeOpen"
+					:label="
+						hubMuted ? t('widgets.media.unmute') : t('widgets.media.volume')
+					"
+					:aria-expanded="hubMuted ? undefined : volumeOpen"
 					:disabled="!shown || stale"
 					data-music-volume
-					@click.stop="volumeOpen = !volumeOpen"
+					@click.stop="volume"
 				/>
 				<SkyButton
 					icon="speakers"
@@ -538,6 +550,11 @@ const shownList = computed(() =>
 				data-music-volume-panel
 				@click.stop
 			>
+				<MediaMuteButton
+					v-if="shown.id === 'hub' && (hubMuted || shown.state === 'playing')"
+					:muted="hubMuted"
+					@mute="volumeOpen = false"
+				/>
 				<SkySlider
 					class="music__volume-slider"
 					:value="shown.volume ?? 0"

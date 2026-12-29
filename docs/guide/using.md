@@ -93,6 +93,16 @@ Only one thing plays with sound at a time: starting something new pauses what wa
 says what paused it. Music and books keep playing when you close their app. You can cast to the
 hub from a phone or from Home Assistant: look for "Skyhold" in the list of devices to play on.
 
+Now playing, on the home screen or in the dock, has the buttons for what plays:
+
+- **Pause**, and **Next** and **Previous** where there is something to go to. With several speakers
+  playing the same music, they are for all of them. Some phone apps keep their list of songs to
+  themselves, so what they play can only be skipped on the phone.
+- The **volume**, with **Mute** beside it. A mute is only for what plays just then. The next song stays
+  quiet too, but the sound comes back when you change the volume or start something else. The volume
+  button shows when the sound is off, and a tap turns it on. It never applies to timers or the
+  doorbell.
+
 ## Drawing
 
 **Draw** is a whiteboard for a finger or a pen, and the pen's other end erases. Only one pen

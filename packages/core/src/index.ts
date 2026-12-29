@@ -57,6 +57,12 @@ export * from "./services/audio-processing";
 export * from "./services/cast";
 export * from "./services/hub-player";
 export * from "./services/video";
+export {
+	channelChoice,
+	itemChoice,
+	numbering,
+	type VideoChoice,
+} from "./services/video-beside";
 export type {
 	LookupItem,
 	LookupParams,

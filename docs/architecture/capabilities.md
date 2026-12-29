@@ -87,7 +87,8 @@ The widget does not know or care which provider supplies the data.
   `player` argument ([ADR-021](../adr/ADR-021-media-players-and-commands.md)). A player's optional
   `controls` (`next`, `previous`, `seek`) say what its current source accepts; an absent field is
   unknown and the UI offers the control. Its optional `ownSource` says it is playing the provider's
-  own queue; absent means not known to be. A provider that marks the
+  own queue; absent means not known to be. `media.previous` with `before: true` asks for the item before
+  the present one, never for the present one from its start. A provider that marks the
   hub's player (`hub`) and sets it gets its app opened from Now playing when it streams to the hub,
   whichever plugin it is. Provider detail is
   in [the Music Assistant plugin](../plugins/music-assistant.md#capabilities).

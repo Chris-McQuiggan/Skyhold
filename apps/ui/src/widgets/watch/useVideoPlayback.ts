@@ -1,8 +1,8 @@
 /**
  * Plays the hub's native video session (`media.video`) in the Watch widget's `<video>` element
  * and reports back with the UI-only `video.report`. The element follows what the core asks for:
- * the stream (by generation), play or pause and seeks within a ranged stream. Its loudness is the
- * Media volume and the item's library instance's level adjustment (ADR-036). The
+ * the stream (by generation), play or pause, seeks within a ranged stream and mute. Its loudness is
+ * the Media volume and the item's library instance's level adjustment (ADR-036). The
  * core owns everything else: restarting a transcode to seek, freeing a tuner on pause, the
  * doorbell and the other hub sources (ADR-022).
  */
@@ -67,6 +67,7 @@ export function useVideoPlayback(
 			el.src = s.src.url;
 			el.load();
 		}
+		el.muted = s.muted;
 		if (s.seek && s.seek.seq !== seekSeq) {
 			seekSeq = s.seek.seq;
 			el.currentTime = s.seek.seconds;
