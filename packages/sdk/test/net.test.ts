@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { validateManifest } from "../src/manifest";
 import {
+	assertNetworkAllowed,
 	checkedFetch,
 	checkedWebSocket,
 	hostAllowed,
@@ -33,13 +34,18 @@ describe("network declarations (ADR-035)", () => {
 				},
 				{
 					url: "http://HA.local:8123/",
-					mirrors: ["https://a.example.net/x", "not a url"],
+					mirrors: [
+						"https://a.example.net/x",
+						"not a url",
+						"https://[2001:DB8::1]:8443",
+					],
 				},
 			),
 		).toEqual({
 			hosts: [
 				"ha.local",
 				"a.example.net",
+				"2001:db8::1",
 				"api.example.org",
 				"*.cdn.example.org",
 			],
@@ -90,6 +96,17 @@ describe("network declarations (ADR-035)", () => {
 		expect(hostAllowed({ hosts: [], lan: true }, "192.168.1.2")).toBe(true);
 		expect(hostAllowed({ hosts: [], lan: true }, "1.1.1.1")).toBe(false);
 		expect(hostAllowed({ hosts: [], any: true }, "1.1.1.1")).toBe(true);
+	});
+
+	it("allows an IPv6 address that a setting names, as its URL writes it", () => {
+		const url = "wss://[2001:db8::1]:8443";
+		installNetworkPolicy(
+			resolveNetwork({ network: [{ setting: "url" }] }, { url }),
+		);
+		expect(() => assertNetworkAllowed(url)).not.toThrow();
+		expect(() => assertNetworkAllowed("wss://[2001:db8::2]:8443")).toThrow(
+			NetworkRefused,
+		);
 	});
 
 	it("refuses and reports a fetch or WebSocket outside the policy; allows all without one", async () => {

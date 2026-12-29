@@ -1,0 +1,34 @@
+{
+	"purpose": "Das Panel per Sprache steuern, mit Seneschal, einem eigenen Sprachassistenten",
+	"help": {
+		"text": "In Seneschal die Seite „Display clients“ öffnen, angeben, wo dieses Panel steht, und „Pair“ wählen. Der Kopplungscode wird nur einmal gezeigt: hier einfügen."
+	},
+	"settings": {
+		"url": {
+			"title": "Adresse von Seneschal",
+			"description": "Aus dem Kopplungscode: die eigene Adresse von Seneschal, nicht die eines Reverse-Proxys."
+		},
+		"fingerprint": {
+			"title": "Fingerabdruck des Zertifikats",
+			"description": "Aus dem Kopplungscode. Ein Server mit einem anderen Zertifikat bekommt nichts gesendet."
+		}
+	},
+	"health": {
+		"notPaired": "Nicht gekoppelt: Dieses Panel in Seneschal auf der Seite „Display clients“ koppeln und den angezeigten Code einfügen",
+		"revoked": "Seneschal akzeptiert diese Kopplung nicht mehr: Das Panel auf der Seite „Display clients“ neu koppeln",
+		"otherCertificate": "Der Server, der geantwortet hat, hat ein anderes Zertifikat als das Seneschal, mit dem dieses Panel gekoppelt ist. Es wurde nichts gesendet. Wurde Seneschal neu eingerichtet, das Panel neu koppeln",
+		"alreadyConnected": "Seneschal hat bereits eine Verbindung mit diesem Kopplungscode oder von einem Hub mit demselben Namen. Neuer Versuch folgt",
+		"updateSkyhold": "Seneschal braucht Version {theirs} der gemeinsamen Verbindung, dieses Panel hat {ours}: Skyhold aktualisieren",
+		"updateSeneschal": "Dieses Panel braucht Version {ours} der gemeinsamen Verbindung, Seneschal hat {theirs}: Seneschal aktualisieren",
+		"unexpected": "Seneschal hat unerwartet geantwortet: {detail}"
+	},
+	"replies": {
+		"failed": "Auf dem Panel ist etwas schiefgegangen.",
+		"not_allowed": "Das ist hier nicht für die Sprachsteuerung freigegeben.",
+		"cannot_skip": "Was gerade läuft, lässt sich von hier aus nicht überspringen.",
+		"not_open": "{app} ist nicht geöffnet.",
+		"nothing_sounding": "Gerade ertönt nichts.",
+		"nothing_paused": "Es ist nichts pausiert.",
+		"not_muted": "Der Ton ist nicht stummgeschaltet."
+	}
+}

@@ -342,7 +342,9 @@ Notifications ([ADR-036](../adr/ADR-036-sound-categories.md)). That includes:
   offered for a new instance are the ones the build bundles (`config.read` returns them). A new
   instance's settings start as its plugin's defaults (`config.read` returns `defaults`, from the
   `skyhold.defaultSettings` block of each plugin's `package.json`). This happens only when the
-  instance is added; existing instances are never changed;
+  instance is added; existing instances are never changed. The grants a plugin asks for are listed in plain
+  words with their ids, and **Allow all of these** ticks them together when there are more than two. For a
+  voice assistant the page also says that whoever it hears can use them, and warns while none is ticked;
 - each instance's **Sound level** (`level`, 25 to 200 %, default 100,
   [ADR-036](../adr/ADR-036-sound-categories.md)), offered for plugins whose instances play on the
   hub (`config.read` returns them as `plays`): media they serve, casts or web widgets. It evens
@@ -416,7 +418,8 @@ Before saving a service URL or credential, **Test connection** asks the plugin t
 read-only request with the unsaved values, for example Home Assistant's `GET /api/`. It reports
 success, an authentication failure, a certificate error, or an unreachable host. It reuses each
 plugin's health probe through a new SDK request, `probe`, which runs in a short-lived instance
-that never joins the running hub. Nothing is saved, and the running instance is not touched.
+that never joins the running hub. Nothing is saved, and the running instance is not touched. A plugin may
+add a message to a success, which the page shows: Seneschal's says in which room it has the panel.
 
 `probe` is optional in the plugin SDK. A plugin without it shows "Test connection is not
 available for this plugin". Each plugin document has a short section saying what its probe
@@ -438,6 +441,12 @@ Its card then shows one row per connection, with the URL beside its key and a wa
 set without the other. **Save URLs** saves them all. Each row has its own **Test**, which sends only
 that connection's URL and key, as typed, and shows its result on the row. The hub refuses, before saving or testing, a
 connection URL whose origin is not the declared one.
+
+A plugin whose service gives a **pairing code** (SDK minor version 8) declares `pairing` in its manifest: what
+such a code starts with, and which of its parts are settings and which the key. The card then has a field for the
+code. A pasted code is taken apart in the browser at once: its parts fill the URL, the other settings and the
+key, and the field is emptied, because the code holds the key. One that belongs to another service, or that has
+a part missing, changes nothing, and the field says so.
 
 A plugin may also answer `lookup` (SDK minor version 5): choices for a settings form, such as
 stations matching a name, through `plugins.lookup`
@@ -466,7 +475,9 @@ value. It shows "set" or "not set", where the value comes from, and when it last
   instance. Its name is chosen from a list of the names the plugin reads that the instance does
   not have yet, or typed after choosing **Another name**. Nothing is chosen in advance.
   `credentials.status` returns `names`, from the `skyhold.credentials` block of each plugin's
-  `package.json`. A plugin that lists no names (DLNA) gets no form.
+  `package.json`, and `about`, what each plugin adds and where its keys come from. Both cover every plugin
+  the build bundles, so that the first instance of a service shows them before it is saved. A plugin that
+  lists no names (DLNA) gets no form.
 - Setting or clearing a credential needs re-auth. The value is sent once in the request body and
   is never logged or echoed back.
 

@@ -1,6 +1,7 @@
 import type {
 	PluginDefinition,
 	PluginContext,
+	PluginKind,
 	CastLoad,
 	CastStatus,
 } from "@skyhold/sdk";
@@ -11,7 +12,7 @@ import { makeCore, mqtt, ui } from "./helpers";
 
 afterEach(() => vi.useRealTimers());
 
-function castTarget(kinds: string[] = ["cast-target"]) {
+function castTarget(kinds: PluginKind[] = ["cast-target"]) {
 	let ctx: PluginContext | null = null;
 	const statuses: CastStatus[] = [];
 	/** How often the hub asked to go on to what the sender queued. */
@@ -30,7 +31,7 @@ function castTarget(kinds: string[] = ["cast-target"]) {
 	return { def, statuses, skips: () => skips, ctx: () => ctx! };
 }
 
-async function setup(kinds?: string[]) {
+async function setup(kinds?: PluginKind[]) {
 	const t = castTarget(kinds);
 	const core = makeCore({
 		pluginLauncher: inProcessLauncher({ dlna: () => t.def }),

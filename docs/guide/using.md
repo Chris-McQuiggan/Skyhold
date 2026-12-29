@@ -103,6 +103,25 @@ Now playing, on the home screen or in the dock, has the buttons for what plays:
   button shows when the sound is off, and a tap turns it on. It never applies to timers or the
   doorbell.
 
+## By voice
+
+If the administrator has connected a [voice assistant](services.md#voice-with-seneschal), say its wake word
+to the satellite in the room, and then for example:
+
+| For                                 | Say                                                                                          |
+| ----------------------------------- | -------------------------------------------------------------------------------------------- |
+| An app                              | "Open the calendar", "close that", "go back to the main screen"                              |
+| What plays on the hub               | "Pause", "carry on", "carry on with my book", "next song", "go back to the last one", "stop" |
+| Its volume                          | "Turn it up", "set the volume to 40 percent", "mute", "turn the sound back on"               |
+| A timer or the doorbell that sounds | "Stop", "be quiet"                                                                           |
+
+- An app opens beside one that someone is using, and never in its place. "Close that" closes the one that
+  was last touched or opened.
+- "Stop" ends a timer that rings. The doorbell goes quiet and stays on the screen, with its picture.
+- The volume is only that of what plays. Timers and the doorbell keep theirs.
+- When nothing plays on the hub, "pause" and "turn it up" are for a speaker in the room.
+- From another room, say where: "open the calendar in the kitchen".
+
 ## Drawing
 
 **Draw** is a whiteboard for a finger or a pen, and the pen's other end erases. Only one pen

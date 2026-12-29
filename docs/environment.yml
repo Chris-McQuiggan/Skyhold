@@ -103,6 +103,10 @@ production:
         - Immich
         - Audiobookshelf
         - TfL Unified API
+    plugin_providers_any_release:
+      required_for: respective_plugin_in_any_release
+      services:
+        - Seneschal
     plugin_providers_v2:
       required_for: respective_v2_plugin
       services:

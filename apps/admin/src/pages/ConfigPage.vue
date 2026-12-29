@@ -858,6 +858,7 @@ function addAllow() {
 					v-model="grantsText[p.instanceId]"
 					:instance-id="p.instanceId"
 					:requests="read.data.value?.requests?.[p.plugin] ?? []"
+					:voice="read.data.value?.voice?.includes(p.plugin)"
 					:network="read.data.value?.network?.[p.instanceId]"
 				/>
 				<InstanceMemory

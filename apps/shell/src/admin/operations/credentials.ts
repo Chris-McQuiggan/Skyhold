@@ -86,34 +86,36 @@ function credentialStatus(services: AdminServices) {
 		count: 0,
 		problem: "The credential store could not be opened",
 	};
-	// Per configured plugin, the key names it reads, which the admin remote suggests, and the
-	// connections it declares, each matching a URL setting to its key (ADR-031).
-	const shown = shownInstances(services, config.plugins);
+	// Of every plugin that can be added, since a new instance needs this before it is saved: the
+	// key names it reads, which the admin remote suggests, and the connections it declares, each
+	// matching a URL setting to its key (ADR-031).
+	const plugins = services.plugins.bundled();
 	const names = Object.fromEntries(
-		shown.flatMap((p) => {
-			const known = services.plugins.manifest?.(p.plugin)?.credentials;
-			return known ? [[p.plugin, known]] : [];
+		plugins.flatMap((id) => {
+			const known = services.plugins.manifest?.(id)?.credentials;
+			return known ? [[id, known]] : [];
 		}),
 	);
 	const connections = Object.fromEntries(
-		shown.flatMap((p) => {
-			const declared = services.plugins.manifest?.(p.plugin)?.connections;
-			return declared ? [[p.plugin, declared]] : [];
+		plugins.flatMap((id) => {
+			const declared = services.plugins.manifest?.(id)?.connections;
+			return declared ? [[id, declared]] : [];
 		}),
 	);
-	// What each plugin adds and where its key comes from, for its card.
+	// What each plugin adds, where its key comes from and its pairing codes, for its card.
 	const about = Object.fromEntries(
-		shown.flatMap((p) => {
-			const m = services.plugins.manifest?.(p.plugin);
+		plugins.flatMap((id) => {
+			const m = services.plugins.manifest?.(id);
 			// Its own text in further languages (ADR-035), chosen by the page.
-			const messages = services.plugins.messages?.(p.plugin) ?? {};
-			return m?.purpose || m?.help
+			const messages = services.plugins.messages?.(id) ?? {};
+			return m?.purpose || m?.help || m?.pairing
 				? [
 						[
-							p.plugin,
+							id,
 							{
 								...(m.purpose ? { purpose: m.purpose } : {}),
 								...(m.help ? { help: m.help } : {}),
+								...(m.pairing ? { pairing: m.pairing } : {}),
 								...(Object.keys(messages).length ? { messages } : {}),
 							},
 						],

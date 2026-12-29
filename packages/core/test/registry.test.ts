@@ -78,6 +78,40 @@ describe("CommandRegistry", () => {
 		});
 	});
 
+	it("requires one for a request by voice too, and one that names no plugin has none", async () => {
+		const r = registry();
+		r.register({
+			commandId: "test.say",
+			exposure: ["voice"],
+			args: {},
+			handler: () => "said",
+		});
+		const granted = new CommandRegistry(log, {
+			isGranted: (i, c) => i === "ha-1" && c === "test.say",
+		});
+		granted.register({
+			commandId: "test.say",
+			exposure: ["voice"],
+			args: {},
+			handler: () => "said",
+		});
+		const voice = (pluginInstanceId?: string) => ({
+			channel: "voice" as const,
+			source: "voice:x",
+			...(pluginInstanceId ? { pluginInstanceId } : {}),
+		});
+		expect(await r.invoke("test.say", {}, voice("ha-1"))).toMatchObject({
+			reason: "not-granted",
+		});
+		expect(await granted.invoke("test.say", {}, voice())).toMatchObject({
+			reason: "not-granted",
+		});
+		expect(await granted.invoke("test.say", {}, voice("ha-1"))).toEqual({
+			status: "ok",
+			value: "said",
+		});
+	});
+
 	it("reports handler errors without throwing", async () => {
 		const r = new CommandRegistry(log);
 		r.register({
@@ -140,13 +174,13 @@ describe("CommandRegistry", () => {
 describe("v1 exposure table (design 4.1)", () => {
 	// Mirrors the approved table. Changing an entry here needs the project owner's approval.
 	const APPROVED: Record<string, string[]> = {
-		"widget.open": ["ui", "mqtt"],
-		"widget.close": ["ui", "mqtt"],
+		"widget.open": ["ui", "mqtt", "voice"],
+		"widget.close": ["ui", "mqtt", "voice"],
 		"widget.focus": ["ui", "mqtt"],
 		"widget.fullscreen": ["ui", "mqtt"],
 		"widget.move": ["ui"],
 		"widget.resize": ["ui"],
-		"layout.apply": ["ui", "mqtt"],
+		"layout.apply": ["ui", "mqtt", "voice"],
 		"layout.edit": ["ui"],
 		"display.wake": ["ui", "mqtt"],
 		"display.sleep": ["ui", "mqtt"],
@@ -155,21 +189,22 @@ describe("v1 exposure table (design 4.1)", () => {
 		"timer.pause": ["ui", "mqtt"],
 		"timer.resume": ["ui", "mqtt"],
 		"timer.cancel": ["ui", "mqtt"],
-		"timer.dismiss": ["ui", "mqtt"],
+		"timer.dismiss": ["ui", "mqtt", "voice"],
 		"notify.raise": ["ui", "mqtt", "plugin"],
 		"notify.dismiss": ["ui", "mqtt"],
+		"notify.silence": ["ui", "voice"],
 		"entities.call": ["ui", "mqtt"],
-		"media.play": ["ui", "mqtt"],
-		"media.pause": ["ui", "mqtt"],
+		"media.play": ["ui", "mqtt", "voice"],
+		"media.pause": ["ui", "mqtt", "voice"],
 		"media.seek": ["ui", "mqtt"],
 		// ADR-036: a speaker's own volume, UI only; the hub's Media volume is `audio.volume`.
 		"media.volume": ["ui"],
-		// ADR-036: MQTT may set the Media category only, which the handler checks.
-		"audio.volume": ["ui", "mqtt"],
-		"media.stop": ["ui", "mqtt"],
-		"media.next": ["ui"],
-		"media.previous": ["ui"],
-		"media.mute": ["ui"],
+		// ADR-036, ADR-047: MQTT and voice may set the Media category only, which the handler checks.
+		"audio.volume": ["ui", "mqtt", "voice"],
+		"media.stop": ["ui", "mqtt", "voice"],
+		"media.next": ["ui", "voice"],
+		"media.previous": ["ui", "voice"],
+		"media.mute": ["ui", "voice"],
 		"media.enqueue": ["ui"],
 		"media.shuffle": ["ui"],
 		"media.repeat": ["ui"],

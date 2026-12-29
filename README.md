@@ -2,7 +2,7 @@
 
 Skyhold is a local-first, touch-driven household dashboard for a large shared display, in
 portrait or landscape: calendar, weather, timers, recipes, photos, music, lists and more, controlled by touch and
-MQTT. It runs as an Electron kiosk under sway on Debian or Raspberry Pi OS, takes its data from
+MQTT, and by voice with an assistant of your own. It runs as an Electron kiosk under sway on Debian or Raspberry Pi OS, takes its data from
 plugins (Home Assistant, Mealie, Immich, Music Assistant, Audiobookshelf and others), and is
 administered from a browser on the LAN.
 

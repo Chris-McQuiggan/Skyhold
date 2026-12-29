@@ -80,7 +80,7 @@ export const TOUCH_INPUT = new Set([
 	"rawKeyDown",
 	"keyDown",
 ]);
-/** Touch activity is reported at most this often, as the renderer does. */
+/** Touch activity in a page is reported at most this often, as the renderer does. */
 const TOUCH_REPORT_MS = 5_000;
 
 /** The isolated world the shell's own scripts run in; never the page's main world. */
@@ -365,11 +365,20 @@ export function startWebViews(o: WebViewsOptions): { stop(): void } {
 	const sessions = new Set<string>();
 	const log = core.log.child("web-views");
 	let touchedAt = 0;
-	const touched = () => {
+	let touchedIn = "";
+	const touched = (widgetId: string) => {
 		const now = Date.now();
-		if (now - touchedAt < TOUCH_REPORT_MS) return;
+		if (widgetId === touchedIn && now - touchedAt < TOUCH_REPORT_MS) return;
 		touchedAt = now;
+		touchedIn = widgetId;
 		void core.idle.touch();
+		// The renderer sees no press in a page, so the app that was used last is said here. That
+		// one has closed in the meantime is no harm.
+		void core.invoke(
+			"widget.focus",
+			{ widgetId },
+			{ channel: "ui", source: "web-views" },
+		);
 	};
 
 	/** Each partition's own user agent, and whether it is on its mobile site now. */
@@ -464,7 +473,7 @@ export function startWebViews(o: WebViewsOptions): { stop(): void } {
 		wc.on("input-event", (_e, input) => {
 			const l = live.get(widgetId);
 			if (l?.pressing || !TOUCH_INPUT.has(input.type)) return;
-			touched();
+			touched(widgetId);
 			if (l) l.pressedAt = Date.now();
 		});
 		wc.on("page-title-updated", (_e, title) =>
@@ -488,6 +497,15 @@ export function startWebViews(o: WebViewsOptions): { stop(): void } {
 				l.volumeCheck = null;
 			}
 		});
+		if (spec.media) {
+			// Known at once, not with the next poll: someone may say "pause" or "carry on" right after.
+			const read = () => {
+				const l = live.get(widgetId);
+				if (l) void readState(widgetId, l);
+			};
+			wc.on("media-started-playing", read);
+			wc.on("media-paused", read);
+		}
 		wc.on("render-process-gone", (_e, details) => {
 			log.warn("A web widget's page stopped", {
 				widgetId,
@@ -819,6 +837,7 @@ export function startWebViews(o: WebViewsOptions): { stop(): void } {
 			l.mutedByShell = false;
 			setMuted(l);
 		}
+		if (spec.media) void readState(spec.widgetId, l);
 	}
 
 	function remove(widgetId: string): void {

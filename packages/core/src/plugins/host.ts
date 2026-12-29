@@ -29,13 +29,16 @@ import {
 	JSON_RPC_ERRORS,
 	normaliseText,
 	parseJsonRpc,
+	PLUGIN_KINDS,
 	resolveNetwork,
+	type PluginKind,
 	type PluginManifest,
 } from "@skyhold/sdk";
 import type { Clock } from "../clock";
 import {
 	CommandError,
 	type CommandRegistry,
+	type CommandResult,
 	type PluginGrants,
 } from "../commands/registry";
 import type { Logger } from "../log";
@@ -154,8 +157,8 @@ export interface InstanceStatus {
 	media: boolean;
 	/** Commands the core may route to it (ADR-023, ADR-011). */
 	commands: string[];
-	/** Plugin kinds the core acts on (design 5): `cast-target`. */
-	kinds?: string[];
+	/** What it is, beyond a provider of data (design 5): a cast target, a voice assistant. */
+	kinds?: PluginKind[];
 	/** Wants `media.progress` for its items the hub player plays (ADR-030). */
 	progress?: boolean;
 	/** Marked restricted in the host configuration (ADR-029). */
@@ -502,6 +505,13 @@ export type Reply = {
 /** How long a command routed to a plugin may take. */
 export const PLUGIN_COMMAND_TIMEOUT_MS = 10_000;
 
+/** The voice channel is for voice assistants only (ADR-047). */
+const NOT_VOICE: CommandResult<never> = {
+	status: "rejected",
+	reason: "not-exposed",
+	message: "Only a voice assistant can ask by voice",
+};
+
 class Supervisor {
 	private conn: SdkConnection | null = null;
 	private generation = 0;
@@ -581,6 +591,7 @@ class Supervisor {
 		void this.request("hello", {
 			apiVersion: SDK_API_VERSION,
 			instanceId: this.config.instanceId,
+			hubId: this.host.hubId,
 			settings: this.config.settings,
 			credentials: this.config.credentials,
 			dataDir: this.config.dataDir,
@@ -621,9 +632,9 @@ class Supervisor {
 				commands: Array.isArray(hello.commands)
 					? hello.commands.filter((c) => typeof c === "string").slice(0, 100)
 					: [],
-				kinds: Array.isArray(hello.kinds)
-					? hello.kinds.filter((k) => k === "cast-target")
-					: [],
+				kinds: PLUGIN_KINDS.filter(
+					(k) => Array.isArray(hello.kinds) && hello.kinds.includes(k),
+				),
 				progress: hello.progress === true,
 				widgets: sanitizeTemplates(hello.widgets),
 				webWidgets: sanitizeWebWidgets(hello.webWidgets),
@@ -634,8 +645,9 @@ class Supervisor {
 					: {}),
 			});
 			this.host.shareHubDevices(this.config.instanceId);
-			if ((this.status.kinds ?? []).includes("cast-target"))
+			if (this.is("cast-target"))
 				this.host.onCastTarget(this.config.instanceId);
+			if (this.is("voice")) this.host.onVoiceAssistant(this.config.instanceId);
 			if (Array.isArray(hello.commandDecls))
 				this.host.registerPluginCommands(
 					this.config.pluginId,
@@ -670,6 +682,11 @@ class Supervisor {
 
 	notify(method: string, params: unknown): void {
 		this.conn?.send({ jsonrpc: "2.0", method, params });
+	}
+
+	/** Whether it said at its last start that it is of this kind. */
+	is(kind: PluginKind): boolean {
+		return this.status.kinds?.includes(kind) === true;
 	}
 
 	/** Media for this instance, while it is running and serves media. */
@@ -982,7 +999,7 @@ class Supervisor {
 			case "cast.transport":
 			case "cast.volume":
 			case "cast.queued": {
-				if (!(this.status.kinds ?? []).includes("cast-target")) {
+				if (!this.is("cast-target")) {
 					this.host.log.warn("A plugin that is not a cast target sent a cast", {
 						instanceId: id,
 					});
@@ -992,10 +1009,24 @@ class Supervisor {
 				return;
 			}
 			case "cast.authorise": {
-				const decision = (this.status.kinds ?? []).includes("cast-target")
+				const decision = this.is("cast-target")
 					? (this.host.onCastAuthorise?.(id, params) ?? Promise.resolve("none"))
 					: Promise.resolve("none");
 				void decision.then(reply);
+				return;
+			}
+			case "voice.invoke": {
+				if (this.is("voice")) {
+					void this.host
+						.onVoice(id, String(params.commandId), params.args)
+						.then(reply);
+					return;
+				}
+				this.host.log.warn(
+					"A plugin that is not a voice assistant asked for a command by voice",
+					{ instanceId: id },
+				);
+				reply(NOT_VOICE);
 				return;
 			}
 			case "command.invoke": {
@@ -1100,6 +1131,8 @@ export class PluginHost implements PluginGrants {
 		readonly clock: Clock,
 		readonly log: Logger,
 		readonly policy: SupervisionPolicy = DEFAULT_SUPERVISION,
+		/** The hub's own id, which plugins are told. */
+		readonly hubId = "skyhold",
 	) {
 		commands.setGrants(this);
 		capabilities.setRestriction(
@@ -1201,7 +1234,11 @@ export class PluginHost implements PluginGrants {
 			await this.oneShot(
 				config,
 				"probe",
-				{ settings: config.settings, credentials: config.credentials },
+				{
+					settings: config.settings,
+					credentials: config.credentials,
+					hubId: this.hubId,
+				},
 				timeoutMs,
 			),
 			"Test connection is not available for this plugin",
@@ -1328,12 +1365,18 @@ export class PluginHost implements PluginGrants {
 
 	/** A cast target instance has started; set by the core. */
 	onCastTarget: (instanceId: string) => void = () => {};
+	/** A voice assistant has started; set by the core. */
+	onVoiceAssistant: (instanceId: string) => void = () => {};
+	/** A voice assistant asks for a command for someone who spoke (ADR-047); set by the core. */
+	onVoice: (
+		instanceId: string,
+		commandId: string,
+		args: unknown,
+	) => Promise<CommandResult> = () => Promise.resolve(NOT_VOICE);
 
-	/** The running cast target instances. */
-	castTargets(): string[] {
-		return [...this.supervisors].flatMap(([id, s]) =>
-			(s.status.kinds ?? []).includes("cast-target") ? [id] : [],
-		);
+	/** The instances of a kind that have started. */
+	ofKind(kind: PluginKind): string[] {
+		return [...this.supervisors].flatMap(([id, s]) => (s.is(kind) ? [id] : []));
 	}
 
 	/**
@@ -1341,9 +1384,8 @@ export class PluginHost implements PluginGrants {
 	 * The grant comes only from the host configuration.
 	 */
 	mayStreamUnbounded(instanceId: string): boolean {
-		const s = this.supervisors.get(instanceId);
 		return (
-			(s?.status.kinds ?? []).includes("cast-target") ||
+			this.supervisors.get(instanceId)?.is("cast-target") === true ||
 			(this.configOf(instanceId)?.grants ?? []).includes("media:unbounded")
 		);
 	}
@@ -1355,7 +1397,7 @@ export class PluginHost implements PluginGrants {
 	 */
 	shareHubDevices(started: string): void {
 		const ids = [...this.supervisors.values()].flatMap((s) =>
-			s.status.castDeviceId && (s.status.kinds ?? []).includes("cast-target")
+			s.status.castDeviceId && s.is("cast-target")
 				? [s.status.castDeviceId]
 				: [],
 		);

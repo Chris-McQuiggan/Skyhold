@@ -160,6 +160,27 @@
 		"settings": "Other settings (JSON)",
 		"grants": "Core commands and permissions this instance may use",
 		"grantsNone": "This plugin asks for none.",
+		"grantsAll": "Allow all of these",
+		"grantWords": {
+			"widget-open": "Open an app",
+			"widget-close": "Close an app",
+			"layout-apply": "Go to the main screen",
+			"media-play": "Carry on with what is paused",
+			"media-pause": "Pause what is playing",
+			"media-stop": "Stop what is playing",
+			"media-next": "Skip to the next",
+			"media-previous": "Go back to the one before",
+			"media-mute": "Mute what is playing, and turn its sound on again",
+			"audio-volume": "Change the volume",
+			"timer-dismiss": "End a timer that is ringing",
+			"notify-silence": "Quiet the doorbell or another alarm that is sounding",
+			"notify-raise-interrupt": "Interrupt the screen, for the doorbell",
+			"media-unbounded": "Play media that has no known length, such as live TV"
+		},
+		"voice": {
+			"who": "This is a voice assistant. Whoever it hears can use what is ticked here: visitors, children and a television too.",
+			"nothing": "Nothing is ticked, so nothing can be done here by voice."
+		},
 		"grantNotRequested": "The plugin does not ask for this, so the hub ignores it. Untick it to save.",
 		"credentialsHint": "This instance's service URL, keys and tokens, and Test connection, are on the Credentials page.",
 		"testConnection": "Test connection",
@@ -321,7 +342,7 @@
 			"castMaxVolume": "Maximum cast volume (0–100)",
 			"castMaxHint": "The highest volume a phone, Music Assistant or another sender casting to the hub may set. 100 lets a sender use the full range.",
 			"remoteResumeMin": "Remote play and pause reach paused media for (minutes)",
-			"remoteResumeHint": "After this long paused, a book, cast or web app no longer takes Play or Pause from Home Assistant or MQTT that names no player, so an old pause does not take a command meant for something else. Its own app and Now playing on the panel still resume it. 15 to 120 minutes.",
+			"remoteResumeHint": "After this long paused, a book, cast or web app no longer takes a Play or Pause that names no player, from Home Assistant, MQTT or by voice, so an old pause does not take a command meant for something else. Its own app and Now playing on the panel still resume it, and so does asking for it by voice: “carry on with my book”. 15 to 120 minutes.",
 			"output": "Sound output",
 			"outputDevice": "Output",
 			"automatic": "Automatic (the system's choice)",
@@ -1144,7 +1165,14 @@
 		"signInAfterSave": "Save the page to sign in to this service.",
 		"keysUnsaved": "keys not saved",
 		"addKey": "Add this key",
-		"tookMs": "· {ms} ms"
+		"tookMs": "· {ms} ms",
+		"pairing": {
+			"code": "Pairing code",
+			"hint": "Paste the whole code. It fills in the address and the key below.",
+			"read": "The code is complete. Save changes to use it.",
+			"other": "This is not one of this service's pairing codes.",
+			"incomplete": "Part of this code is missing. Copy the whole of it."
+		}
 	},
 	"errors": {
 		"withProblems": "{message}: {problems}"

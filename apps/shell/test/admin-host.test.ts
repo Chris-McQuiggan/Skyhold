@@ -7,7 +7,13 @@ import type { HostConfig } from "../src/config";
 import { ConfigFile } from "../src/config-file";
 import { DEFAULT_UPDATE_REPOSITORY } from "../src/config";
 import { HOLD_MS, SESSIONS_DOC, SessionStore } from "../src/admin/sessions";
-import { harness, INITIAL, NEW_PASSWORD, type Harness } from "./admin-helpers";
+import {
+	harness,
+	INITIAL,
+	NEW_PASSWORD,
+	PAIRING,
+	type Harness,
+} from "./admin-helpers";
 
 let h: Harness;
 afterEach(() => h?.cleanup());
@@ -403,6 +409,7 @@ describe("grants from the manifest's requests (ADR-035)", () => {
 		};
 		expect(r.result.requests).toEqual({
 			"home-assistant": ["notify.raise", "timers.start"],
+			seneschal: ["widget.open"],
 		});
 	});
 
@@ -808,16 +815,24 @@ describe("credentials (write-only)", () => {
 				updatedAt: null,
 			},
 		]);
-		// The key names each configured plugin reads, for the admin remote to suggest.
+		// The key names each plugin reads, for the admin remote to suggest: also of one that has no
+		// instance, since the first needs them before it is saved.
 		expect(
 			(before.result as unknown as { names: Record<string, string[]> }).names,
-		).toEqual({ "home-assistant": ["token"] });
-		// What each plugin adds and where its key comes from, for its card.
+		).toEqual({
+			"home-assistant": ["token"],
+			jellyfin: ["accessToken", "token"],
+			mealie: ["token"],
+			seneschal: ["token"],
+			"uk-transit": ["railKey", "tflKey"],
+		});
+		// What each plugin adds, where its key comes from and its pairing codes, for its card.
 		expect((before.result as unknown as { about: unknown }).about).toEqual({
 			"home-assistant": {
 				purpose: "Home Assistant on the hub",
 				help: { text: "Create a token", url: "https://ha.test/docs" },
 			},
+			seneschal: { pairing: PAIRING },
 		});
 		const r = await h.op(s, "credentials.set", {
 			scope: "plugin:ha",
@@ -863,10 +878,19 @@ describe("configuration (R5)", () => {
 				envUrls: Record<string, string>;
 				plugins: string[];
 				defaults: Record<string, unknown>;
+				voice: string[];
 			};
 		};
 		expect(r.result.env).toEqual({ HA_URL: true });
-		expect(r.result.plugins).toEqual(["home-assistant", "jellyfin", "mealie"]);
+		expect(r.result.plugins).toEqual([
+			"home-assistant",
+			"jellyfin",
+			"mealie",
+			"seneschal",
+			"uk-transit",
+		]);
+		// Which act for whoever they hear, for the page to say so.
+		expect(r.result.voice).toEqual(["seneschal"]);
 		// A new instance's starting settings, for the plugins that declare them.
 		expect(r.result.defaults).toEqual({
 			"home-assistant": { calendarDays: 62 },

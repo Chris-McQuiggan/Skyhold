@@ -21,6 +21,12 @@ import { CredentialStore } from "../src/credentials/store";
 
 export const INITIAL = "initial-password-123";
 export const NEW_PASSWORD = "a much better password";
+/** What the harness's voice assistant says its pairing codes look like. */
+export const PAIRING = {
+	prefix: "seneschal:",
+	settings: ["url", "fingerprint"],
+	key: "token",
+};
 
 export interface Harness {
 	host: AdminHost;
@@ -219,7 +225,13 @@ export async function harness(
 			}),
 		},
 		plugins: {
-			bundled: () => ["home-assistant", "jellyfin", "mealie"],
+			bundled: () => [
+				"home-assistant",
+				"jellyfin",
+				"mealie",
+				"seneschal",
+				"uk-transit",
+			],
 			manifest: (id: string) =>
 				withApi(
 					id === "home-assistant"
@@ -269,7 +281,14 @@ export async function harness(
 												},
 											},
 										}
-									: undefined,
+									: id === "seneschal"
+										? {
+												kinds: ["voice" as const],
+												credentials: ["token"],
+												commandRequests: ["widget.open"],
+												pairing: PAIRING,
+											}
+										: undefined,
 				),
 			lookup: async (
 				id: string,

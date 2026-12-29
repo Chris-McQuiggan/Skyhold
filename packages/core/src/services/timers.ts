@@ -158,7 +158,8 @@ export class TimerService {
 		] as const) {
 			registry.register<{ timerId: string }, void>({
 				commandId: `timer.${name}`,
-				exposure: ["ui", "mqtt"],
+				// "Stop" ends a timer that rings (ADR-047); the rest follow ADR-049.
+				exposure: name === "dismiss" ? ["ui", "mqtt", "voice"] : ["ui", "mqtt"],
 				args: timerIdArgs,
 				handler: ({ timerId }) => fn(timerId),
 			});

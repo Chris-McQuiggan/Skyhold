@@ -795,6 +795,13 @@ export class WebWidgetService {
 		return w ? this.webOf(w)?.decl.nextKey : undefined;
 	}
 
+	/** What the media commands reach is a video, or sound only; undefined with neither. */
+	playingKind(): "music" | "video" | undefined {
+		const id = this.current();
+		if (!id) return undefined;
+		return this.status.get(id)?.video === false ? "music" : "video";
+	}
+
 	/** Stop one web widget's media: cleared from Now playing. */
 	stopMedia(widgetId: string): void {
 		this.media(widgetId, "stop");

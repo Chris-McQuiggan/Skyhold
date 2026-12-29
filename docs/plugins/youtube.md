@@ -243,9 +243,9 @@ YouTube's player, and touch and layout are unverified.
 - **Scopes** are exactly the starting lists in [Scopes](#scopes). Spike S4 did not record the
   sign-in flow's origins. An origin a real flow needs shows as blocked and can go in
   `extraOrigins` until the list is updated.
-- **Position:** the media bridge reads the seconds played every 3 s. The core keeps them as `t` in
-  the snapshot on `/watch`, rewriting it when they move by 10 s or more, so a resume within 24
-  hours (including after a restart) starts up to about 10 s early.
+- **Position:** the media bridge reads the seconds played every 3 s, and at once when something starts
+  or pauses. The core keeps them as `t` in the snapshot on `/watch`, rewriting it when they move by
+  10 s or more, so a resume within 24 hours (including after a restart) starts up to about 10 s early.
 - **Next and previous:** next is the following video of a playlist, or else the one YouTube suggests.
   Previous is offered only when the page has just come from another video, and goes back to that one.
   Tried in Electron 45.2.3 while signed out, with the page on screen; not on the hub, and not in the

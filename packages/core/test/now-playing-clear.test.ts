@@ -10,7 +10,9 @@ import { makeCore, mqtt, ui } from "./helpers";
 afterEach(() => vi.useRealTimers());
 
 const book: HubPlayerDocument = {
-	queue: [{ id: "abs/book1", title: "Book", spoken: true, rate: 1 }],
+	queue: [
+		{ id: "abs/book1", title: "Book", kind: "book", spoken: true, rate: 1 },
+	],
 	index: 0,
 	positionSec: 400,
 	repeat: "off",
@@ -104,7 +106,9 @@ describe("clearing paused media from Now playing", () => {
 		await wait(10);
 		core.state.set("media.hubPlayer", {
 			...core.state.get("media.hubPlayer"),
-			queue: [{ id: "abs/book2", title: "Next", spoken: true, rate: 1 }],
+			queue: [
+				{ id: "abs/book2", title: "Next", kind: "book", spoken: true, rate: 1 },
+			],
 			state: "paused",
 		});
 		expect(cleared(core)).toEqual([]);

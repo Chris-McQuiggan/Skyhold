@@ -1,0 +1,238 @@
+/**
+ * A stand-in for Seneschal: its side of the Surface API, over TLS as the real one, answering as
+ * its core does (`server/seneschal/transports/surface.py`). It checks everything it is sent, and
+ * keeps what was wrong in `problems`.
+ */
+import { createServer } from "node:https";
+import type { AddressInfo, Socket } from "node:net";
+import type { Duplex } from "node:stream";
+import { selfSigned } from "../../../packages/sdk/test/self-signed";
+import {
+	agree,
+	frame,
+	takeFrames,
+} from "../../../packages/sdk/test/websocket-frames";
+import {
+	commandProblems,
+	saidProblems,
+	schemaProblems,
+	type Command,
+	type Said,
+} from "./check";
+
+export const TOKEN = "a-token-of-this-panel";
+
+export interface Answer extends Said {
+	status: string;
+	[more: string]: unknown;
+}
+
+interface Message {
+	id?: number;
+	method?: string;
+	params?: Record<string, unknown>;
+	result?: Answer;
+	error?: { code: number; message: string };
+}
+
+const CHECKED: Record<string, string> = {
+	"commands.update": "CommandsUpdate",
+	"commands.availability": "Availability",
+	"lists.update": "ListsUpdate",
+};
+/** Updates taken at once, and a second after that. */
+const BURST = 20;
+const RATE = 10;
+
+export async function fakeSeneschal() {
+	const tls = selfSigned("seneschal.example");
+	const asked: Array<string | undefined> = [];
+	const hellos: Array<Record<string, unknown>> = [];
+	const problems: string[] = [];
+	const updates: string[] = [];
+	const received: string[] = [];
+	const waiting = new Map<number, (message: Message) => void>();
+	let socket: Duplex | undefined;
+	let lastId = 0;
+	let tokens = BURST;
+	let filled = Date.now();
+
+	const seneschal = {
+		settings: { url: "", fingerprint: tls.fingerprint },
+		/** The `Authorization` of each connection it was asked for. */
+		asked,
+		hellos,
+		/** What is wrong with anything it was sent. */
+		problems,
+		/** The methods of the updates it was sent, in order. */
+		updates,
+		/** Every message, as it came. */
+		received,
+		/** What it has been told, as it keeps it. */
+		commands: new Map<string, Command>(),
+		apps: [] as Array<{ value: string; names: string[] }>,
+		unavailable: {} as Record<string, Said>,
+		/** How it answers a hello, or an update, instead. */
+		refuse: null as null | {
+			code: number;
+			message: string;
+			data?: Record<string, unknown>;
+		},
+		refuseUpdate: null as null | { code: number; message: string },
+		/** What it answers instead of agreeing to a WebSocket. */
+		status: null as null | string,
+		place: {
+			satellite: { id: "sat-1", name: "Kitchen satellite" },
+			area: { id: "kitchen", name: "Kitchen" },
+		} as object,
+		connected: () => socket !== undefined,
+		/** How many connections there are, down to those that never got as far as a request. */
+		connections: () => open.size,
+		/** It is connected and has been told all that the panel can do. */
+		ready: () => socket !== undefined && updates.length >= 3,
+		/** Ask the panel for something, even something that it has not offered. */
+		ask(command: string, args: Record<string, unknown> = {}) {
+			const id = ++lastId;
+			send({
+				id,
+				method: "command.invoke",
+				params: { command, arguments: args },
+			});
+			return new Promise<Answer>((resolve, reject) => {
+				waiting.set(id, ({ result, error }) => {
+					if (!result) return reject(new Error(error?.message));
+					const declared = seneschal.commands.get(command);
+					problems.push(
+						...schemaProblems("CommandResult", result),
+						...(declared ? saidProblems(declared, result) : []),
+					);
+					resolve(result);
+				});
+			});
+		},
+		/** Send a message as it is. */
+		send: (message: object) => send(message),
+		/** The connection is gone, without a goodbye. */
+		drop: () => socket?.destroy(),
+		close: () =>
+			new Promise<void>((resolve) => {
+				server.close(() => resolve());
+				for (const one of open) one.destroy();
+			}),
+		listen: async (port = 0) => {
+			await new Promise<void>((resolve) =>
+				server.listen(port, "127.0.0.1", () => resolve()),
+			);
+			const { port: at } = server.address() as AddressInfo;
+			seneschal.settings.url = `wss://127.0.0.1:${at}`;
+			return at;
+		},
+	};
+
+	const send = (message: object) =>
+		socket?.write(frame(1, JSON.stringify({ jsonrpc: "2.0", ...message })));
+
+	function hello(id: number | undefined, params: Record<string, unknown>) {
+		hellos.push(params);
+		problems.push(...schemaProblems("Hello", params));
+		const { refuse } = seneschal;
+		if (refuse) {
+			send({ id, error: refuse });
+			socket?.end(frame(8, ""));
+			return;
+		}
+		send({
+			id,
+			result: { protocol: "0.2", core: "0.4.1", place: seneschal.place },
+		});
+	}
+
+	function update(method: string, params: Record<string, unknown>) {
+		const now = Date.now();
+		tokens = Math.min(BURST, tokens + ((now - filled) * RATE) / 1000);
+		filled = now;
+		if (tokens < 1) problems.push(`${method} came too soon`);
+		tokens -= 1;
+		updates.push(method);
+		problems.push(...schemaProblems(CHECKED[method]!, params));
+		if (method === "commands.update") {
+			const commands = params.commands as Command[];
+			problems.push(...commands.flatMap(commandProblems));
+			seneschal.commands = new Map(commands.map((c) => [c.id, c]));
+		} else if (method === "lists.update") {
+			const { app } = params.lists as {
+				app: { values: typeof seneschal.apps };
+			};
+			for (const { value, names } of app.values)
+				if (!names.length || names.some((n) => !n.trim() || n.length > 100))
+					problems.push(`${value} has a name that will not do`);
+			seneschal.apps = app.values;
+		} else {
+			const outcomes = params.outcomes as Record<string, Said>;
+			for (const [id, said] of Object.entries(outcomes))
+				problems.push(
+					...saidProblems(
+						seneschal.commands.get(id) ?? { id: `${id}, not declared` },
+						said,
+					),
+				);
+			seneschal.unavailable = outcomes;
+		}
+	}
+
+	function receive(text: string) {
+		received.push(text);
+		const message = JSON.parse(text) as Message;
+		problems.push(...schemaProblems("Envelope", message));
+		const { id, method, params = {} } = message;
+		if (method === undefined) return waiting.get(id!)?.(message);
+		if (method === "hello") return hello(id, params);
+		if (!CHECKED[method]) return problems.push(`It was sent ${method}`);
+		if (seneschal.refuseUpdate)
+			return send({ id, error: seneschal.refuseUpdate });
+		update(method, params);
+		send({ id, result: {} });
+	}
+
+	const server = createServer(tls);
+	const open = new Set<Socket>();
+	server.on("connection", (one: Socket) => {
+		open.add(one);
+		one.on("close", () => open.delete(one));
+	});
+	server.on("upgrade", (request, end: Duplex) => {
+		asked.push(request.headers.authorization);
+		end.on("error", () => {});
+		const refused =
+			seneschal.status ??
+			(request.headers.authorization === `Bearer ${TOKEN}` &&
+			request.url === "/api/surface"
+				? null
+				: "401 Unauthorized");
+		if (refused)
+			return end.end(`HTTP/1.1 ${refused}\r\nContent-Length: 0\r\n\r\n`);
+		socket = end;
+		let bytes: Buffer = Buffer.alloc(0);
+		end.on("data", (chunk: Buffer) => {
+			const { frames, rest } = takeFrames(Buffer.concat([bytes, chunk]));
+			bytes = rest;
+			for (const { op, payload } of frames)
+				if (op === 1) receive(payload.toString());
+				else if (op === 8) end.end(frame(8, payload));
+		});
+		end.on("close", () => {
+			if (socket !== end) return;
+			// It knows a panel only while that is connected.
+			socket = undefined;
+			seneschal.commands.clear();
+			seneschal.apps = [];
+			seneschal.unavailable = {};
+			updates.length = 0;
+		});
+		end.write(agree(String(request.headers["sec-websocket-key"])));
+	});
+	await seneschal.listen();
+	return seneschal;
+}
+
+export type FakeSeneschal = Awaited<ReturnType<typeof fakeSeneschal>>;

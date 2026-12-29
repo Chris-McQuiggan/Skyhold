@@ -40,17 +40,18 @@ and never lets the machine sleep. Use a wired network connection if you can.
 Skyhold shows the time, timers, drawing and a guest Wi-Fi code on its own. Everything else comes
 from services you run yourself, each connected through a plugin:
 
-| Service                                             | What it adds                                                                 |
-| --------------------------------------------------- | ---------------------------------------------------------------------------- |
-| [Home Assistant](https://www.home-assistant.io/)    | Weather, calendars, lights, presence, the doorbell and cameras, to-do lists  |
-| [Mealie](https://mealie.io/)                        | Recipes to cook from step by step, the meal plan and the shopping list       |
-| [Immich](https://immich.app/)                       | Family photos and a slideshow                                                |
-| [Music Assistant](https://www.music-assistant.io/)  | Music on the hub and the house's speakers                                    |
-| [Audiobookshelf](https://www.audiobookshelf.org/)   | Each person's audiobooks and podcasts, carrying on from where they left off  |
-| YouTube and YouTube Kids                            | Video, with separate accounts for adults and children                        |
-| UK Transit (TfL and National Rail)                  | Line status and live departures                                              |
-| An MQTT broker, such as Home Assistant's Mosquitto  | Automations: start timers, raise notifications, wake the screen, and more    |
-| Phones, Home Assistant or Music Assistant (casting) | Send music, video and pictures to the hub, which shows up as a DLNA renderer |
+| Service                                                   | What it adds                                                                 |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| [Home Assistant](https://www.home-assistant.io/)          | Weather, calendars, lights, presence, the doorbell and cameras, to-do lists  |
+| [Mealie](https://mealie.io/)                              | Recipes to cook from step by step, the meal plan and the shopping list       |
+| [Immich](https://immich.app/)                             | Family photos and a slideshow                                                |
+| [Music Assistant](https://www.music-assistant.io/)        | Music on the hub and the house's speakers                                    |
+| [Audiobookshelf](https://www.audiobookshelf.org/)         | Each person's audiobooks and podcasts, carrying on from where they left off  |
+| YouTube and YouTube Kids                                  | Video, with separate accounts for adults and children                        |
+| UK Transit (TfL and National Rail)                        | Line status and live departures                                              |
+| [Seneschal](https://github.com/Chris-McQuiggan/Seneschal) | Asking the panel for things by voice, with a voice satellite in the room     |
+| An MQTT broker, such as Home Assistant's Mosquitto        | Automations: start timers, raise notifications, wake the screen, and more    |
+| Phones, Home Assistant or Music Assistant (casting)       | Send music, video and pictures to the hub, which shows up as a DLNA renderer |
 
 Each is optional, and the panel hides apps for services that are not set up. See
 [Connecting services](services.md) for how to connect them.

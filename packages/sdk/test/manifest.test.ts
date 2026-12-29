@@ -150,6 +150,55 @@ describe("the manifest schema (ADR-035)", () => {
 	});
 });
 
+describe("pairing codes", () => {
+	const settings = {
+		type: "object",
+		additionalProperties: false,
+		properties: {
+			url: { type: "string" },
+			fingerprint: { type: "string" },
+		},
+	};
+	const pairing = {
+		prefix: "service:",
+		settings: ["url", "fingerprint"],
+		key: "token",
+	};
+
+	it("fill in settings and a key that the plugin has", () => {
+		expect(
+			problemsOf({
+				kinds: ["voice"],
+				settings,
+				credentials: ["token"],
+				pairing,
+			}),
+		).toEqual([]);
+		expect(
+			problemsOf({
+				settings,
+				pairing: { ...pairing, settings: ["url", "url", "room"] },
+			}),
+		).toEqual([
+			"skyhold.pairing.settings has duplicates",
+			"skyhold.pairing: room is not one of its settings",
+			"skyhold.pairing: token is not one of its credentials",
+		]);
+	});
+
+	it("begin with a word and a colon, to be told from any other text", () => {
+		for (const prefix of ["", ":", "service", "Service:", "https://"])
+			expect(
+				problemsOf({
+					settings,
+					credentials: ["token"],
+					pairing: { ...pairing, prefix },
+				}),
+				prefix,
+			).not.toEqual([]);
+	});
+});
+
 describe("settings schemas", () => {
 	const settings = {
 		type: "object",

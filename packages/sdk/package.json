@@ -9,7 +9,9 @@
 		".": "./src/index.ts",
 		"./disk-cache": "./src/disk-cache.ts",
 		"./schema": "./src/schema.ts",
-		"./node-http": "./src/node-http.ts"
+		"./node-http": "./src/node-http.ts",
+		"./pairing": "./src/pairing.ts",
+		"./secure-socket": "./src/secure-socket.ts"
 	},
 	"scripts": {
 		"typecheck": "tsc -p tsconfig.json",

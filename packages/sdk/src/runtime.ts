@@ -31,6 +31,7 @@ import {
 	type LookupParams,
 	type LookupResult,
 	type PluginHealth,
+	type PluginKind,
 	type MediaProgressParams,
 	type ProbeParams,
 	type ProbeResult,
@@ -39,6 +40,7 @@ import {
 	type TimersSuggestParams,
 	type WebWidgetDecl,
 } from "./protocol";
+import type { VoiceResult, VoiceState } from "./voice";
 
 export interface PluginTransport {
 	send(message: JsonRpcMessage): void;
@@ -80,6 +82,11 @@ export class PluginError extends Error {
 
 export interface PluginContext {
 	instanceId: string;
+	/**
+	 * The hub's own id: `instanceId` in config.jsonc, else its host name. No other hub in the
+	 * house should have the same, so a service can tell several apart by it.
+	 */
+	hubId: string;
 	settings: Record<string, unknown>;
 	credentials: Record<string, string>;
 	dataDir: string;
@@ -112,6 +119,16 @@ export interface PluginContext {
 		/** The session as the hub plays it. */
 		onStatus(listener: (status: CastStatus) => void): void;
 	};
+	/** For `voice` plugins (ADR-047): act for a person who spoke. */
+	voice: {
+		/**
+		 * Ask for a core command, which must be open to voice and granted to this instance. A
+		 * refusal or a failure is an answer; it rejects only when the hub cannot take the request.
+		 */
+		invoke(commandId: string, args?: unknown): Promise<VoiceResult>;
+		/** What can be offered: as it is now, once the hub has said so, and at each change. */
+		onState(listener: (state: VoiceState) => void): void;
+	};
 }
 
 export interface PluginDefinition {
@@ -135,8 +152,8 @@ export interface PluginDefinition {
 	) => Promise<WebPage | null> | WebPage | null;
 	/** Serves media refs this plugin issued (ADR-019). */
 	media?: MediaHandler;
-	/** Plugin kinds (design 5), for example `cast-target`. */
-	kinds?: string[];
+	/** Which of `PLUGIN_KINDS` it is (design 5). */
+	kinds?: PluginKind[];
 	/**
 	 * Configured widget templates (ADR-029): apps added for each new instance. A function works
 	 * them out from the instance's settings when `hello` arrives (a person's name, for example).
@@ -214,9 +231,17 @@ export function runPlugin(
 	>();
 	const notify = (method: string, params: unknown) =>
 		transport.send({ jsonrpc: "2.0", method, params });
+	const ask = (method: string, params: unknown) =>
+		new Promise<unknown>((resolve, reject) => {
+			const id = nextId++;
+			pending.set(id, { resolve, reject });
+			transport.send({ jsonrpc: "2.0", id, method, params });
+		});
 	let context: PluginContext | null = null;
 	const castListeners: Array<(status: CastStatus) => void> = [];
 	const skipListeners: Array<() => void> = [];
+	const voiceListeners: Array<(state: VoiceState) => void> = [];
+	let voiceState: VoiceState | null = null;
 	const { media } = definition;
 	if (media)
 		transport.onMediaChannel?.((channel) => new MediaServer(channel, media));
@@ -261,6 +286,7 @@ export function runPlugin(
 						);
 					const ctx: PluginContext = {
 						instanceId: params.instanceId,
+						hubId: params.hubId ?? "skyhold",
 						settings: params.settings,
 						credentials: params.credentials,
 						dataDir: params.dataDir,
@@ -289,33 +315,26 @@ export function runPlugin(
 							queued: (next) => notify("cast.queued", { next }),
 							onSkip: (listener) => void skipListeners.push(listener),
 							authorise: (request) =>
-								new Promise((resolve) => {
-									const rid = nextId++;
-									pending.set(rid, {
-										resolve: (v) => resolve(v as CastAuthoriseAnswer),
-										// An older host does not know the request: nobody answered.
-										reject: () => resolve("none"),
-									});
-									transport.send({
-										jsonrpc: "2.0",
-										id: rid,
-										method: "cast.authorise",
-										params: request,
-									});
-								}),
+								ask("cast.authorise", request).then(
+									(answer) => answer as CastAuthoriseAnswer,
+									// An older host does not know the request: nobody answered.
+									() => "none",
+								),
 							onStatus: (listener) => void castListeners.push(listener),
 						},
+						voice: {
+							invoke: (commandId, args) =>
+								ask("voice.invoke", {
+									commandId,
+									args,
+								}) as Promise<VoiceResult>,
+							onState: (listener) => {
+								voiceListeners.push(listener);
+								if (voiceState) listener(voiceState);
+							},
+						},
 						invoke: (commandId, args) =>
-							new Promise((resolve, reject) => {
-								const rid = nextId++;
-								pending.set(rid, { resolve, reject });
-								transport.send({
-									jsonrpc: "2.0",
-									id: rid,
-									method: "command.invoke",
-									params: { commandId, args },
-								});
-							}),
+							ask("command.invoke", { commandId, args }),
 					};
 					context = ctx;
 					const result: HelloResult = {
@@ -349,6 +368,10 @@ export function runPlugin(
 					return;
 				case "cast.skip":
 					for (const l of skipListeners) l();
+					return;
+				case "voice.state":
+					voiceState = m.params as VoiceState;
+					for (const l of voiceListeners) l(voiceState);
 					return;
 				case "capability.query": {
 					const { capability, query, params } =
@@ -393,6 +416,7 @@ export function runPlugin(
 						await definition.probe({
 							settings: params.settings ?? {},
 							credentials: params.credentials ?? {},
+							...(params.hubId ? { hubId: params.hubId } : {}),
 						}),
 					);
 				}

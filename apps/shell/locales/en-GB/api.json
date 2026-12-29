@@ -65,7 +65,7 @@
 		"plaintextUnreadable": "The unencrypted credential file could not be read",
 		"upgradeUnverified": "Moving credentials to encrypted storage could not be verified; the unencrypted file was kept",
 		"upgraded": "Credentials that were stored unencrypted are now encrypted. Flash storage may keep old copies, so consider replacing those tokens",
-		"acknowledge": "No key store is available, so credentials would be stored unencrypted. Acknowledge this first",
+		"acknowledge": "No key store is available, so credentials would be stored unencrypted. To allow that, choose Store credentials unencrypted on the Hub credentials page, then save again",
 		"invalidName": "That is not a valid credential name",
 		"invalidValue": "A credential must be between 1 byte and 16 KB"
 	},

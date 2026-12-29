@@ -14,14 +14,14 @@ Draft, awaiting approval | Approved | Built (v1, v2 or vx) | Experimental
 
 ## Manifest summary
 
-| Field             | Value                                                              |
-| ----------------- | ------------------------------------------------------------------ |
-| Kinds             | `datasource` \| `widget` \| `webwidget` \| `cast-target` \| …      |
-| Provides          | Capability IDs from the [catalog](../architecture/capabilities.md) |
-| Consumes          | Capability IDs, if any                                             |
-| Command requests  | Core commands needing a host grant, with argument limits, or none  |
-| Network           | Hosts contacted, as declared in the manifest's `network`           |
-| Runtime libraries | Third-party runtime dependencies (must satisfy design section 11)  |
+| Field             | Value                                                                    |
+| ----------------- | ------------------------------------------------------------------------ |
+| Kinds             | `datasource` \| `widget` \| `webwidget` \| `cast-target` \| `voice` \| … |
+| Provides          | Capability IDs from the [catalog](../architecture/capabilities.md)       |
+| Consumes          | Capability IDs, if any                                                   |
+| Command requests  | Core commands needing a host grant, with argument limits, or none        |
+| Network           | Hosts contacted, as declared in the manifest's `network`                 |
+| Runtime libraries | Third-party runtime dependencies (must satisfy design section 11)        |
 
 ## User experience
 
@@ -46,12 +46,15 @@ Its `settings` is a JSON Schema of an instance's settings (an object with
 `x-lookup` with the kind. The test above also checks the schema against settings that use every
 setting, as the plugin's own parser accepts them. Text in further languages goes in
 `locales/<tag>/plugin.json` beside `package.json` (vue-i18n JSON: `purpose`, `help.text`,
-`settings.<name>.title` and `.description`), with each tag listed in `locales`.
+`settings.<name>.title` and `.description`), with each tag listed in `locales`. The manifest itself is in
+English, so `en-GB` is not listed. Any other text people may read or hear, such as health reasons and a voice
+assistant's replies, is in `locales/en-GB/plugin.json` as well as in the other languages.
 
 Its `network` lists the hosts it contacts: host patterns, `{ "setting": "url" }` for the host of
 a URL setting, `lan` for devices on the home network and `*` for any host. The plugin reaches the
 network only through the SDK's `checkedFetch`, `checkedWebSocket` and `checkedRequest`
-(`@skyhold/sdk/node-http`), which refuse other hosts; the same test fails on direct use. For a
+(`@skyhold/sdk/node-http`), or `connectSecure` (`@skyhold/sdk/secure-socket`) for a WebSocket to a service with a
+certificate of its own, which refuse other hosts; the same test fails on direct use. For a
 JSON REST API, the SDK's `restClient` adds time limits and error kinds on top of `checkedFetch`.
 
 Its `memory` gives `limitMb`, above which the hub restarts an instance, and optionally `warnMb`;
@@ -77,6 +80,10 @@ the hub refuses a URL with another origin
 ([ADR-031](../adr/ADR-031-admin-remote.md)).
 `probe` then returns a result for each connection it tests. The card tests one connection at a
 time, by sending only that connection's key.
+
+If the service gives a pairing code, one line with its address, its key and perhaps more, the block declares
+`pairing`: the `prefix` that a code starts with, the `settings` it fills in and the `key` it holds, each a field
+of that name in the code. A code is the prefix and then JSON in base64url. The card takes a pasted one apart.
 
 A plugin whose settings need ids that only its service knows (stations, lines) may answer `lookup`
 and have a settings form on the Configuration page

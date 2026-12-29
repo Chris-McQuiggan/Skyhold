@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
  * A plugin instance's connection, on its card on the Configuration page (ADR-031, ADR-035): what
- * the service adds and where its keys come from, its URL (or each declared connection's URL and
- * key), its other keys, Test connection, and for a saved instance signing in and clearing a web
- * app's site data.
+ * the service adds and where its keys come from, the pairing code of a service that has them, its
+ * URL (or each declared connection's URL and key), its other keys, Test connection, and for a
+ * saved instance signing in and clearing a web app's site data.
  *
  * Nothing here saves on its own. URLs are settings, edited in the page's draft; keys typed here
  * wait in `pending` (a value, or null to clear) and go to the hub with the configuration, through
@@ -26,6 +26,7 @@ import { messagesFor, pluginText } from "../pluginText";
 import { saysText } from "../i18n";
 import { message } from "../use";
 import AboutService from "./AboutService.vue";
+import PairingCode from "./PairingCode.vue";
 import SignInCard from "./SignInCard.vue";
 import TestResult, { type TestState } from "./TestResult.vue";
 import WebDataCard from "./WebDataCard.vue";
@@ -129,6 +130,16 @@ const hasKey = (name: string) =>
 	pending.value[name] !== null &&
 	(!!pending.value[name] || row(name).source !== "missing");
 
+// ---- A pairing code --------------------------------------------------------------------
+const pairing = computed(() => about.value?.pairing);
+/** A code fills in what would be typed otherwise, and is saved with it. */
+function paired(settings: Record<string, string>, key: string) {
+	for (const [name, value] of Object.entries(settings))
+		emit("setting", name, value, true);
+	setPending(pairing.value!.key, key);
+	delete results[""];
+}
+
 // ---- Another key, by name -------------------------------------------------------------
 const NAME = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 const another = reactive({ name: "" });
@@ -176,9 +187,11 @@ async function test(c?: ManifestConnection) {
 		? c.url
 			? { [c.url]: props.setting(c.url).trim() }
 			: {}
-		: props.setting("url").trim()
-			? { url: props.setting("url").trim() }
-			: {};
+		: Object.fromEntries(
+				["url", ...(pairing.value?.settings ?? [])]
+					.map((name) => [name, props.setting(name).trim()])
+					.filter(([, value]) => value),
+			);
 	const keys = typedKeys();
 	const key = c && keys[c.key];
 	try {
@@ -190,7 +203,11 @@ async function test(c?: ManifestConnection) {
 			credentials: c ? (key ? { [c.key]: key } : {}) : keys,
 		});
 		results[at] = r.ok
-			? { state: "ok", ms: Math.round(performance.now() - started) }
+			? {
+					state: "ok",
+					ms: Math.round(performance.now() - started),
+					message: r.message,
+				}
 			: {
 					state: "failed",
 					message:
@@ -211,6 +228,7 @@ async function test(c?: ManifestConnection) {
 			"
 			:help="help('help', about?.help)"
 		/>
+		<PairingCode v-if="pairing" :pairing="pairing" @paired="paired" />
 
 		<template v-if="connections">
 			<fieldset

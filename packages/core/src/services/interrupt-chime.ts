@@ -50,6 +50,17 @@ export class InterruptChime {
 		];
 	}
 
+	/** It chimes now. */
+	sounds(): boolean {
+		return this.sounding !== null;
+	}
+
+	/** Quiet at once, and not heard again as the display's sound comes back (`notify.silence`). */
+	silence(): void {
+		this.unheard = null;
+		if (this.sounding) this.quiet();
+	}
+
 	/** The display is on again, with its sound as far as anyone can tell. */
 	outputBack(): void {
 		if (this.unheard) this.sound(this.unheard);

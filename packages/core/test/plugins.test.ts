@@ -316,8 +316,12 @@ describe("plugin host", () => {
 		});
 	});
 
-	it("sends each request the instance's network declaration, resolved against its settings (ADR-035)", async () => {
-		const sent: Array<{ method: string; params: { network?: unknown } }> = [];
+	it("sends each request the hub's id and the instance's network declaration, resolved against its settings (ADR-035)", async () => {
+		interface Params {
+			network?: unknown;
+			hubId?: string;
+		}
+		const sent: Array<{ method: string; params: Params }> = [];
 		const launcher = (): SdkConnection => {
 			const listeners: Array<(m: unknown) => void> = [];
 			return {
@@ -325,7 +329,7 @@ describe("plugin host", () => {
 					const msg = m as {
 						id: number | string;
 						method: string;
-						params: { network?: unknown };
+						params: Params;
 					};
 					sent.push(msg);
 					const result =
@@ -341,7 +345,10 @@ describe("plugin host", () => {
 				kill: () => {},
 			};
 		};
-		const core = makeCore({ pluginLauncher: launcher });
+		const core = makeCore({
+			pluginLauncher: launcher,
+			instanceId: "kitchen",
+		});
 		const manifest = {
 			apiVersion: { major: 1, minor: 0 },
 			network: [{ setting: "url" }, "lan"],
@@ -368,6 +375,7 @@ describe("plugin host", () => {
 			hosts: ["other.test"],
 			lan: true,
 		});
+		expect(sent.map((m) => m.params.hubId)).toEqual(["kitchen", "kitchen"]);
 	});
 
 	it("lists running processes, and restarts one over its memory limit through backoff (ADR-035)", async () => {

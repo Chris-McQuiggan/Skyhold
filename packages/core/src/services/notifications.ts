@@ -227,6 +227,8 @@ export class NotificationService {
 	/** Archives the oldest entry when it reaches the maximum age. */
 	private ageTimer: unknown = undefined;
 	private counter = 0;
+	/** Quiet the notifications that sound; false when none does. Set by the core. */
+	silence: () => boolean = () => false;
 
 	constructor(
 		private readonly state: StateTree,
@@ -274,6 +276,17 @@ export class NotificationService {
 				},
 			},
 			handler: ({ id, key }) => this.dismiss(id, key),
+		});
+		registry.register<Record<string, never>, void>({
+			commandId: "notify.silence",
+			// "Stop" for the doorbell or an alarm notification: its sound ends and it stays on
+			// screen, so that nobody loses the camera picture (ADR-047).
+			exposure: ["ui", "voice"],
+			args: { type: "object", additionalProperties: false, properties: {} },
+			handler: () => {
+				if (!this.silence())
+					throw new CommandError("nothing-sounding", "Nothing is sounding");
+			},
 		});
 		registry.register<{ id: string; actionId: string }, unknown>({
 			commandId: "notify.act",

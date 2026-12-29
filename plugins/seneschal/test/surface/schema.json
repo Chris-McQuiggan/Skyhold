@@ -1,0 +1,871 @@
+{
+	"$defs": {
+		"AcceptOffer": {
+			"description": "`offer.accept`, from the core: carry out an open offer.",
+			"properties": {
+				"id": {
+					"title": "Id",
+					"type": "string"
+				}
+			},
+			"required": ["id"],
+			"title": "AcceptOffer",
+			"type": "object"
+		},
+		"AssistantHeard": {
+			"description": "`assistant.heard`, from the core to captions clients: what someone just said where the client\nis, as it was understood. An `assistant.reply` of the same `turn` always follows.",
+			"properties": {
+				"text": {
+					"title": "Text",
+					"type": "string"
+				},
+				"turn": {
+					"title": "Turn",
+					"type": "integer"
+				}
+			},
+			"required": ["turn", "text"],
+			"title": "AssistantHeard",
+			"type": "object"
+		},
+		"AssistantReply": {
+			"description": "`assistant.reply`, from the core to captions clients: what the character is about to say,\nsent as soon as that is known. `text` is empty when it says nothing: there is then nothing to\nshow, nor any longer of what was heard.",
+			"properties": {
+				"listening": {
+					"default": false,
+					"title": "Listening",
+					"type": "boolean"
+				},
+				"text": {
+					"title": "Text",
+					"type": "string"
+				},
+				"turn": {
+					"title": "Turn",
+					"type": "integer"
+				}
+			},
+			"required": ["turn", "text"],
+			"title": "AssistantReply",
+			"type": "object"
+		},
+		"AssistantState": {
+			"description": "`assistant.state`, from the core to avatar, captions and media clients: what the assistant\nis doing where the client is. `speaking` starts when the satellite starts its reply, plus the\nclient's offset.",
+			"properties": {
+				"state": {
+					"enum": ["idle", "listening", "thinking", "speaking"],
+					"title": "State",
+					"type": "string"
+				}
+			},
+			"required": ["state"],
+			"title": "AssistantState",
+			"type": "object"
+		},
+		"AssistantWait": {
+			"description": "`assistant.wait`, from the core to the client whose own satellite is about to listen in case\nthere is more, if it said that it `ends_listening`. When nobody has begun to speak this long\nafter the satellite began to listen, the client ends that. Not sent with a question, whose\nanswer may take as long as the satellite allows.",
+			"properties": {
+				"seconds": {
+					"exclusiveMinimum": 0,
+					"maximum": 60,
+					"title": "Seconds",
+					"type": "number"
+				}
+			},
+			"required": ["seconds"],
+			"title": "AssistantWait",
+			"type": "object"
+		},
+		"Availability": {
+			"description": "`commands.availability`: the commands not available on the screen now. Each is in\n`outcomes`, with what the character answers in their own words, or in `unavailable`, with the\nclient's reason by locale, or in both: the reason is then for a character with no words for the\noutcome. Replaces the previous set.",
+			"properties": {
+				"outcomes": {
+					"additionalProperties": {
+						"$ref": "#/$defs/Said"
+					},
+					"default": {},
+					"maxProperties": 64,
+					"title": "Outcomes",
+					"type": "object"
+				},
+				"seq": {
+					"minimum": 0,
+					"title": "Seq",
+					"type": "integer"
+				},
+				"unavailable": {
+					"additionalProperties": {
+						"additionalProperties": {
+							"type": "string"
+						},
+						"type": "object"
+					},
+					"default": {},
+					"maxProperties": 64,
+					"title": "Unavailable",
+					"type": "object"
+				}
+			},
+			"required": ["seq"],
+			"title": "Availability",
+			"type": "object"
+		},
+		"CharacterInfo": {
+			"description": "`assistant.character`, from the core to avatar and captions clients: the character answering\nwhere the client is. Sent with each answer, again when that character changes, and to a client\nthat connects or is moved.",
+			"properties": {
+				"accent": {
+					"anyOf": [
+						{
+							"type": "string"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"default": null,
+					"title": "Accent"
+				},
+				"id": {
+					"title": "Id",
+					"type": "string"
+				},
+				"name": {
+					"title": "Name",
+					"type": "string"
+				},
+				"portrait": {
+					"anyOf": [
+						{
+							"type": "string"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"default": null,
+					"title": "Portrait"
+				}
+			},
+			"required": ["id", "name"],
+			"title": "CharacterInfo",
+			"type": "object"
+		},
+		"ClientList": {
+			"description": "A list's values. Those of the list `ITEMS` are what is on the screen to choose from, in\nthe order shown. A wildcard list takes any words instead, and needs a free-speech upstream STT\n(design 7.1); `ITEMS` cannot be one.",
+			"properties": {
+				"values": {
+					"default": [],
+					"items": {
+						"$ref": "#/$defs/ListValue"
+					},
+					"maxItems": 200,
+					"title": "Values",
+					"type": "array"
+				},
+				"wildcard": {
+					"default": false,
+					"title": "Wildcard",
+					"type": "boolean"
+				}
+			},
+			"title": "ClientList",
+			"type": "object"
+		},
+		"Command": {
+			"description": "A voice command the client offers (design 12), which Seneschal makes a tool. It is one of\n`ACTIONS`, by its ID alone: its words, its arguments and all else of it are then Seneschal's.\nOr it is the client's own, with sentences in hassil's template syntax to match it by: a\n`{name}` in one is one of the client's lists, filled by `lists.update`: see [ClientList].",
+			"properties": {
+				"arguments": {
+					"additionalProperties": {
+						"type": "string"
+					},
+					"default": {},
+					"maxProperties": 16,
+					"title": "Arguments",
+					"type": "object"
+				},
+				"description": {
+					"default": "",
+					"maxLength": 200,
+					"title": "Description",
+					"type": "string"
+				},
+				"id": {
+					"maxLength": 64,
+					"pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$",
+					"title": "Id",
+					"type": "string"
+				},
+				"outcomes": {
+					"default": [],
+					"items": {
+						"$ref": "#/$defs/CommandOutcome"
+					},
+					"maxItems": 16,
+					"title": "Outcomes",
+					"type": "array"
+				},
+				"passes": {
+					"default": false,
+					"title": "Passes",
+					"type": "boolean"
+				},
+				"person": {
+					"default": false,
+					"title": "Person",
+					"type": "boolean"
+				},
+				"sentences": {
+					"additionalProperties": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"default": {},
+					"maxProperties": 16,
+					"title": "Sentences",
+					"type": "object"
+				}
+			},
+			"required": ["id"],
+			"title": "Command",
+			"type": "object"
+		},
+		"CommandOutcome": {
+			"description": "An outcome of the client's own that a command's result may carry: its key in the characters'\nresponse packs (`OUTCOME`), its facts' types, and a neutral line per locale that the character\nsays when its pack has no line for the key (`{fact}` for a fact). The core adds `display`, the\nclient's name, and `room`, its room when known. `REPLIES` need no declaring.",
+			"properties": {
+				"facts": {
+					"additionalProperties": {
+						"$ref": "#/$defs/FactKind"
+					},
+					"default": {},
+					"maxProperties": 16,
+					"title": "Facts",
+					"type": "object"
+				},
+				"key": {
+					"maxLength": 64,
+					"pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+					"title": "Key",
+					"type": "string"
+				},
+				"lines": {
+					"additionalProperties": {
+						"type": "string"
+					},
+					"default": {},
+					"maxProperties": 16,
+					"title": "Lines",
+					"type": "object"
+				}
+			},
+			"required": ["key"],
+			"title": "CommandOutcome",
+			"type": "object"
+		},
+		"CommandResult": {
+			"description": "A client's answer to `command.invoke` or `offer.accept`:\n\n- `done`, with one of `REPLIES` or an outcome it declared, and its facts;\n- `shown`, with nothing to say;\n- `refused`, with such an outcome (`core.recipe.none_open`), its reason by locale, or both: the\n  reason is then for a character with no words for the outcome. The request goes no further;\n- `passed`, when the request was not for it after all, such as \"stop\" with nothing playing: it\n  goes on to whatever else could answer it, and the outcome or reason, if the client gives\n  one, is said only if nothing does;\n- `ask`, when several things fit: the character asks which of `choices` is meant, and the core\n  invokes the command again with the value of the one chosen as `argument`. An offer cannot ask.\n\nAn offer's result may name one of `REPLIES`, or an outcome declared on any of the client's\ncommands.",
+			"properties": {
+				"argument": {
+					"anyOf": [
+						{
+							"pattern": "^[a-z][a-z0-9_]{0,31}$",
+							"type": "string"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"default": null,
+					"title": "Argument"
+				},
+				"choices": {
+					"default": [],
+					"items": {
+						"$ref": "#/$defs/ListValue"
+					},
+					"maxItems": 10,
+					"title": "Choices",
+					"type": "array"
+				},
+				"facts": {
+					"additionalProperties": {
+						"$ref": "#/$defs/FactValue"
+					},
+					"default": {},
+					"maxProperties": 16,
+					"title": "Facts",
+					"type": "object"
+				},
+				"outcome": {
+					"anyOf": [
+						{
+							"maxLength": 64,
+							"pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$",
+							"type": "string"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"default": null,
+					"title": "Outcome"
+				},
+				"reason": {
+					"additionalProperties": {
+						"type": "string"
+					},
+					"default": {},
+					"maxProperties": 16,
+					"title": "Reason",
+					"type": "object"
+				},
+				"status": {
+					"enum": ["done", "shown", "refused", "passed", "ask"],
+					"title": "Status",
+					"type": "string"
+				}
+			},
+			"required": ["status"],
+			"title": "CommandResult",
+			"type": "object"
+		},
+		"CommandsUpdate": {
+			"description": "`commands.update`: commands added or changed, and IDs removed; with `replace`, the\ncommands are the whole set. The first after `hello` declares them.",
+			"properties": {
+				"commands": {
+					"default": [],
+					"items": {
+						"$ref": "#/$defs/Command"
+					},
+					"maxItems": 64,
+					"title": "Commands",
+					"type": "array"
+				},
+				"removed": {
+					"default": [],
+					"items": {
+						"type": "string"
+					},
+					"maxItems": 64,
+					"title": "Removed",
+					"type": "array"
+				},
+				"replace": {
+					"default": false,
+					"title": "Replace",
+					"type": "boolean"
+				},
+				"seq": {
+					"minimum": 0,
+					"title": "Seq",
+					"type": "integer"
+				}
+			},
+			"required": ["seq"],
+			"title": "CommandsUpdate",
+			"type": "object"
+		},
+		"ContextUpdate": {
+			"description": "`context.update`: what is on screen now, as argument values: a command's argument left\nout of a request is taken from here (\"close that\"). Replaces the previous context.",
+			"properties": {
+				"seq": {
+					"minimum": 0,
+					"title": "Seq",
+					"type": "integer"
+				},
+				"values": {
+					"additionalProperties": {
+						"$ref": "#/$defs/Value"
+					},
+					"default": {},
+					"maxProperties": 32,
+					"title": "Values",
+					"type": "object"
+				}
+			},
+			"required": ["seq"],
+			"title": "ContextUpdate",
+			"type": "object"
+		},
+		"Envelope": {
+			"description": "One JSON-RPC 2.0 message: a request (method and id), a notification (method, no id), or\na response (id with result or error).",
+			"properties": {
+				"error": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/RpcError"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"default": null
+				},
+				"id": {
+					"anyOf": [
+						{
+							"type": "integer"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"default": null,
+					"title": "Id"
+				},
+				"jsonrpc": {
+					"const": "2.0",
+					"title": "Jsonrpc",
+					"type": "string"
+				},
+				"method": {
+					"anyOf": [
+						{
+							"maxLength": 64,
+							"type": "string"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"default": null,
+					"title": "Method"
+				},
+				"params": {
+					"anyOf": [
+						{
+							"additionalProperties": true,
+							"type": "object"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"default": null,
+					"title": "Params"
+				},
+				"result": {
+					"anyOf": [
+						{
+							"additionalProperties": true,
+							"type": "object"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"default": null,
+					"title": "Result"
+				}
+			},
+			"required": ["jsonrpc"],
+			"title": "Envelope",
+			"type": "object"
+		},
+		"FactKind": {
+			"enum": ["text", "count", "number", "duration", "list"],
+			"type": "string"
+		},
+		"FactValue": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/Value"
+				},
+				{
+					"items": {
+						"type": "string"
+					},
+					"type": "array"
+				}
+			]
+		},
+		"Hello": {
+			"description": "A client's first message: who it is and what it can do. Where it is, the core tells it\n([Welcome]): the administrator says so when pairing it.",
+			"properties": {
+				"capabilities": {
+					"default": [],
+					"items": {
+						"enum": [
+							"display",
+							"avatar",
+							"captions",
+							"media",
+							"ends_listening"
+						],
+						"type": "string"
+					},
+					"maxItems": 5,
+					"title": "Capabilities",
+					"type": "array"
+				},
+				"instance": {
+					"pattern": "^[A-Za-z0-9_-]{1,64}$",
+					"title": "Instance",
+					"type": "string"
+				},
+				"name": {
+					"maxLength": 64,
+					"minLength": 1,
+					"title": "Name",
+					"type": "string"
+				},
+				"namespace": {
+					"anyOf": [
+						{
+							"pattern": "^[a-z][a-z0-9_]{0,31}$",
+							"type": "string"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"default": null,
+					"title": "Namespace"
+				},
+				"protocols": {
+					"items": {
+						"pattern": "^\\d{1,4}\\.\\d{1,4}$",
+						"type": "string"
+					},
+					"maxItems": 16,
+					"minItems": 1,
+					"title": "Protocols",
+					"type": "array"
+				},
+				"software": {
+					"default": "",
+					"maxLength": 100,
+					"title": "Software",
+					"type": "string"
+				}
+			},
+			"required": ["protocols", "instance", "name"],
+			"title": "Hello",
+			"type": "object"
+		},
+		"Invoke": {
+			"description": "`command.invoke`, from the core: run a command with these arguments.",
+			"properties": {
+				"arguments": {
+					"additionalProperties": {
+						"$ref": "#/$defs/Value"
+					},
+					"default": {},
+					"title": "Arguments",
+					"type": "object"
+				},
+				"command": {
+					"title": "Command",
+					"type": "string"
+				},
+				"person": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/Named"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"default": null
+				}
+			},
+			"required": ["command"],
+			"title": "Invoke",
+			"type": "object"
+		},
+		"ListValue": {
+			"description": "One value of a list: what the command receives, and the ways people say it.",
+			"properties": {
+				"names": {
+					"$ref": "#/$defs/Names",
+					"minLength": 1
+				},
+				"value": {
+					"maxLength": 200,
+					"minLength": 1,
+					"title": "Value",
+					"type": "string"
+				}
+			},
+			"required": ["value", "names"],
+			"title": "ListValue",
+			"type": "object"
+		},
+		"ListsUpdate": {
+			"description": "`lists.update`: lists replaced; lists not named keep their values. With nothing on the\nscreen to choose from, `ITEMS` is sent empty.",
+			"properties": {
+				"lists": {
+					"additionalProperties": {
+						"$ref": "#/$defs/ClientList"
+					},
+					"default": {},
+					"maxProperties": 16,
+					"title": "Lists",
+					"type": "object"
+				},
+				"seq": {
+					"minimum": 0,
+					"title": "Seq",
+					"type": "integer"
+				}
+			},
+			"required": ["seq"],
+			"title": "ListsUpdate",
+			"type": "object"
+		},
+		"Named": {
+			"description": "Something by its ID, which stays when it is renamed, and its name for people: a satellite\nor an area as Home Assistant has them, or a person as Seneschal does.",
+			"properties": {
+				"id": {
+					"title": "Id",
+					"type": "string"
+				},
+				"name": {
+					"title": "Name",
+					"type": "string"
+				}
+			},
+			"required": ["id", "name"],
+			"title": "Named",
+			"type": "object"
+		},
+		"Names": {
+			"items": {
+				"type": "string"
+			},
+			"maxItems": 8,
+			"type": "array"
+		},
+		"NoCharacter": {
+			"description": "`assistant.no_character`, from the core to avatar and captions clients: the character last\nshown no longer exists, or the client is somewhere else now, where none has answered yet. The\nclient shows none until the next `assistant.character`.",
+			"properties": {},
+			"title": "NoCharacter",
+			"type": "object"
+		},
+		"Offer": {
+			"description": "An action the client has ready, such as a recipe step's timer. With several open, its names\nand duration tell it apart: \"start the pasta timer\", \"start the twelve minute timer\".",
+			"properties": {
+				"duration": {
+					"anyOf": [
+						{
+							"exclusiveMinimum": 0,
+							"maximum": 2678400,
+							"type": "number"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"default": null,
+					"title": "Duration"
+				},
+				"id": {
+					"maxLength": 64,
+					"minLength": 1,
+					"title": "Id",
+					"type": "string"
+				},
+				"kind": {
+					"maxLength": 64,
+					"pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$",
+					"title": "Kind",
+					"type": "string"
+				},
+				"names": {
+					"$ref": "#/$defs/Names",
+					"default": []
+				}
+			},
+			"required": ["id", "kind"],
+			"title": "Offer",
+			"type": "object"
+		},
+		"OffersUpdate": {
+			"description": "`offers.update`: the offers open now, oldest first. Replaces the previous set.",
+			"properties": {
+				"offers": {
+					"default": [],
+					"items": {
+						"$ref": "#/$defs/Offer"
+					},
+					"maxItems": 16,
+					"title": "Offers",
+					"type": "array"
+				},
+				"seq": {
+					"minimum": 0,
+					"title": "Seq",
+					"type": "integer"
+				}
+			},
+			"required": ["seq"],
+			"title": "OffersUpdate",
+			"type": "object"
+		},
+		"Pairing": {
+			"description": "What a client needs to connect. The panel gives it once, as a pairing code: one line to\npaste into the client, `PAIRING_PREFIX` and then this as JSON in unpadded base64url.",
+			"properties": {
+				"fingerprint": {
+					"pattern": "^([0-9A-F]{2}:){31}[0-9A-F]{2}$",
+					"title": "Fingerprint",
+					"type": "string"
+				},
+				"token": {
+					"maxLength": 256,
+					"minLength": 1,
+					"title": "Token",
+					"type": "string"
+				},
+				"url": {
+					"maxLength": 300,
+					"pattern": "^wss://[^\\s/?#@]+$",
+					"title": "Url",
+					"type": "string"
+				}
+			},
+			"required": ["url", "token", "fingerprint"],
+			"title": "Pairing",
+			"type": "object"
+		},
+		"People": {
+			"description": "The core's answer to `people.list`: the people it knows, so that the client's own settings\ncan say which of its people each one is. `NOT_ALLOWED` unless the administrator lets this\nclient be told who asked.",
+			"properties": {
+				"people": {
+					"default": [],
+					"items": {
+						"$ref": "#/$defs/Named"
+					},
+					"title": "People",
+					"type": "array"
+				}
+			},
+			"title": "People",
+			"type": "object"
+		},
+		"Place": {
+			"description": "Where a client is, as the administrator set it in Seneschal: in [Welcome], and again as\n`display.place` when it changes. Both are None for a client whose place was not set.",
+			"properties": {
+				"area": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/Named"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"default": null
+				},
+				"satellite": {
+					"anyOf": [
+						{
+							"$ref": "#/$defs/Named"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"default": null
+				}
+			},
+			"title": "Place",
+			"type": "object"
+		},
+		"RpcError": {
+			"properties": {
+				"code": {
+					"title": "Code",
+					"type": "integer"
+				},
+				"data": {
+					"anyOf": [
+						{
+							"additionalProperties": true,
+							"type": "object"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"default": null,
+					"title": "Data"
+				},
+				"message": {
+					"maxLength": 1000,
+					"title": "Message",
+					"type": "string"
+				}
+			},
+			"required": ["code", "message"],
+			"title": "RpcError",
+			"type": "object"
+		},
+		"Said": {
+			"description": "One of `REPLIES`, or an outcome one of the client's commands declared, with its facts.",
+			"properties": {
+				"facts": {
+					"additionalProperties": {
+						"$ref": "#/$defs/FactValue"
+					},
+					"default": {},
+					"maxProperties": 16,
+					"title": "Facts",
+					"type": "object"
+				},
+				"outcome": {
+					"maxLength": 64,
+					"pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+					"title": "Outcome",
+					"type": "string"
+				}
+			},
+			"required": ["outcome"],
+			"title": "Said",
+			"type": "object"
+		},
+		"Value": {
+			"anyOf": [
+				{
+					"type": "string"
+				},
+				{
+					"type": "integer"
+				},
+				{
+					"type": "number"
+				},
+				{
+					"type": "boolean"
+				}
+			]
+		},
+		"Welcome": {
+			"description": "The core's answer to [Hello].",
+			"properties": {
+				"core": {
+					"title": "Core",
+					"type": "string"
+				},
+				"place": {
+					"$ref": "#/$defs/Place",
+					"default": {
+						"area": null,
+						"satellite": null
+					}
+				},
+				"protocol": {
+					"title": "Protocol",
+					"type": "string"
+				}
+			},
+			"required": ["protocol", "core"],
+			"title": "Welcome",
+			"type": "object"
+		}
+	},
+	"$id": "https://raw.githubusercontent.com/Chris-McQuiggan/Seneschal/master/protocol/surface/schema.json",
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"title": "Seneschal Surface API 0.2"
+}

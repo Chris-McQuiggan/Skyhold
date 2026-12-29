@@ -1,0 +1,29 @@
+{
+	"health": {
+		"notPaired": "Not paired: pair this panel on Seneschal's Display clients page and paste the code it shows",
+		"revoked": "Seneschal no longer accepts this pairing: pair the panel again on its Display clients page",
+		"otherCertificate": "The server that answered has another certificate than the Seneschal this panel was paired with, so it was sent nothing. If Seneschal was set up again, pair the panel again",
+		"alreadyConnected": "Seneschal has another connection with this pairing code, or from a hub of the same name. Trying again",
+		"updateSkyhold": "Seneschal needs version {theirs} of the connection between them, and this panel has {ours}: update Skyhold",
+		"updateSeneschal": "This panel needs version {ours} of the connection between them, and Seneschal has {theirs}: update Seneschal",
+		"unexpected": "Seneschal answered something unexpected: {detail}"
+	},
+	"replies": {
+		"failed": "Something went wrong on the panel.",
+		"not_allowed": "That is not open to voice here.",
+		"cannot_skip": "What is playing cannot be skipped from here.",
+		"not_open": "{app} is not open.",
+		"nothing_sounding": "Nothing is sounding.",
+		"nothing_paused": "Nothing is paused.",
+		"not_muted": "The sound is not muted."
+	},
+	"test": {
+		"connected": "Connected to Seneschal {version}.",
+		"room": "This panel's room: {area}.",
+		"satellite": "Its satellite: {satellite}.",
+		"noPlace": "It has not been told where this panel is: say so on its Display clients page.",
+		"inUse": "This pairing is in use already, usually by this panel itself.",
+		"unreachable": "Seneschal could not be reached",
+		"timeout": "Seneschal did not answer in time"
+	}
+}

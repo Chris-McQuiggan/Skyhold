@@ -3,9 +3,10 @@
  * Starting values; tune on the panel. Users may edit saved copies in edit mode.
  */
 
+import { AMBIENT_LAYOUT } from "@skyhold/sdk";
 import type { LayoutTemplate } from "./types";
 
-export const AMBIENT_TEMPLATE_ID = "ambient";
+export const AMBIENT_TEMPLATE_ID = AMBIENT_LAYOUT;
 export const WORKING_TEMPLATE_ID = "working";
 
 export const AMBIENT_TEMPLATE: LayoutTemplate = {

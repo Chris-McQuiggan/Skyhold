@@ -120,6 +120,20 @@ describe("plugin runtime", () => {
 		});
 	});
 
+	it("knows which hub it runs on, with an older host too", async () => {
+		const p = plugin({ probe: async (q) => ({ ok: true, hub: q.hubId }) });
+		const tr = transport();
+		runPlugin(p.definition, tr.t);
+		await tr.request("hello", hello({ hubId: "kitchen" }));
+		expect(p.context().hubId).toBe("kitchen");
+		const probed = await tr.request("probe", { hubId: "kitchen" });
+		expect(probed.result).toEqual({ ok: true, hub: "kitchen" });
+		const older = transport();
+		runPlugin(p.definition, older.t);
+		await older.request("hello", hello());
+		expect(p.context().hubId).toBe("skyhold");
+	});
+
 	it("refuses another API version", async () => {
 		const tr = transport();
 		runPlugin(plugin().definition, tr.t);
@@ -217,6 +231,52 @@ describe("plugin runtime", () => {
 		await expect(failed).rejects.toThrow("denied");
 		expect(await asked).toBe("allow");
 		expect(await old).toBe("none");
+	});
+
+	it("asks for commands for a person who spoke, and keeps what can be offered", async () => {
+		const tr = transport();
+		let voice: PluginContext["voice"] | null = null;
+		const early: unknown[] = [];
+		const p = plugin({
+			kinds: ["voice"],
+			start: (ctx) => {
+				voice = ctx.voice;
+				ctx.voice.onState((state) => early.push(state));
+			},
+		});
+		runPlugin(p.definition, tr.t);
+		expect((await tr.request("hello", hello())).result).toMatchObject({
+			kinds: ["voice"],
+		});
+		expect(early).toEqual([]);
+		tr.push({
+			jsonrpc: "2.0",
+			method: "voice.state",
+			params: { commands: ["widget.open"] },
+		});
+		expect(early).toEqual([{ commands: ["widget.open"] }]);
+		// One that listens only later is told how things are now.
+		const late: unknown[] = [];
+		voice!.onState((state) => late.push(state));
+		expect(late).toEqual(early);
+
+		const opened = voice!.invoke("widget.open", { type: "calendar" });
+		const lost = voice!.invoke("media.pause");
+		const [first, second] = tr.sent.filter((s) => s.method === "voice.invoke");
+		expect(first!.params).toEqual({
+			commandId: "widget.open",
+			args: { type: "calendar" },
+		});
+		// A refusal is an answer; only a hub that cannot take the request makes it fail.
+		const answer = { status: "failed", code: "zone-busy", message: "busy" };
+		tr.push({ jsonrpc: "2.0", id: first!.id, result: answer });
+		tr.push({
+			jsonrpc: "2.0",
+			id: second!.id,
+			error: { code: -32603, message: "not a voice assistant" },
+		});
+		expect(await opened).toEqual(answer);
+		await expect(lost).rejects.toThrow("not a voice assistant");
 	});
 
 	it("passes hub devices, progress and cast status to the plugin", async () => {

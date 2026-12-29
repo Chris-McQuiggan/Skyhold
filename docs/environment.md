@@ -95,14 +95,15 @@ dev env file (`set -a; . ~/.config/skyhold/dev.env; set +a; pnpm dev`):
 The other plugins follow the same pattern. Each instance reads its server URL and its secret
 from variables named in `config.jsonc`; put the values in the env file, never in `config.jsonc`:
 
-| Plugin (`plugin`) | Credential name                                                                          | Where to create it                                                                                                                         | URL                               |
-| ----------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- |
-| `home-assistant`  | `token`                                                                                  | Home Assistant › your profile › Security › Long-lived access tokens                                                                        | `http://homeassistant.local:8123` |
-| `mealie`          | `token`                                                                                  | Mealie › user profile › API tokens (`/user/profile/api-tokens`)                                                                            | `https://recipes.example.lan`     |
-| `uk-transit`      | `railKey`, `stationsKey`, `serviceIndicatorKey`, `incidentsKey`, `tflKey` (all optional) | [Rail Data Marketplace](https://raildata.org.uk/) › each product's **Specification** tab; [TfL API portal](https://api-portal.tfl.gov.uk/) | None; product URLs in settings    |
-| `immich`          | `apiKey`                                                                                 | Immich › Account settings › API keys                                                                                                       | `https://photos.example.lan`      |
-| `music-assistant` | `token`                                                                                  | Music Assistant › Settings › Profile › long-lived token                                                                                    | `http://music.example.lan:8095`   |
-| `audiobookshelf`  | `apiKey`                                                                                 | Audiobookshelf › Settings › API Keys, one per person (not an admin)                                                                        | `https://books.example.lan`       |
+| Plugin (`plugin`) | Credential name                                                                          | Where to create it                                                                                                                                | URL                                |
+| ----------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `home-assistant`  | `token`                                                                                  | Home Assistant › your profile › Security › Long-lived access tokens                                                                               | `http://homeassistant.local:8123`  |
+| `mealie`          | `token`                                                                                  | Mealie › user profile › API tokens (`/user/profile/api-tokens`)                                                                                   | `https://recipes.example.lan`      |
+| `uk-transit`      | `railKey`, `stationsKey`, `serviceIndicatorKey`, `incidentsKey`, `tflKey` (all optional) | [Rail Data Marketplace](https://raildata.org.uk/) › each product's **Specification** tab; [TfL API portal](https://api-portal.tfl.gov.uk/)        | None; product URLs in settings     |
+| `immich`          | `apiKey`                                                                                 | Immich › Account settings › API keys                                                                                                              | `https://photos.example.lan`       |
+| `music-assistant` | `token`                                                                                  | Music Assistant › Settings › Profile › long-lived token                                                                                           | `http://music.example.lan:8095`    |
+| `audiobookshelf`  | `apiKey`                                                                                 | Audiobookshelf › Settings › API Keys, one per person (not an admin)                                                                               | `https://books.example.lan`        |
+| `seneschal`       | `token`                                                                                  | Seneschal › Display clients › Pair: part of the pairing code, with the `url` and the `fingerprint` ([format](plugins/seneschal.md#configuration)) | `wss://seneschal.example.lan:8765` |
 
 ```json
 {
@@ -382,6 +383,7 @@ The core must start and keep running without any of the following; each enables 
   app needs no service.
 - The Mealie, Music Assistant, Immich, Jellyfin (vx) and Audiobookshelf plugins each require their own
   service. Audiobookshelf must be 2.37.1 or later.
+- The Seneschal plugin (voice, in any release) requires a Seneschal server, which works beside Home Assistant.
 
 ## Qualification and maintenance
 

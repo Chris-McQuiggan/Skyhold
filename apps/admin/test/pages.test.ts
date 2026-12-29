@@ -715,6 +715,152 @@ describe("connection and keys on an instance's card (ADR-031, ADR-035)", () => {
 		).toMatchObject({ settings: { url: "http://kitchen.lan" } });
 	});
 
+	describe("with a pairing code", () => {
+		const parts = {
+			url: "wss://seneschal.example:8765",
+			fingerprint: Array(32).fill("A1").join(":"),
+			token: "paired-token",
+		};
+		const codeOf = (fields: object) =>
+			`seneschal:${btoa(JSON.stringify(fields)).replace(/=+$/, "").replaceAll("+", "-").replaceAll("/", "_")}`;
+		/** A new instance of the voice assistant, before it is saved. */
+		const added = async () => {
+			const status = results["credentials.status"] as {
+				names: object;
+				about: object;
+			};
+			Object.assign(status.names, { seneschal: ["token"] });
+			Object.assign(status.about, {
+				seneschal: {
+					purpose: "Voice",
+					pairing: {
+						prefix: "seneschal:",
+						settings: ["url", "fingerprint"],
+						key: "token",
+					},
+				},
+			});
+			const read = results["config.read"] as { plugins: string[] };
+			read.plugins.push("seneschal");
+			Object.assign(read, {
+				requests: { seneschal: ["widget.open", "media.pause", "media.mute"] },
+				voice: ["seneschal"],
+			});
+			const w = await mounted();
+			await w.get("[data-add-plugin]").setValue("seneschal");
+			await w
+				.findAll("label")
+				.find((l) => l.text().includes("Instance id "))!
+				.get("input")
+				.setValue("voice");
+			await w.get("[data-add-instance]").trigger("click");
+			return { w, card: w.get('[data-connection="voice"]') };
+		};
+
+		it("takes the code apart, tests with its parts and saves them, the key only to the hub's store", async () => {
+			results["config.testConnection"] = {
+				ok: true,
+				message:
+					"Connected to Seneschal 0.4.1. It has this panel in the kitchen.",
+			};
+			const { w, card } = await added();
+			const field = card.get("[data-pairing] input");
+			await field.setValue(` ${codeOf(parts)}
+`);
+			expect(card.get("[data-pairing] [data-result]").text()).toBe(
+				"The code is complete. Save changes to use it.",
+			);
+			// It holds the key, so it does not stay on the page.
+			await flushPromises();
+			expect((field.element as HTMLInputElement).value).toBe("");
+			expect((card.get("[data-url]").element as HTMLInputElement).value).toBe(
+				parts.url,
+			);
+			expect(card.get('[data-key="token"]').text()).toContain(
+				"Set when you save",
+			);
+			await card.get("[data-test-connection]").trigger("click");
+			await flushPromises();
+			const { token, ...settings } = parts;
+			expect(sent("config.testConnection")).toEqual({
+				instanceId: "voice",
+				plugin: "seneschal",
+				settings,
+				credentials: { token },
+			});
+			// What the plugin has to say, instead of only that it connected.
+			expect(card.get("[data-test-result]").text()).toMatch(
+				/^Connected to Seneschal 0\.4\.1\. It has this panel in the kitchen\. · \d+ ms$/,
+			);
+			await saveBar(w);
+			await flushPromises();
+			const update = sent("config.update") as {
+				config: { plugins: Array<{ instanceId: string }> };
+				credentials: unknown;
+			};
+			expect(update.credentials).toEqual({ voice: { token } });
+			expect(
+				update.config.plugins.find((p) => p.instanceId === "voice"),
+			).toMatchObject({ plugin: "seneschal", settings });
+			expect(JSON.stringify(update.config)).not.toContain(token);
+		});
+
+		it("says when a code is another service's, or not whole, and changes nothing", async () => {
+			const { card } = await added();
+			const field = card.get("[data-pairing] input");
+			const problem = () => card.find("[data-pairing] [data-result]");
+			await field.setValue("https://seneschal.example");
+			expect(problem().text()).toContain("not one of this service's");
+			expect(field.attributes("aria-invalid")).toBe("true");
+			await field.setValue(codeOf(parts).slice(0, -20));
+			expect(problem().text()).toContain("Part of this code is missing");
+			await field.setValue(codeOf({ ...parts, token: undefined }));
+			expect(problem().text()).toContain("Part of this code is missing");
+			await field.setValue("");
+			expect(problem().exists()).toBe(false);
+			expect((card.get("[data-url]").element as HTMLInputElement).value).toBe(
+				"",
+			);
+			expect(card.get('[data-key="token"]').text()).toContain("Not set");
+		});
+
+		it("says what a voice assistant may be allowed in plain words, and whose voice counts", async () => {
+			const { w } = await added();
+			const access = w.get('[data-instance="voice"] [data-part="access"]');
+			// Open, because it can do nothing so far.
+			expect(access.attributes("open")).toBeDefined();
+			expect(access.get("[data-voice]").text()).toContain("visitors");
+			expect(access.text()).toContain("Nothing is ticked");
+			expect(access.findAll(".grant label").map((l) => l.text())).toEqual([
+				"Open an app",
+				"Pause what is playing",
+				"Mute what is playing, and turn its sound on again",
+			]);
+			expect(access.findAll("code").map((c) => c.text())).toEqual([
+				"widget.open",
+				"media.pause",
+				"media.mute",
+			]);
+			await access.get("[data-allow-all]").trigger("click");
+			expect(access.find("[data-allow-all]").exists()).toBe(false);
+			expect(access.text()).not.toContain("Nothing is ticked");
+			// It stays open while someone chooses.
+			expect(access.attributes("open")).toBeDefined();
+			await saveBar(w);
+			await flushPromises();
+			const { config } = sent("config.update") as {
+				config: { plugins: Array<{ instanceId: string; grants?: string[] }> };
+			};
+			expect(
+				config.plugins.find((p) => p.instanceId === "voice")!.grants,
+			).toEqual(["widget.open", "media.pause", "media.mute"]);
+			// Another plugin says nothing of voices.
+			expect(w.find('[data-instance="recipes"] [data-voice]').exists()).toBe(
+				false,
+			);
+		});
+	});
+
 	it("shows each connection's URL beside its key, and points out one without the other", async () => {
 		results["config.testConnection"] = { ok: true };
 		const w = await mounted();

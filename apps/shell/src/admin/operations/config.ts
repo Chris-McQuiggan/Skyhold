@@ -298,6 +298,12 @@ export function configOperations({ services }: OperationDeps) {
 							return r?.length ? [[id, r]] : [];
 						}),
 					),
+					// Plugins that act for whoever they hear (ADR-047), which the page says beside them.
+					voice: services.plugins
+						.bundled()
+						.filter((id) =>
+							services.plugins.manifest?.(id)?.kinds?.includes("voice"),
+						),
 					// A declarative plugin's declarations (ADR-033), each offered as its own
 					// choice when adding an instance, since an instance keeps the one it starts with.
 					declarations: Object.fromEntries(

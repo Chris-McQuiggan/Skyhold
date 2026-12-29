@@ -2,8 +2,9 @@
  * Presence-aware return to the ambient view, and display dimming and sleep (design 4.7).
  *
  * - With no widget holding the view, return to the ambient view after `returnAfterMs` without
- *   touch. Opening an app or applying a layout, from any channel, starts the period again, so
- *   an app opened over MQTT long after the last touch stays for the full period.
+ *   touch. Opening an app, going to one that is open, or applying a layout, from any channel,
+ *   starts the period again, so an app opened over MQTT long after the last touch stays for the
+ *   full period.
  * - While a widget holds: with a presence provider, stay while presence continues and return
  *   after `holdReturnAfterMs` with neither touch nor presence; without one, hold for at most
  *   `holdLimitMs` since the last touch.
@@ -165,6 +166,7 @@ export class IdleService {
 			this.lastOpenAt = this.clock.now();
 		};
 		events.on("widget.opened", opened);
+		events.on("widget.focused", opened);
 		events.on("layout.applied", opened);
 		state.subscribe("presence.occupied", (occupied) => {
 			if (occupied !== true || !this.policy.activity.includes("presence"))
