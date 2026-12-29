@@ -232,6 +232,28 @@ describe("sound categories (ADR-036)", () => {
 		core.stop();
 	});
 
+	it("moves the Media volume a step up or down, from the panel but not over MQTT", async () => {
+		const core = makeCore();
+		const set = async (args: object, ctx: typeof ui | typeof mqtt = ui) => {
+			const r = await core.invoke("audio.volume", args, ctx);
+			return r.status === "failed" ? r.code : r.status;
+		};
+		expect(await set({ category: "media", step: -30 })).toBe("ok");
+		expect(core.audioOutput.mediaVolume()).toBe(70);
+		expect(await set({ category: "media", step: 10 }, mqtt)).toBe(
+			"invalid-args",
+		);
+		for (const args of [
+			{ category: "media" },
+			{ category: "media", step: 10, level: 10 },
+			{ category: "alarms", step: 10 },
+			{ category: "master", step: 10 },
+		])
+			expect(await set(args), JSON.stringify(args)).toBe("invalid-args");
+		expect(core.audioOutput.mediaVolume()).toBe(70);
+		core.stop();
+	});
+
 	it("does not let media.volume set the hub's own volume", async () => {
 		const core = makeCore();
 		expect((await core.invoke("media.volume", { level: 10 }, ui)).status).toBe(

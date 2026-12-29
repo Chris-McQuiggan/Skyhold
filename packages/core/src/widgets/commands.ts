@@ -2,8 +2,9 @@
  * The widget and layout commands (design 4.1, 4.2, ADR-024): what each takes, which channels
  * may call it, and the widget service method that runs it.
  */
-import type { CommandRegistry } from "../commands/registry";
+import { CommandError, type CommandRegistry } from "../commands/registry";
 import type { JsonSchema } from "../schema";
+import { AMBIENT_TEMPLATE_ID } from "../layout/templates";
 import { OPENABLE_ZONES, ZONES } from "../layout/types";
 import type { CanvasSize } from "../layout/zones";
 import {
@@ -32,7 +33,7 @@ export function registerWidgetCommands(
 	const zoneEnum = { type: "string", enum: [...OPENABLE_ZONES] } as const;
 	registry.register<OpenArgs, OpenResult>({
 		commandId: "widget.open",
-		exposure: ["ui", "mqtt"],
+		exposure: ["ui", "mqtt", "voice"],
 		args: objectArgs({
 			type: { type: "string", minLength: 1, maxLength: 64 },
 			configured: { type: "string", minLength: 1, maxLength: 64 },
@@ -47,11 +48,24 @@ export function registerWidgetCommands(
 		}),
 		handler: (args, ctx) => widgets.openWithArgs(args, ctx),
 	});
-	registry.register<{ widgetId: string }, void>({
+	registry.register<
+		{ widgetId?: string; configured?: string },
+		{ configured: string } | void
+	>({
 		commandId: "widget.close",
-		exposure: ["ui", "mqtt"],
-		args: objectArgs({ widgetId: widgetIdArg }, ["widgetId"]),
-		handler: ({ widgetId }, ctx) => widgets.close(widgetId, ctx),
+		exposure: ["ui", "mqtt", "voice"],
+		args: objectArgs({
+			widgetId: widgetIdArg,
+			// By voice: the app someone named, or without either the one last touched or opened.
+			configured: { type: "string", minLength: 1, maxLength: 64 },
+		}),
+		handler: ({ widgetId, configured }, ctx) => {
+			if (widgetId !== undefined && configured === undefined)
+				return widgets.close(widgetId, ctx);
+			if (widgetId !== undefined || ctx.channel !== "voice")
+				throw new CommandError("invalid-args", "Say which widget to close");
+			return { configured: widgets.closeApp(configured, ctx) };
+		},
 	});
 	registry.register<{ widgetId: string }, void>({
 		commandId: "widget.minimise",
@@ -133,12 +147,19 @@ export function registerWidgetCommands(
 	});
 	registry.register<{ layoutId: string }, void>({
 		commandId: "layout.apply",
-		exposure: ["ui", "mqtt"],
+		exposure: ["ui", "mqtt", "voice"],
 		args: objectArgs(
 			{ layoutId: { type: "string", minLength: 1, maxLength: 64 } },
 			["layoutId"],
 		),
-		handler: ({ layoutId }, ctx) => widgets.apply(layoutId, ctx),
+		handler: ({ layoutId }, ctx) => {
+			if (ctx.channel === "voice" && layoutId !== AMBIENT_TEMPLATE_ID)
+				throw new CommandError(
+					"not-allowed",
+					"By voice, only the main screen can be shown",
+				);
+			widgets.apply(layoutId, ctx);
+		},
 	});
 	registry.register<Record<string, never>, void>({
 		commandId: "layout.resume",

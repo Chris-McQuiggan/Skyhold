@@ -29,7 +29,26 @@ describe("deployment settings templates", () => {
 			["youtube", false],
 			["dlna", false],
 			["uk-transit", false],
+			["seneschal", false],
 		]);
+	});
+
+	it("config.example.jsonc grants each plugin only what it asks for", () => {
+		const config = parseJsonc(read("config.example.jsonc")) as HostConfig;
+		for (const p of config.plugins ?? []) {
+			const { skyhold } = JSON.parse(
+				readFileSync(
+					new URL(`../../../plugins/${p.plugin}/package.json`, import.meta.url),
+					"utf8",
+				),
+			) as { skyhold: { commandRequests?: string[] } };
+			const asked = skyhold.commandRequests ?? [];
+			for (const grant of p.grants ?? [])
+				expect(asked, p.instanceId).toContain(grant);
+			// A voice assistant is of no use without any.
+			if (p.plugin === "seneschal")
+				expect([...p.grants!].sort()).toEqual([...asked].sort());
+		}
 	});
 
 	it("secrets.example.env lists every variable config.example.jsonc names", () => {

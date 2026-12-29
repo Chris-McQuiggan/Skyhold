@@ -19,6 +19,7 @@ import type {
 	LookupResult,
 	ManifestConnection,
 	ManifestHelp,
+	ManifestPairing,
 	Mounting,
 	NetworkPolicy,
 	RecordedMounting,
@@ -300,6 +301,8 @@ export interface ConfigView {
 	soundControl: Record<string, "element" | "muted">;
 	/** By plugin id: the core commands it requests. */
 	requests: Record<string, string[]>;
+	/** Plugin ids that act for whoever they hear (ADR-047). */
+	voice: string[];
 	/** By plugin id: its declarative web widgets. */
 	declarations: Record<
 		string,
@@ -345,7 +348,7 @@ export interface CredentialRow {
 export interface CredentialsView {
 	storage: CredentialStatus;
 	credentials: CredentialRow[];
-	/** By scope: the credential names it takes. */
+	/** By plugin id, for every plugin that can be added: the credential names it takes. */
 	names: Record<string, string[]>;
 	connections: Record<string, ManifestConnection[]>;
 	about: Record<
@@ -354,6 +357,8 @@ export interface CredentialsView {
 			messages?: Record<string, Record<string, unknown>>;
 			help?: ManifestHelp;
 			purpose?: string;
+			/** What its service's pairing codes look like (ADR-035). */
+			pairing?: ManifestPairing;
 		}
 	>;
 }

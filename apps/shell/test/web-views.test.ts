@@ -140,7 +140,8 @@ function harness() {
 		startOver: vi.fn(),
 	};
 	const idle = { touch: vi.fn(async () => {}) };
-	const core = { state, log, web, idle } as unknown as Core;
+	const invoke = vi.fn(async () => ({ status: "ok" }));
+	const core = { state, log, web, idle, invoke } as unknown as Core;
 	const window = {
 		contentView: {
 			addChildView: vi.fn(),
@@ -155,7 +156,18 @@ function harness() {
 		);
 	const patches = (id = "w1") =>
 		reports.filter(([w]) => w === id).map(([, p]) => p);
-	return { state, core, web, idle, log, window, setViews, reports, patches };
+	return {
+		state,
+		core,
+		web,
+		idle,
+		invoke,
+		log,
+		window,
+		setViews,
+		reports,
+		patches,
+	};
 }
 
 let h: ReturnType<typeof harness>;
@@ -387,6 +399,20 @@ describe("web widget views", () => {
 		expect(h.idle.touch).toHaveBeenCalledTimes(2);
 	});
 
+	it("says at once which page was pressed last, so that it is the one “close that” means", () => {
+		h.setViews(spec(), spec({ widgetId: "w2" }));
+		start();
+		wc(0).emit("input-event", {}, { type: "touchStart" });
+		wc(1).emit("input-event", {}, { type: "touchStart" });
+		wc(1).emit("input-event", {}, { type: "touchEnd" });
+		wc(1).emit("input-event", {}, { type: "touchStart" });
+		wc(0).emit("input-event", {}, { type: "touchStart" });
+		const ui = { channel: "ui", source: "web-views" };
+		expect(h.invoke.mock.calls).toEqual(
+			["w1", "w2", "w1"].map((widgetId) => ["widget.focus", { widgetId }, ui]),
+		);
+	});
+
 	it("installs the cursor and press scripts and the volume guard on each document", async () => {
 		h.setViews(spec());
 		start();
@@ -480,16 +506,55 @@ describe("web widget views", () => {
 
 	describe("media bridge", () => {
 		it("pauses and plays through the bridge, as a gesture for play", async () => {
+			const { PAUSE_SCRIPT, PLAY_SCRIPT, STATE_SCRIPT } =
+				await import("../src/web-views");
 			h.setViews(spec());
 			start();
-			wc().answer = () => true;
+			let media = "playing";
+			wc().answer = (code) => {
+				if (code === STATE_SCRIPT) return { media };
+				media = code === PAUSE_SCRIPT ? "paused" : "playing";
+				return true;
+			};
 			h.setViews(spec({ control: { seq: 1, action: "pause" } }));
 			await vi.advanceTimersByTimeAsync(0);
+			// The hub knows at once, not with the next poll.
+			expect(h.patches().at(-1)).toEqual({ media: "paused" });
 			h.setViews(spec({ control: { seq: 2, action: "play" } }));
 			await vi.advanceTimersByTimeAsync(0);
+			expect(h.patches().at(-1)).toEqual({ media: "playing" });
 			const calls = wc().executeJavaScriptInIsolatedWorld.mock.calls;
-			expect(calls.map((c) => c[2])).toEqual([false, true]);
+			expect(calls.map((c) => [c[1][0]!.code, c[2]])).toEqual([
+				[PAUSE_SCRIPT, false],
+				[STATE_SCRIPT, undefined],
+				[PLAY_SCRIPT, true],
+				[STATE_SCRIPT, undefined],
+			]);
 			expect(wc().setAudioMuted).not.toHaveBeenCalled();
+		});
+
+		it("knows at once when the page itself starts or pauses something", async () => {
+			h.setViews(spec());
+			start();
+			for (const [event, media] of [
+				["media-started-playing", "playing"],
+				["media-paused", "paused"],
+			] as const) {
+				wc().answer = () => ({ media });
+				wc().emit(event);
+				await vi.advanceTimersByTimeAsync(0);
+				expect(h.patches().at(-1)).toEqual({ media });
+			}
+			// Nothing is read of a page without the bridge, nor of a view that is gone.
+			const old = wc();
+			h.setViews();
+			old.executeJavaScriptInIsolatedWorld.mockClear();
+			old.emit("media-paused");
+			expect(old.executeJavaScriptInIsolatedWorld).not.toHaveBeenCalled();
+			h.setViews(spec({ widgetId: "w2", media: false }));
+			const plain = FakeView.made.at(-1)!.webContents;
+			plain.emit("media-started-playing");
+			expect(plain.executeJavaScriptInIsolatedWorld).not.toHaveBeenCalled();
 		});
 
 		it("mutes a page it cannot pause, and unmutes it on play", async () => {

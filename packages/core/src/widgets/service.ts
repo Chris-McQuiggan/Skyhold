@@ -56,7 +56,11 @@ import {
 	type WidgetType,
 } from "./catalog";
 import { registerWidgetCommands } from "./commands";
-import { typeCapabilities, type ConfiguredWidgets } from "./configured";
+import {
+	typeCapabilities,
+	type ConfiguredWidget,
+	type ConfiguredWidgets,
+} from "./configured";
 import {
 	layoutDefaultView,
 	requireShipped,
@@ -349,8 +353,12 @@ export class WidgetService {
 
 	/** `widget.open` with a type's own arguments: opens fresh on the resolved snapshot. */
 	async openWithArgs(args: OpenArgs, ctx: CallContext): Promise<OpenResult> {
+		if (ctx.channel === "voice") this.requireOffered(args);
 		if (!TYPE_ARGS.some((k) => args[k] !== undefined))
-			return this.open(args, ctx);
+			return (
+				(ctx.channel === "voice" && this.focusOpen(args)) ||
+				this.open(args, ctx)
+			);
 		const { type } = this.openTarget(args, false);
 		const resolver = this.openResolvers.get(type);
 		if (!resolver)
@@ -362,6 +370,32 @@ export class WidgetService {
 		const result = this.open({ ...args, fresh: true }, ctx);
 		this.setSnapshot(result.widgetId, snapshot);
 		return result;
+	}
+
+	/** By voice, only what Apps offers (ADR-047): never an app that is hidden or not set up. */
+	private requireOffered({ configured, type }: OpenArgs): void {
+		const id = configured ?? type;
+		if (id !== undefined && !this.offeredApps().some((w) => w.id === id))
+			throw new CommandError("unknown-widget", `No app "${id}" is offered`);
+	}
+
+	/**
+	 * An app that is open stays in its place when it is asked for by voice. Whoever asks may not
+	 * have seen that it is open, and it may be in use where it is.
+	 */
+	private focusOpen(args: OpenArgs): OpenResult | null {
+		const open = this.openApps().find(
+			(w) => this.configuredOf(w) === (args.configured ?? args.type),
+		);
+		const at = open && this.locate(open.id);
+		if (!at || args.fresh || args.target) return null;
+		this.focus(open.id);
+		return {
+			widgetId: open.id,
+			bandId: at.band.id,
+			resumed: false,
+			replaced: [],
+		};
 	}
 
 	/**
@@ -434,6 +468,29 @@ export class WidgetService {
 	/** Close means close: the widget and its resume snapshot are discarded. */
 	close(widgetId: string, ctx: CallContext): void {
 		this.remove(widgetId, ctx, "closed");
+	}
+
+	/** Open apps, the one last touched or opened first. */
+	openApps(): WidgetInstance[] {
+		return [...this.instances.values()]
+			.filter((w) => w.status === "open" && !w.element)
+			.sort((a, b) => b.lastUsedAt - a.lastUsedAt);
+	}
+
+	/**
+	 * Close the app someone named or, for "close that", the one last touched or opened. Returns
+	 * which it was.
+	 */
+	closeApp(configured: string | undefined, ctx: CallContext): string {
+		const open = this.openApps();
+		if (!open[0]) throw new CommandError("none-open", "No app is open");
+		const w =
+			configured === undefined
+				? open[0]
+				: open.find((o) => this.configuredOf(o) === configured);
+		if (!w) throw new CommandError("not-open", "That app is not open");
+		this.close(w.id, ctx);
+		return this.configuredOf(w);
 	}
 
 	/** Minimise: the widget leaves the layout but is kept for resuming (design 4.2 Resume). */
@@ -1182,17 +1239,24 @@ export class WidgetService {
 				throw new CommandError("zone-busy", "The widget there is in use");
 			return chosen;
 		}
-		const zone = requested.zone ?? "adult";
-		const inZone = targets.filter((t) => t.zone === zone);
-		const free = inZone.find((t) => t.replaces.length === 0);
-		if (free) return free;
-		const candidates = inZone
-			.filter((t) => !t.inUse)
-			.sort((a, b) => this.lastUsed(a.replaces) - this.lastUsed(b.replaces));
-		if (candidates[0]) return candidates[0];
+		// Someone who asks by voice names no place, so it may go beside an app that is in use, as a
+		// cast does.
+		const zones: readonly OpenableZone[] =
+			requested.zone === undefined && ctx.channel === "voice"
+				? OPENABLE_ZONES
+				: [requested.zone ?? "adult"];
+		for (const zone of zones) {
+			const inZone = targets.filter((t) => t.zone === zone);
+			const free = inZone.find((t) => t.replaces.length === 0);
+			if (free) return free;
+			const candidates = inZone
+				.filter((t) => !t.inUse)
+				.sort((a, b) => this.lastUsed(a.replaces) - this.lastUsed(b.replaces));
+			if (candidates[0]) return candidates[0];
+		}
 		throw new CommandError(
 			"zone-busy",
-			`Every widget in the ${zone} zone is in use`,
+			`Every widget in the ${zones.join(" and the ")} zone is in use`,
 		);
 	}
 
@@ -1608,12 +1672,22 @@ export class WidgetService {
 	 * the `showUnavailableApps` setting is on.
 	 */
 	availableApps(): string[] {
+		return this.setUpApps().map((w) => w.id);
+	}
+
+	private setUpApps(): ConfiguredWidget[] {
 		const cw = this.configuredWidgets;
 		if (!cw) return [];
 		return cw
 			.all()
-			.filter((w) => cw.isAvailable(w.id, this.settings.showUnprovidedElements))
-			.map((w) => w.id);
+			.filter((w) =>
+				cw.isAvailable(w.id, this.settings.showUnprovidedElements),
+			);
+	}
+
+	/** The apps in Apps that can be opened, in its order: set up, and not hidden. */
+	offeredApps(): ConfiguredWidget[] {
+		return this.setUpApps().filter((w) => !w.hidden);
 	}
 
 	// ---- Configured widgets (ADR-029) ---------------------------------------------------------

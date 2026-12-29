@@ -363,5 +363,34 @@
 				// "stationsUrl": "https://api1.raildata.org.uk/...",
 			},
 		},
+
+		// Seneschal: the panel by voice, through a voice assistant of your own. Easiest on the admin
+		// remote, which takes the pairing code apart; here each part of it is its own setting.
+		// Details: docs/plugins/seneschal.md, "Configuration".
+		{
+			"instanceId": "voice",
+			"plugin": "seneschal",
+			"enabled": false,
+			"settingsFromEnv": { "url": "SENESCHAL_URL" },
+			"credentialsFromEnv": { "token": "SENESCHAL_TOKEN" },
+			// What people may do by voice: whoever the assistant hears, a television included.
+			"grants": [
+				"widget.open",
+				"widget.close",
+				"layout.apply",
+				"media.play",
+				"media.pause",
+				"media.stop",
+				"media.next",
+				"media.previous",
+				"media.mute",
+				"audio.volume",
+				"timer.dismiss",
+				"notify.silence",
+			],
+			"settings": {
+				// "fingerprint": "<SHA-256 of its certificate>", // from the code; it is required
+			},
+		},
 	],
 }

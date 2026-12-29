@@ -6,8 +6,10 @@
  *
  * Volumes: the master volume is the platform output's; Media, Alarms and Notifications are the
  * hub's own, 0 to 100, always present, and multiply with it. `audio.volume { level, category }`
- * sets each; `category` is required so nothing sets Master by leaving it out. MQTT may set Media
- * only. The settings PIN gates every category but Media (services/pin.ts).
+ * sets each; `category` is required so nothing sets Master by leaving it out. MQTT and voice may set
+ * Media only, and voice only while the hub plays: otherwise the volume meant is another speaker's
+ * (ADR-047). `step` in place of `level` moves Media up or down from where it is; not over MQTT, where
+ * a message may arrive twice. The settings PIN gates every category but Media (services/pin.ts).
  */
 import {
 	CommandError,
@@ -82,6 +84,8 @@ export class AudioOutputService {
 	onMediaVolume: (level: number) => void = () => {};
 	/** Called when someone sets the Media volume, even to the level it has. */
 	onMediaVolumeSet: () => void = () => {};
+	/** Whether the hub itself plays something; set by the core. */
+	hubPlays: () => boolean = () => false;
 	private queue: Promise<void> = Promise.resolve();
 	private onChange: ((doc: AudioOutputDocument) => void) | null = null;
 
@@ -224,32 +228,47 @@ export class AudioOutputService {
 			handler: () => this.refresh(),
 		});
 		registry.register<
-			{ level: number; category: "master" | SoundCategory },
+			{ level?: number; step?: number; category: "master" | SoundCategory },
 			void
 		>({
 			commandId: "audio.volume",
-			// MQTT may set Media only (ADR-036); the handler refuses the rest.
-			exposure: ["ui", "mqtt"],
+			// MQTT and voice may set Media only (ADR-036, ADR-047); the handler refuses the rest.
+			exposure: ["ui", "mqtt", "voice"],
 			args: {
 				type: "object",
 				additionalProperties: false,
-				required: ["level", "category"],
+				required: ["category"],
 				properties: {
 					level: { type: "integer", minimum: 0, maximum: 100 },
+					step: { type: "integer", minimum: -100, maximum: 100 },
 					category: {
 						type: "string",
 						enum: ["master", ...SOUND_CATEGORIES],
 					},
 				},
 			},
-			handler: ({ level, category }, ctx: CallContext) => {
-				if (category !== "media" && ctx.channel !== "ui")
+			handler: ({ level, step, category }, { channel }: CallContext) => {
+				if (category !== "media" && channel !== "ui")
 					throw new CommandError(
 						"not-allowed",
 						"Only the Media volume can be set from here",
 					);
-				if (category === "master") return this.setVolume(level);
-				this.setCategory(category, level);
+				if (
+					(level === undefined) === (step === undefined) ||
+					(step !== undefined && (category !== "media" || channel === "mqtt"))
+				)
+					throw new CommandError(
+						"invalid-args",
+						"Give a level or, for the Media volume and not over MQTT, a step",
+					);
+				if (channel === "voice" && !this.hubPlays())
+					throw new CommandError(
+						"nothing-playing",
+						"Nothing is playing on the hub",
+					);
+				const to = level ?? this.volumes.media + (step ?? 0);
+				if (category === "master") return this.setVolume(to);
+				this.setCategory(category, to);
 				if (category === "media") this.onMediaVolumeSet();
 			},
 		});

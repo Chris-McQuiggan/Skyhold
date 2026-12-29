@@ -161,7 +161,7 @@ interface CommandDef<A = unknown, R = unknown> {
 }
 ```
 
-Initial commands: `widget.open|close|move|resize|focus|fullscreen`, `layout.apply|edit`, `media.play|pause|seek|volume|stop|next|previous|mute|enqueue|shuffle|repeat`, `audio.refresh|volume`, `timer.start|pause|resume|cancel|dismiss`, `notify.raise|dismiss`, `display.wake|sleep|brightness`, `entities.call`, `photos.next|previous|pause|resume|show|restore`, `lists.add|check|uncheck|remove`, `plugin.restart`, `wipe.start`. Direct drawing is deliberately not a command.
+Initial commands: `widget.open|close|move|resize|focus|fullscreen`, `layout.apply|edit`, `media.play|pause|seek|volume|stop|next|previous|mute|enqueue|shuffle|repeat`, `audio.refresh|volume`, `timer.start|pause|resume|cancel|dismiss`, `notify.raise|dismiss|silence`, `display.wake|sleep|brightness`, `entities.call`, `photos.next|previous|pause|resume|show|restore`, `lists.add|check|uncheck|remove`, `plugin.restart`, `wipe.start`. Direct drawing is deliberately not a command.
 
 `exposure` controls which channels may request a command. Plugin requests use the SDK and must
 pass both the command's `plugin` exposure and the instance's `grants` (section 5.1); a plugin
@@ -171,32 +171,39 @@ the UI offers a start action and only the user's action invokes `timer.start`.
 v1 exposure policy (changes need the maintainer's approval; `packages/core/test/registry.test.ts`
 enforces it):
 
-| Commands or operation                                                                              | Default exposure       | Additional policy                                                                                                                                                                                             |
-| -------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `widget.open`, `widget.close`, `widget.focus`, `widget.fullscreen`                                 | `ui`, `mqtt`           |                                                                                                                                                                                                               |
-| `widget.move`, `widget.resize`                                                                     | `ui`                   | UI-only                                                                                                                                                                                                       |
-| `layout.apply`                                                                                     | `ui`, `mqtt`           |                                                                                                                                                                                                               |
-| `media.play`, `media.pause`, `media.seek`, `media.stop`                                            | `ui`, `mqtt`           | With a `player` argument (a `media.players` speaker), `ui` only ([ADR-021](adr/ADR-021-media-players-and-commands.md))                                                                                        |
-| `media.volume`                                                                                     | `ui`                   | Always names a `player`: a speaker's own volume ([ADR-021](adr/ADR-021-media-players-and-commands.md)). The hub's Media volume is `audio.volume` ([ADR-036](adr/ADR-036-sound-categories.md))                 |
-| `audio.volume`                                                                                     | `ui`, `mqtt`           | Names its category: `master`, `media`, `alarms` or `notifications`. MQTT may set `media` only; every category but `media` needs the settings PIN when one is set ([ADR-036](adr/ADR-036-sound-categories.md)) |
-| `media.next`, `media.previous`, `media.mute`, `media.enqueue`, `media.shuffle`, `media.repeat`     | `ui`                   | UI-only in v1 ([Music Assistant plugin](plugins/music-assistant.md#commands)). `media.mute`, and without a `player` `media.next` and `media.previous`, act on what plays on the hub (section 4.6)             |
-| `timer.start`, `timer.pause`, `timer.resume`, `timer.cancel`, `timer.dismiss`                      | `ui`, `mqtt`           | Plugins use `timers.suggest`, not these commands                                                                                                                                                              |
-| `notify.raise`                                                                                     | `ui`, `mqtt`, `plugin` | MQTT `alarm`/`interrupt` requires an allowlisted client; plugin requests require a per-plugin grant and configured notification source                                                                        |
-| `notify.dismiss`                                                                                   | `ui`, `mqtt`           |                                                                                                                                                                                                               |
-| `display.wake`, `display.sleep`, `display.brightness`                                              | `ui`, `mqtt`           |                                                                                                                                                                                                               |
-| `entities.call`                                                                                    | `ui`, `mqtt`           | Provider access policy applies; remote protected actions require local confirmation                                                                                                                           |
-| `photos.next`, `photos.previous`, `photos.pause`, `photos.resume`, `photos.show`, `photos.restore` | `ui`, `mqtt`           | Change only what is on screen; `photos.show` overrides are temporary and never change saved settings; MQTT state never includes photo contents, names or places ([Immich plugin](plugins/immich.md#commands)) |
-| `lists.add`, `lists.check`, `lists.uncheck`, `lists.remove`                                        | `ui`                   | UI-only in v1 ([ADR-023](adr/ADR-023-list-commands.md))                                                                                                                                                       |
-| `plugin.restart`, `wipe.start`, `layout.edit`, touch calibration                                   | `ui`                   | UI-only; `layout.edit` requires the settings PIN when one is set                                                                                                                                              |
+| Commands or operation                                                                              | Default exposure       | Additional policy                                                                                                                                                                                                                                                     |
+| -------------------------------------------------------------------------------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `widget.open`, `widget.close`                                                                      | `ui`, `mqtt`, `voice`  | By voice: an app that **Apps** offers, never in the place of one that holds the view (section 4.2)                                                                                                                                                                    |
+| `widget.focus`, `widget.fullscreen`                                                                | `ui`, `mqtt`           |                                                                                                                                                                                                                                                                       |
+| `widget.move`, `widget.resize`                                                                     | `ui`                   | UI-only                                                                                                                                                                                                                                                               |
+| `layout.apply`                                                                                     | `ui`, `mqtt`, `voice`  | By voice: the ambient layout only                                                                                                                                                                                                                                     |
+| `media.play`, `media.pause`, `media.stop`                                                          | `ui`, `mqtt`, `voice`  | With a `player` argument (a `media.players` speaker), `ui` only ([ADR-021](adr/ADR-021-media-players-and-commands.md)). `media.play` may name a `kind`, for "carry on with my book" (section 4.6): not over MQTT                                                      |
+| `media.seek`                                                                                       | `ui`, `mqtt`           | With a `player` argument, `ui` only                                                                                                                                                                                                                                   |
+| `media.volume`                                                                                     | `ui`                   | Always names a `player`: a speaker's own volume ([ADR-021](adr/ADR-021-media-players-and-commands.md)). The hub's Media volume is `audio.volume` ([ADR-036](adr/ADR-036-sound-categories.md))                                                                         |
+| `audio.volume`                                                                                     | `ui`, `mqtt`, `voice`  | Names its category: `master`, `media`, `alarms` or `notifications`. MQTT and voice may set `media` only, and voice only while the hub plays something; every category but `media` needs the settings PIN when one is set ([ADR-036](adr/ADR-036-sound-categories.md)) |
+| `media.next`, `media.previous`, `media.mute`                                                       | `ui`, `voice`          | Act on what plays on the hub (section 4.6). `media.next` and `media.previous` take a `player` too, `ui` only                                                                                                                                                          |
+| `media.enqueue`, `media.shuffle`, `media.repeat`                                                   | `ui`                   | UI-only in v1 ([Music Assistant plugin](plugins/music-assistant.md#commands))                                                                                                                                                                                         |
+| `timer.start`, `timer.pause`, `timer.resume`, `timer.cancel`                                       | `ui`, `mqtt`           | Plugins use `timers.suggest`, not these commands                                                                                                                                                                                                                      |
+| `timer.dismiss`                                                                                    | `ui`, `mqtt`, `voice`  | Ends a timer that rings                                                                                                                                                                                                                                               |
+| `notify.raise`                                                                                     | `ui`, `mqtt`, `plugin` | MQTT `alarm`/`interrupt` requires an allowlisted client; plugin requests require a per-plugin grant and configured notification source                                                                                                                                |
+| `notify.dismiss`                                                                                   | `ui`, `mqtt`           |                                                                                                                                                                                                                                                                       |
+| `notify.silence`                                                                                   | `ui`, `voice`          | Quiets the doorbell and other alarm notifications, which stay on screen (section 4.4)                                                                                                                                                                                 |
+| `display.wake`, `display.sleep`, `display.brightness`                                              | `ui`, `mqtt`           |                                                                                                                                                                                                                                                                       |
+| `entities.call`                                                                                    | `ui`, `mqtt`           | Provider access policy applies; remote protected actions require local confirmation                                                                                                                                                                                   |
+| `photos.next`, `photos.previous`, `photos.pause`, `photos.resume`, `photos.show`, `photos.restore` | `ui`, `mqtt`           | Change only what is on screen; `photos.show` overrides are temporary and never change saved settings; MQTT state never includes photo contents, names or places ([Immich plugin](plugins/immich.md#commands))                                                         |
+| `lists.add`, `lists.check`, `lists.uncheck`, `lists.remove`                                        | `ui`                   | UI-only in v1 ([ADR-023](adr/ADR-023-list-commands.md))                                                                                                                                                                                                               |
+| `plugin.restart`, `wipe.start`, `layout.edit`, touch calibration                                   | `ui`                   | UI-only; `layout.edit` requires the settings PIN when one is set                                                                                                                                                                                                      |
 
 Commands not listed here are UI-only until this table is deliberately updated. Commands that
 plugins register follow [ADR-011](adr/ADR-011-plugin-registered-commands.md): they are
 namespaced and UI-only; opening any command to further channels is the administrator's choice
-in v2 ([ADR-037](adr/ADR-037-admin-command-exposure.md)). Voice exposure is
-not enabled by this table yet; the first set is approved in
-[ADR-047](adr/ADR-047-voice-through-a-plugin.md) and is added here when it is built. Plugin command
+in v2 ([ADR-037](adr/ADR-037-admin-command-exposure.md)). Plugin command
 grants are per instance and may constrain arguments; a `notify.raise` grant must be limited to
 configured sources and urgencies. A plugin cannot grant itself access.
+
+The `voice` channel is for a plugin that is a voice assistant (section 5.1), and only for what
+someone asked it for. Each such request needs the instance's grant as well as the exposure. Of the set that
+[ADR-047](adr/ADR-047-voice-through-a-plugin.md) opens to voice, the table has what is built.
 
 **Admin remote operations are not commands** ([ADR-031](adr/ADR-031-admin-remote.md)). They are
 a separate API that only the admin remote can reach, so no exposure entry, grant or channel can
@@ -255,6 +262,7 @@ configured widget
   - Tapping an element in the current layout (for example the ambient calendar) opens its full widget in that element's place.
   - `widget.open` over MQTT opens in the adult zone by default, and its arguments may request a zone (`adult` or `shared`) or a named band of the current layout. This changes the command's arguments, not its exposure. A widget type may define further arguments in the same way, for example the Recipe widget's `recipe` or `meal` (`today:dinner`) ([Mealie plugin](plugins/mealie.md#commands)). It may name a configured widget (`configured`) instead of a type; a type alone opens that type's default configured widget ([ADR-029](adr/ADR-029-configured-widgets-and-source-mapping.md)).
   - A target that already holds a widget is labelled with the widget it would replace, and with “in use” when that widget holds the view. Choosing it replaces that widget; nothing is covered. A replaced widget is kept for resuming (see **Resume**), so replacing needs no undo. An MQTT request replaces the least recently used widget in the requested zone but never one that holds the view (see **Hold**); if every widget there holds, the request fails with a zone-busy result.
+  - Someone who asks by voice names an app and no place. It opens in the adult zone by the same rule or, when every widget there holds the view, in the shared zone, beside what is in use. An app that is open already stays where it is. "Close that" means the app that was touched or opened last.
 - **Growing into free space:** when the adult zone holds no widget, a widget in the shared band extends up into it, so a child's video is not confined to the shared band. Its controls, including close and Expand, stay in the shared zone where the person who opened it can reach them, and Expand fills the grown bounds. In the ambient view this applies only where no element shows: elements in the other zone stay and compress (section 8.2). When someone opens a widget into the adult zone, the shared widget shrinks back to its band; that adult-zone target is labelled as shrinking it, not replacing it.
 - **Edit mode:** the layout is locked by default, so a leaning arm or a cleaning cloth cannot move it. Moving and resizing happen only after the visible **Edit layout** control (`layout.edit`), under **Settings › Display**, is used, which requires the settings PIN when one is set (section 8), and which is offered only when the current layout has something that can change. In edit mode, widgets show as placeholders, the reach zones show as a strip down the side of each, with a figure for who reaches it, and a grip handle appears on every boundary between two bands and between two slots of a band; dragging it resizes. A handle between bands of two zones moves only where this layout's bands meet, never the reach zones ([ADR-024](adr/ADR-024-configurable-ambient-layout.md)). Layout elements are dragged from the picker in the dock, or from where they are, to a place between others or between two rows, which opens a gap to show where they go; or they are tapped, and then one of the places marked. A row goes with its last element, and dropping an element on the dock removes it ([ADR-024](adr/ADR-024-configurable-ambient-layout.md)). An app widget in a working layout is moved onto another slot, which swaps the two. Edit mode resets a layout to its default (the administrator's, else the shipped template); each element declares the zones it is recommended for, which edit mode advises on but does not enforce, and its minimum size, at which resizing stops unless that element's **Scroll when it does not fit** setting is on; a scrolling element shows visible scroll controls in its frame ([ADR-024](adr/ADR-024-configurable-ambient-layout.md)). Edit mode ends with **Done** or after an idle timeout. Input is pointer-events based and tracks each pointer separately, so two people can use two bands at once.
 - **Hold:** a widget may declare that it is in active use, which keeps the display from returning to the ambient view while someone is present (section 4.7). T1 widgets hold directly (for example the Recipe widget while cooking); T2 widgets hold through an SDK message; for T3 the shell holds while the view is playing media, and a web widget declaration may opt in to holding while it is open.
@@ -367,6 +375,8 @@ at no more than one cycle per second, and uses a steady high-contrast state inst
 motion is set. Nothing flashes faster than three times a second. An alarm rings (below). An
 interrupt chimes once as it is raised, at the Notifications volume, and stops at once when it is
 dismissed. When the display was off it chimes once more as the display's sound comes back.
+`notify.silence`, for "stop" said to a voice assistant, ends the sound of an alarm or an interrupt for
+good and leaves it on screen, so that nobody loses the camera picture.
 
 **Unanswered interrupts.** An interrupt that nobody dismisses is downgraded after
 `downgradeAfterMs` (doorbell default: 2 minutes) to a notice that records the time and keeps the
@@ -454,7 +464,7 @@ until it is there. The panel has every level that affects a sound in one list, S
 | Volume            | What it covers                                                                       | Changed by                             |
 | ----------------- | ------------------------------------------------------------------------------------ | -------------------------------------- |
 | **Master**        | Everything the hub plays: the platform output                                        | The panel only; needs the settings PIN |
-| **Media**         | Casts, the hub player, the Music, Watch and Photos players, every web widget's sound | The panel, cast senders, MQTT          |
+| **Media**         | Casts, the hub player, the Music, Watch and Photos players, every web widget's sound | The panel, cast senders, MQTT, voice   |
 | **Alarms**        | Timers                                                                               | The panel only; needs the settings PIN |
 | **Notifications** | The doorbell and other alarm notifications                                           | The panel only; needs the settings PIN |
 
@@ -462,7 +472,7 @@ Each is 0 to 100, always present; what plays is Master times its category. Every
 the cubic volume curve the master volume has (gain = position³), so 50 is about −18 dB. Any category can be
 0: a silenced timer or doorbell still shows on screen, and dismissing never needs the PIN. All
 are set with `audio.volume { level, category }`, whose category is required, so nothing sets
-Master by leaving it out. Media is one level for every hub source: a cast sender's volume control,
+Master by leaving it out; for Media a `step` in place of the level goes up or down from where it is. Media is one level for every hub source: a cast sender's volume control,
 each widget's slider, the dock's Now playing and Home Assistant read and set the same number,
 while a mute stays the playing session's own. The output choice and the volumes are saved for
 this host and are not included in backups. Alarm and notification sounds play on the display's
@@ -499,7 +509,7 @@ The core keeps one media session (state, title, artist, artwork, position) fed b
 
 Only one source on the hub is audible at a time, across widgets of every tier and cast sources; any number may play muted, such as slideshow clips beside a video. A source that starts playing with sound pauses the one that had it (newest wins), and the paused widget says what paused it. Web widgets take part through a fixed media bridge the shell runs in an isolated world, which reads what is playing and can pause and resume it; a page it cannot reach is muted instead ([ADR-022](adr/ADR-022-one-audible-source-and-web-media-bridge.md)). Its volume part runs in every web widget that plays sound and holds the page's media to the Media volume times the instance's level adjustment, through a gain of its own so the page's own slider still works within it; media it cannot route has its volume set instead, and a page whose media it cannot reach plays muted ([ADR-036](adr/ADR-036-sound-categories.md)).
 
-A media command that names no player acts on what plays on the hub, or else on what was paused last. **Next** goes on to whatever follows there: a track, a chapter, an episode, a live channel, or the next video of a web app that has a key for it ([ADR-050](adr/ADR-050-reading-web-app-results.md)). **Previous** goes back to the one before; only the panel's own button starts the present one again first. Music from a provider's queue moves on for every speaker of its group. With none left, and with a cast whose sender keeps its queue to itself, what plays goes on and the command says why.
+A media command that names no player acts on what plays on the hub, or else on what was paused last. **Next** goes on to whatever follows there: a track, a chapter, an episode, a live channel, or the next video of a web app that has a key for it ([ADR-050](adr/ADR-050-reading-web-app-results.md)). **Previous** goes back to the one before; only the panel's own button starts the present one again first. Music from a provider's queue moves on for every speaker of its group. With none left, and with a cast whose sender keeps its queue to itself, what plays goes on and the command says why. **Play** can name a kind of thing, for "carry on with my book": it then plays what was paused here of that kind, whatever plays now and however long ago it was.
 
 **Mute** turns off the sound of what plays just then. It is not a volume: it lasts over the next track, and ends when the Media volume is changed, when something else starts to play, or when what is muted is stopped. Alarms, the doorbell and speakers elsewhere are heard all the same.
 
@@ -515,8 +525,9 @@ return to the ambient view (section 8.1) is presence-aware:
 
 - With no widget holding the view (section 4.2), the display returns to the ambient view after a
   configurable period without touch (default 2 minutes).
-  Opening an app or applying a layout, from any channel, starts the period again, so an app an
-  automation opens over MQTT long after the last touch stays for the full period.
+  Opening an app, going to one that is open or applying a layout, from any channel, starts the
+  period again, so an app an automation opens over MQTT long after the last touch stays for the
+  full period.
 - While a widget holds the view, the display stays as it is for as long as presence continues. It
   returns once there has been neither touch nor presence for a configurable period (default
   5 minutes).
@@ -532,7 +543,8 @@ return to the ambient view (section 8.1) is presence-aware:
   wakes the display, even one turned off by a command; a command to turn it off while media
   plays is obeyed. Once it stops, the display-off period counts from then. The Photos slideshow
   is not media here.
-- A press or key inside a web widget's page counts as touch.
+- A press or key inside a web widget's page counts as touch, and as using that app.
+- Opening an app by voice wakes the display.
 
 While a widget holds the view, a hold icon on its bar says so (labelled, for example, “Recipe is
 staying open”), so nobody is surprised that the display has not gone home.
@@ -575,8 +587,9 @@ Monitor-specific control is only offered when a provider reports the monitor sup
 
 ### 5.1 Kinds and manifest
 
-Kinds: `datasource` (Home Assistant, external APIs), `webwidget` (T3), `cast-target` (DLNA);
-later `widget` (T2), `voice` (a voice assistant, [ADR-047](adr/ADR-047-voice-through-a-plugin.md)) and `avatar`. T1 widgets are native first-party
+Kinds: `datasource` (Home Assistant, external APIs), `webwidget` (T3), `cast-target` (DLNA),
+`voice` (a voice assistant, [ADR-047](adr/ADR-047-voice-through-a-plugin.md)); later `widget` (T2)
+and `avatar`. T1 widgets are native first-party
 UI and are not packaged as plugins. One plugin may provide several kinds.
 
 Only bundled first-party plugins load in v1. A plugin describes itself in two places:
@@ -588,7 +601,8 @@ Only bundled first-party plugins load in v1. A plugin describes itself in two pl
   `hello` (`provides`, `kinds`, `queries`, `commands`, `commandDecls`, `media`, `progress`);
   `commandRequests`, the grants it may be given; and for the admin remote `purpose`, `help`,
   `credentials` (key names), `connections` (for each key, the setting that holds its URL and the
-  only HTTPS origin that URL may have), `defaultSettings`, `experimental`, and for a declarative
+  only HTTPS origin that URL may have), `pairing` (which parts of the service's pairing code are which
+  setting and key), `defaultSettings`, `experimental`, and for a declarative
   plugin its `webWidgets`. The hub starts no instance of a plugin whose manifest is missing,
   invalid or needs a newer API.
 - **`hello` reply:** what the running instance offers
@@ -610,8 +624,8 @@ other, and an administrator may override both for an instance.
 Plugins integrate external systems, provide capabilities, and report health. They must not own
 authoritative Skyhold state, access core state directly, or bypass the command system. Every
 plugin instance is isolated from the core and other instances and interacts with them only across
-the SDK boundary. The runtime is one Electron utility process per datasource or
-cast-target instance and no code host for web widgets
+the SDK boundary. The runtime is one Electron utility process per datasource, cast-target or
+voice instance and no code host for web widgets
 ([ADR-012](adr/ADR-012-plugin-hosting.md)). Web widget declarations include a navigation scope
 ([ADR-010](adr/ADR-010-web-widget-content-policy.md)). A plugin that is only web widgets, such as
 YouTube, is declarative: its manifest lists the declarations and nothing of it runs
@@ -1186,7 +1200,7 @@ Results are in [`spikes/`](spikes/README.md).
 - Forcing any plugin instance or web-widget runtime to fail leaves the rest of the system running and shows a recoverable state.
 - The doorbell scenario works end to end through both configured ingress paths: a Home Assistant event received over WebSocket and an explicitly allowlisted Home Assistant MQTT client can each raise the interrupt; media pauses, the camera overlay shows, and dismissing resumes media. Duplicate delivery of one event does not create duplicate interrupts. The camera area shows a refreshed still image, never goes blank once an image has appeared, and meets the doorbell targets in section 10 that apply to v1 on the reference hardware (the laptop for v1; the Pi 5 per section 13). A doorbell during wipe mode ends wipe mode. An unanswered doorbell interrupt becomes a notice with its time and first image after the downgrade time, ends after the interrupt timeout into the notification center with an unseen badge, and media stays paused until resumed.
 - A timer started on the display, including with two taps from the dock, is visible and reportable over MQTT and survives a restart.
-- Every v1 command marked `mqtt` in the exposure table can be invoked over MQTT; UI-only operations and direct drawing cannot. Protected provider actions remain pending until on-device confirmation.
+- Every v1 command marked `mqtt` in the exposure table can be invoked over MQTT; other operations and direct drawing cannot. Protected provider actions remain pending until on-device confirmation.
 - A recipe closed or replaced mid-cook reopens at the same step while its timers are running, including after a restart; a video reopens at its playback position within the day.
 - Wipe mode works on the real panel.
 - The display sleeps and wakes with presence through the best available control path (section 4.7).

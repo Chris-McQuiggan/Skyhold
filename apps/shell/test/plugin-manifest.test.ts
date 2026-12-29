@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
+	createCore,
 	settingsProblems,
 	validateManifest,
 	type PluginManifest,
@@ -30,13 +31,37 @@ const CODE_PLUGINS = [
 	"music-assistant",
 	"dlna",
 	"uk-transit",
+	"seneschal",
 ];
+/** What a plugin cannot do without, which its pairing or a person gives it. */
+const REQUIRED_SETTINGS: Record<string, Record<string, unknown>> = {
+	dlna: {},
+	seneschal: {
+		url: "wss://seneschal.example:8765",
+		fingerprint: Array(32).fill("A1").join(":"),
+	},
+};
 const settingsParser = async (id: string) =>
 	(
 		(await import(
 			pathToFileURL(join(root, "plugins", id, "src/settings.ts")).href
 		)) as { parseSettings: (raw: Record<string, unknown>) => unknown }
 	).parseSettings;
+/** What a voice assistant may do here once an administrator grants it (ADR-047). */
+const VOICE_COMMANDS = [
+	"widget.open",
+	"widget.close",
+	"layout.apply",
+	"media.play",
+	"media.pause",
+	"media.stop",
+	"media.next",
+	"media.previous",
+	"media.mute",
+	"audio.volume",
+	"timer.dismiss",
+	"notify.silence",
+];
 /** Each code plugin's definition, made as its entry point makes it. */
 const DEFINITIONS: Record<string, string> = {
 	"home-assistant": "createHomeAssistantPlugin",
@@ -47,6 +72,7 @@ const DEFINITIONS: Record<string, string> = {
 	"music-assistant": "createMusicAssistantPlugin",
 	dlna: "createDlnaPlugin",
 	"uk-transit": "createUkTransitPlugin",
+	seneschal: "createSeneschalPlugin",
 };
 const manifestOf = (id: string): PluginManifest => {
 	const r = validateManifest(
@@ -207,6 +233,7 @@ const FULL_SETTINGS: Record<string, Record<string, unknown>> = {
 		stationsUrl:
 			"https://api1.raildata.org.uk/1010-knowledgebase-stations/stations",
 	},
+	seneschal: REQUIRED_SETTINGS.seneschal!,
 };
 
 describe("settings schemas (ADR-035)", () => {
@@ -282,9 +309,9 @@ describe("bundled plugin manifests", () => {
 			expect(manifest.credentials).toBeDefined();
 			expect(manifest.defaultSettings).toBeDefined();
 			const parseSettings = await settingsParser(id);
-			const url = id === "dlna" ? {} : { url: "http://service.test" };
-			expect(parseSettings({ ...url, ...manifest.defaultSettings })).toEqual(
-				parseSettings(url),
+			const needed = REQUIRED_SETTINGS[id] ?? { url: "http://service.test" };
+			expect(parseSettings({ ...needed, ...manifest.defaultSettings })).toEqual(
+				parseSettings(needed),
 			);
 		},
 	);
@@ -350,8 +377,18 @@ describe("bundled plugin manifests", () => {
 			"music-assistant": [],
 			dlna: [],
 			"uk-transit": [],
+			// What people may ask for by voice (ADR-047): each is off until it is granted.
+			seneschal: VOICE_COMMANDS,
 			youtube: [],
 		});
+	});
+
+	it("requests for voice exactly what the core opens to it (ADR-047)", () => {
+		const table = createCore({ logSink: () => {} }).commands.exposureTable();
+		const open = Object.keys(table).filter((id) =>
+			table[id]!.includes("voice"),
+		);
+		expect([...VOICE_COMMANDS].sort()).toEqual(open.sort());
 	});
 
 	it("declares the hosts each plugin contacts (ADR-035)", () => {
@@ -368,6 +405,7 @@ describe("bundled plugin manifests", () => {
 			// Discovers and answers devices on the LAN, and plays whatever URL a sender gives it.
 			dlna: ["lan", "*"],
 			"uk-transit": ["api.tfl.gov.uk", "api1.raildata.org.uk"],
+			seneschal: [{ setting: "url" }],
 		});
 	});
 
@@ -430,6 +468,7 @@ describe("bundled plugin manifests", () => {
 			"music-assistant": { limitMb: 1024 },
 			dlna: { limitMb: 1024 },
 			"uk-transit": { limitMb: 768 },
+			seneschal: { limitMb: 512 },
 		});
 	});
 
@@ -618,7 +657,10 @@ describe("bundled plugin manifests", () => {
 		"%s: lists exactly the languages it has message files for",
 		(id) => {
 			const dir = join(root, "plugins", id, "locales");
-			const files = existsSync(dir) ? readdirSync(dir).sort() : [];
+			// A plugin with words that its manifest has no place for keeps their English here too.
+			const files = (existsSync(dir) ? readdirSync(dir) : [])
+				.filter((locale) => locale !== "en-GB")
+				.sort();
 			expect(files).toEqual([...(manifestOf(id).locales ?? [])].sort());
 		},
 	);

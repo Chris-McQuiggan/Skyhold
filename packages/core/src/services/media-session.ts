@@ -3,6 +3,7 @@
  * media command that names no player acts on, what keeps the display on, and the
  * `media.session` the panel and MQTT show.
  */
+import type { CastMediaClass, PlayingKind } from "@skyhold/sdk";
 import type { StateTree } from "../state";
 import type { WebWidgetService } from "../widgets/web";
 import type { AlarmRinger } from "./alarm-ringer";
@@ -32,8 +33,16 @@ export interface MediaSources {
 const SOURCES = ["video", "cast", "hub", "web"] as const;
 type Source = (typeof SOURCES)[number];
 
+/** What the hub itself plays, whatever the source. */
+export interface HubMedia {
+	playing(): boolean;
+	/** Something is paused here that `media.play` can carry on with, by its kind at least. */
+	paused(): boolean;
+	muted(): boolean;
+}
+
 /** Connect the hub's media sources to each other and to the session the hub shows. */
-export function connectMediaSession(s: MediaSources): void {
+export function connectMediaSession(s: MediaSources): HubMedia {
 	const services = {
 		video: s.video,
 		cast: s.cast,
@@ -93,6 +102,19 @@ export function connectMediaSession(s: MediaSources): void {
 		hub: () => s.hubPlayer.active(),
 		web: () => s.web.current() !== undefined,
 	};
+	const plays: Record<Source, () => boolean> = {
+		video: () => s.video.playing(),
+		cast: () => s.cast.playing(),
+		hub: () => s.hubPlayer.playing(),
+		web: () => s.web.engagedNow(),
+	};
+	/** What it is, as someone would say; undefined for a picture. */
+	const kindOf: Record<Source, () => PlayingKind | undefined> = {
+		video: () => "video",
+		cast: () => CAST_KINDS[s.cast.current()?.mediaClass ?? "image"],
+		hub: () => s.hubPlayer.current()?.kind,
+		web: () => s.web.playingKind(),
+	};
 	/** Of the paused sources that `counts` allows, the last one that played. */
 	const paused = (counts: (source: Source) => boolean) =>
 		[...(lastPlayed ? [lastPlayed] : []), ...SOURCES].find(
@@ -106,6 +128,16 @@ export function connectMediaSession(s: MediaSources): void {
 			source,
 			s.settings.get().remoteResumeMin * 60_000,
 		);
+	/** Not taken out of Now playing. A video is on screen for as long as it is there. */
+	const kept = (source: Source) =>
+		source === "video" || !s.nowPlayingClear.isCleared(source);
+	/** For "carry on with my book": the one of that kind, however long ago it was paused. */
+	const ofKind = (kind: PlayingKind): Source | undefined => {
+		const now = playing();
+		return now && kindOf[now]() === kind
+			? now
+			: paused((source) => kindOf[source]() === kind && kept(source));
+	};
 	/** The source a command that names no player acts on: what plays, else the last one paused. */
 	const sourceFor = (commandId?: string): Source | undefined => {
 		const now = playing();
@@ -136,7 +168,11 @@ export function connectMediaSession(s: MediaSources): void {
 		s.hubPlayer.userCommand(commandId, args);
 	s.mediaControl.session = async (commandId, args) => {
 		const step = stepOf(commandId);
-		switch (sourceFor(commandId)) {
+		const kind = args.kind as PlayingKind | undefined;
+		const source = kind ? ofKind(kind) : sourceFor(commandId);
+		// It plays already: starting it again could move it.
+		if (kind && source && plays[source]()) return true;
+		switch (source) {
 			case "web":
 				return s.web.handleMediaCommand(commandId, args);
 			case "video":
@@ -192,7 +228,18 @@ export function connectMediaSession(s: MediaSources): void {
 	s.state.subscribe("media.video", session, { immediate: false });
 	s.state.subscribe("widgets.webStatus", session, { immediate: false });
 	session();
+	return {
+		playing: () => playing() !== undefined,
+		paused: () => SOURCES.some((x) => loaded[x]() && !plays[x]() && kept(x)),
+		muted: () => SOURCES.some((x) => services[x].muted()),
+	};
 }
+
+const CAST_KINDS: Record<CastMediaClass, PlayingKind | undefined> = {
+	audio: "music",
+	video: "video",
+	image: undefined,
+};
 
 /** Which way a command skips: 1 to the next, -1 to the previous, 0 when it does not. */
 function stepOf(commandId: string | undefined): 1 | -1 | 0 {

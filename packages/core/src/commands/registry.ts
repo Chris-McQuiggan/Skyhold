@@ -2,7 +2,8 @@
  * The command registry (design 4.1, ADR-004, ADR-011).
  *
  * Every action except direct drawing is a command. A channel may invoke only commands whose
- * `exposure` includes it. Plugin requests also need a per-instance host grant. A non-UI request
+ * `exposure` includes it. Requests that come through a plugin, its own (`plugin`) and those of a
+ * person who spoke (`voice`, ADR-047), also need a per-instance host grant. A non-UI request
  * for which `requiresLocalConfirmation` resolves to true stays pending until approved on the
  * device; the requesting channel cannot approve it.
  */
@@ -23,10 +24,10 @@ export interface CallContext {
 	channel: Channel;
 	/**
 	 * Who asked, for audit and for the confirmation prompt: "ui", "mqtt:<clientId>",
-	 * "plugin:<instanceId>" or "voice:<deviceId>".
+	 * "plugin:<instanceId>" or "voice:<instanceId>".
 	 */
 	source: string;
-	/** Set for the plugin channel: the requesting plugin instance. */
+	/** Set for the plugin and voice channels: the plugin instance that asks. */
 	pluginInstanceId?: string;
 	/** Set by the confirmation queue when a pending request was approved on the device. */
 	confirmed?: boolean;
@@ -188,7 +189,7 @@ export class CommandRegistry {
 				errors: valid.errors,
 			};
 		}
-		if (ctx.channel === "plugin") {
+		if (ctx.channel === "plugin" || ctx.channel === "voice") {
 			const instanceId = ctx.pluginInstanceId;
 			if (
 				!instanceId ||

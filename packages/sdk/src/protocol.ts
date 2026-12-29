@@ -14,9 +14,10 @@ export const SDK_API_VERSION = 1;
  * Minor 5: `lookup`, choices for a settings form (ADR-031). Minor 6: `network`, the instance's
  * resolved network declaration, with `hello`, `probe`, `lookup` and `signIn` (ADR-035). Minor 7:
  * what a cast's sender queued next (`cast.queued`, `cast.skip`), and a web widget's `nextKey`
- * (ADR-050).
+ * (ADR-050). Minor 8: voice assistants (ADR-047), with the kind `voice`, `voice.invoke` and
+ * `voice.state`; a manifest's `pairing`; and `hubId`, with `hello` and `probe`.
  */
-export const SDK_API_MINOR = 7;
+export const SDK_API_MINOR = 8;
 
 export type JsonRpcId = string | number;
 
@@ -69,6 +70,13 @@ export type SdkMethod = (typeof SDK_METHODS)[number];
 
 export type PluginHealth = "ok" | "degraded" | "down";
 
+/**
+ * Plugin kinds the core acts on (design 5): a cast target feeds the hub's media session
+ * (`cast.ts`), and a voice assistant asks for commands for people who spoke (`voice.ts`).
+ */
+export const PLUGIN_KINDS = ["cast-target", "voice"] as const;
+export type PluginKind = (typeof PLUGIN_KINDS)[number];
+
 /** Parse one message from the boundary. Returns null for anything that is not JSON-RPC 2.0. */
 export function parseJsonRpc(value: unknown): JsonRpcMessage | null {
 	if (!value || typeof value !== "object") return null;
@@ -95,6 +103,8 @@ export interface HelloParams {
 	dataDir: string;
 	/** The hosts it may contact (minor 6, ADR-035); absent: not held to any. */
 	network?: NetworkPolicy;
+	/** The hub's own id (minor 8): see `PluginContext.hubId`. */
+	hubId?: string;
 }
 
 export interface HelloResult {
@@ -109,7 +119,7 @@ export interface HelloResult {
 	commands?: string[];
 	/** The plugin's own commands, `plugin.<pluginId>.<name>` (ADR-011). */
 	commandDecls?: CommandDecl[];
-	/** Plugin kinds (design 5) the core acts on, for example `cast-target`. */
+	/** Which of `PLUGIN_KINDS` it is. */
 	kinds?: string[];
 	/** A cast target's own device id (for DLNA, its UDN), for recognising this hub among players. */
 	castDeviceId?: string;
@@ -300,6 +310,8 @@ export interface ProbeParams {
 	credentials: Record<string, string>;
 	/** The hosts it may contact (minor 6, ADR-035). */
 	network?: NetworkPolicy;
+	/** The hub's own id (minor 8): see `PluginContext.hubId`. */
+	hubId?: string;
 }
 
 export type ProbeCode =

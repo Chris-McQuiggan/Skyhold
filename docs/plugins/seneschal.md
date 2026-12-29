@@ -17,8 +17,8 @@ rules. Each works without the other.
 
 ## Status
 
-Approved. Of what it needs, the hub can [skip and mute what plays](#skipping-and-muting). Nothing else is
-built. Voice and the avatar may ship in any release and do not
+Approved. The first of its [phases](#phases) is built: pairing, and by voice apps, what plays on the hub,
+its volume, and "stop" for whatever sounds. Voice and the avatar may ship in any release and do not
 hold up v1 (design 12). The decisions are in:
 
 - [ADR-047](../adr/ADR-047-voice-through-a-plugin.md): how voice reaches the core;
@@ -27,31 +27,31 @@ hold up v1 (design 12). The decisions are in:
 - [ADR-049](../adr/ADR-049-one-timer-source.md): where timers live;
 - [ADR-050](../adr/ADR-050-reading-web-app-results.md): choosing from a web app's results.
 
-Seneschal has no release yet. Its side of the connection is built, and tested only with its own
-example clients: this would be its first real display. What was read here is its repository on
-28 December 2026, including pull requests that are still drafts
-([what this depends on](#what-it-needs-of-seneschal)).
+Seneschal has no release yet. The plugin was tried on 29 December 2026 with Seneschal's `dev` branch and a
+real Home Assistant, on a development machine and with typed requests. Speech, a satellite and the hub's
+hardware are [still to be checked](../qualification/voice.md).
 
 ## Manifest summary
 
-| Field             | Value                                                                         |
-| ----------------- | ----------------------------------------------------------------------------- |
-| Kinds             | `voice` (new, [ADR-047](../adr/ADR-047-voice-through-a-plugin.md))            |
-| Provides          | `assistant.presence` (new, [phase 2](#phases))                                |
-| Consumes          | None                                                                          |
-| Command requests  | The [voice commands](#what-voice-can-do), each needing the instance's grant   |
-| Network           | The host of the `url` setting, which the pairing code fills in                |
-| Runtime libraries | None: Node's own `https` makes the connection (see [Connecting](#connecting)) |
+| Field             | Value                                                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------ |
+| Kinds             | `voice` ([ADR-047](../adr/ADR-047-voice-through-a-plugin.md))                                                |
+| Provides          | Nothing. `assistant.presence` comes with [phase 2](#phases)                                                  |
+| Consumes          | None                                                                                                         |
+| Command requests  | The [voice commands](#what-voice-can-do) that are built, each needing the instance's grant                   |
+| Network           | The host of the `url` setting, which the pairing code fills in                                               |
+| Runtime libraries | None: the SDK's `connectSecure`, on Node's own `https`, makes the connection (see [Connecting](#connecting)) |
 
 ## User experience
 
 ### What voice can do
 
 Each command needs opening to the `voice` channel, and an administrator's grant. The plugin offers
-Seneschal only those that have both. "New" marks what the core does not have yet.
+Seneschal only those that have both. "New" marks what the core does not have yet. Apps, sound and alarms are
+built; timers, recipes, lists and searching follow in [later phases](#phases).
 
 The second column is Seneschal's name for the request. Its sentences, and many more ways of saying each,
-are [in its guide](https://github.com/Chris-McQuiggan/Seneschal/blob/dev/protocol/surface/README.md#what-any-display-may-do) once [#110](https://github.com/Chris-McQuiggan/Seneschal/pull/110) is merged.
+are [in its guide](https://github.com/Chris-McQuiggan/Seneschal/blob/dev/protocol/surface/README.md#what-any-display-may-do).
 
 #### Apps and the panel
 
@@ -93,9 +93,9 @@ on the satellite while the hub's own are chosen, and the admin remote says so.
 
 #### Alarms
 
-| Someone says               | Seneschal asks for   | Command                                 | Notes                                                                                                                                            |
-| -------------------------- | -------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| "Stop", "be quiet", "mute" | `core.sound.silence` | `timer.dismiss`, `notify.silence` (new) | Ends a ringing timer. The doorbell or another alarm notification goes quiet and stays on screen, with its picture. Offered only while one sounds |
+| Someone says               | Seneschal asks for   | Command                           | Notes                                                                                                                                            |
+| -------------------------- | -------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| "Stop", "be quiet", "mute" | `core.sound.silence` | `timer.dismiss`, `notify.silence` | Ends a ringing timer. The doorbell or another alarm notification goes quiet and stays on screen, with its picture. Offered only while one sounds |
 
 When several things sound at once, "stop" ends all of them, on every display in the room. When nothing
 does, it stops what plays on the hub, and with nothing playing here either it goes on to whatever does.
@@ -179,7 +179,8 @@ speaking, by their voice or because they said so.
   reply before it is spoken. Both go a few seconds after it ends, and are never kept. When nothing is said
   because the words were not meant for the assistant, they go at once.
 - Apps open and close as if touched, following the usual placement rules. One opened by voice never
-  covers an app that someone is using: the assistant says that the screen is in use.
+  takes the place of an app that someone is using: it opens beside it, in the shared zone. When both
+  zones are in use, the assistant says so. An app that is open already stays where it is.
 - **Opening an app wakes a sleeping display.** So do starting a timer and moving through a recipe.
 - **Anything to be heard from the display's own speakers wakes it too,** because its sound goes when it is
   off: reading aloud, media, and a reply when the hub is the satellite. The display then wakes at the wake
@@ -195,9 +196,12 @@ One instance for each Seneschal server. Usually there is one.
 Required:
 
 - **Pairing code:** one line from Seneschal's **Display clients** page, which shows it once when the panel is
-  paired. It is taken apart when it is pasted. The page then shows Seneschal's address (`url`) and the
+  paired. It is taken apart when it is pasted, and one with a part missing is refused then. The page then
+  shows Seneschal's address (`url`) and the
   fingerprint of its certificate (`fingerprint`). The token (`token`, a credential) is stored encrypted
-  (ADR-014) and never logged.
+  (ADR-014) and never logged. A hub set up by files alone takes the same three
+  ([config.example.jsonc](../../apps/shell/deploy/config.example.jsonc)): a code is `seneschal:` and then
+  JSON in base64url.
 
 Optional:
 
@@ -239,18 +243,19 @@ message against it.
 
 1. Connect to `/api/surface` over TLS, check that the certificate's fingerprint is the paired
    one, and only then send the token. A wrong certificate never sees it.
-2. Send `hello` with the API versions, the hub's instance id and name, the namespace `skyhold`, and what the
-   hub can do: `display`, `avatar` and `media`; `captions` while the words may be shown; `ends_listening`
-   while the hub is its own satellite. When that changes, the plugin connects again.
+2. Send `hello` with the API versions, the hub's instance id, the name "Skyhold", the namespace `skyhold`, and
+   what the hub can do: `display`. Later phases add `avatar` and `media`; `captions` while the words may be
+   shown; and `ends_listening` while the hub is its own satellite. When that changes, the plugin connects
+   again.
 3. Declare the commands that are open to voice and granted, by Seneschal's names for them. Then send the
    lists, what is not available now, and any open timer offers.
 4. Keep those current as the panel changes, grouped so that Seneschal's limit of 10 updates a second
    is never reached. The commands themselves stay the same: only what is available, the lists and the
    offers change, because a change of commands makes Seneschal compile its sentences again.
 
-The SDK's WebSocket can neither pin a certificate nor send a token, so it gains a function that can.
-A trial with Node's own `https`, in the Electron version Skyhold ships, did both with no new
-dependency.
+The SDK's `connectSecure` does this for any plugin whose service has a certificate of its own. The
+fingerprint takes the place of the usual check of who signed the certificate, so it must match before
+anything is sent, the request for the WebSocket included.
 
 ### Names
 
@@ -297,9 +302,18 @@ that it is done.
 
 - **Skyhold's own types** begin with `skyhold.`, as Seneschal's begin with `core.`. They carry the whole
   reply as text from the plugin's locale files, `en-GB` and `de-DE` (ADR-043), and every character says it
-  within its general line: "Kitchen display declines, I'm afraid: …". There are three so far:
-  `skyhold.failed`, when something went wrong; `skyhold.not_allowed`, when a grant was taken away a
-  moment before; and `skyhold.cannot_skip`, when what plays has no next that the hub can reach.
+  within its general line: "Kitchen display declines, I'm afraid: …". These are the types so far:
+
+  | Type                       | When                                                                                |
+  | -------------------------- | ----------------------------------------------------------------------------------- |
+  | `skyhold.failed`           | Something went wrong on the hub                                                     |
+  | `skyhold.not_allowed`      | A grant was taken away a moment before                                              |
+  | `skyhold.cannot_skip`      | What plays has no next or previous that the hub can reach                           |
+  | `skyhold.not_open`         | The app someone wants to close is not open. Its fact is the name of the `app`       |
+  | `skyhold.nothing_sounding` | "Be quiet", with nothing sounding here and nothing else that takes the request      |
+  | `skyhold.nothing_paused`   | "Carry on", with nothing paused here and nothing else that takes the request        |
+  | `skyhold.not_muted`        | "Turn the sound back on", with the sound on and nothing else that takes the request |
+
 - A recipe's steps and ingredients are facts, to be read exactly. A character may add words around
   them and must not reword a quantity, a time or a temperature.
 - A reply names what was found ("Opening vegetable lasagne"), so that a mishearing is obvious.
@@ -319,34 +333,23 @@ playing. A command added later says here what it sends.
 
 ## What it needs of Skyhold
 
-| Need                                                                                                         | Today                                                                                                                          |
-| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| Grants checked for the `voice` channel, as [ADR-047](../adr/ADR-047-voice-through-a-plugin.md) requires      | Checked for the `plugin` channel only                                                                                          |
-| Command results with a type, facts and, when several things fit, the choices                                 | A command that fails gives a code and an English sentence                                                                      |
-| For the plugin: the apps, lists, offers and results, and whether something plays, sounds or a recipe is open | The SDK offers none of these                                                                                                   |
-| A volume that can be raised and lowered                                                                      | `audio.volume` sets a level only                                                                                               |
-| Skipping whatever plays on the hub, without naming a speaker                                                 | Built, for touch only: `media.next` and `media.previous` ([core contracts](../../packages/core/README.md#skipping-and-muting)) |
-| A mute for whatever plays on the hub, which the panel shows and can end                                      | Built, for touch only: `media.mute`                                                                                            |
-| A connection that pins a certificate and sends a token                                                       | The SDK's WebSocket can do neither                                                                                             |
+What the first phase needs is built: grants checked on the `voice` channel, what the hub tells a voice
+assistant ([core contracts](../../packages/core/README.md#voice-assistants)), a volume that can be raised and
+lowered, skipping and muting whatever plays, and a connection that pins a certificate and sends a token.
+
+| Need                                                                             | Phase | Today                                                             |
+| -------------------------------------------------------------------------------- | ----- | ----------------------------------------------------------------- |
+| `assistant.presence`, and an element that shows it                               | 2     | Neither exists                                                    |
+| Command results with facts and, when several things fit, the choices             | 4     | A command that fails gives a code and an English sentence         |
+| For the plugin: the lists, the offered timers, the open recipe and what is found | 4, 5  | It is told of apps, and of what plays, is paused, muted or sounds |
 
 ## What it needs of Seneschal
 
-None of this is merged yet. The first five are the version of the API that the plugin is written for, so
-it waits for them.
+Its `dev` branch has all that the phases below need, from the words for what any display may do to who asked,
+what was heard and said, and listening for more after a reply. One thing is missing:
 
-| Need                                                                                             | Where                                                                                                                        | Until then                                       |
-| ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| One pairing code, and Seneschal telling the panel where it is                                    | [#100](https://github.com/Chris-McQuiggan/Seneschal/pull/100)                                                                | –                                                |
-| Passing a request on, asking which, and refusals with a type                                     | [#103](https://github.com/Chris-McQuiggan/Seneschal/pull/103)                                                                | –                                                |
-| Names beginning with `core.` for everything of Seneschal's                                       | [#106](https://github.com/Chris-McQuiggan/Seneschal/pull/106)                                                                | –                                                |
-| Requests said politely, and choosing from the screen by name or place                            | [#108](https://github.com/Chris-McQuiggan/Seneschal/pull/108), [#109](https://github.com/Chris-McQuiggan/Seneschal/pull/109) | –                                                |
-| **The words for what any display may do,** and each character's replies                          | [#110](https://github.com/Chris-McQuiggan/Seneschal/pull/110)                                                                | –                                                |
-| **Who asked,** sent only with a command that says it needs it, once switched on for this display | [#104](https://github.com/Chris-McQuiggan/Seneschal/pull/104)                                                                | The app last used                                |
-| **What was heard and said,** and the satellites in the room                                      | [#111](https://github.com/Chris-McQuiggan/Seneschal/pull/111)                                                                | Only the character, on the panel's own satellite |
-| **Listening for more after a reply.** It carries a proposed decision                             | [#112](https://github.com/Chris-McQuiggan/Seneschal/pull/112)                                                                | The wake word before each request                |
-| **Repeating the last reply,** "say that again"                                                   | [#113](https://github.com/Chris-McQuiggan/Seneschal/pull/113)                                                                | The recipe's step, if one is open                |
-| **What is for dinner, and planning meals,** by voice                                             | [#99](https://github.com/Chris-McQuiggan/Seneschal/pull/99)                                                                  | Only what is on the panel                        |
-| **Words for a display's own timers,** with a length: "set a timer for ten minutes"               | Not started                                                                                                                  | Timers set by voice are Home Assistant's         |
+- **Words for a display's own timers,** with a length: "set a timer for ten minutes". Until it has them, timers
+  set by voice are Home Assistant's.
 
 An LLM that words replies later cannot change a quantity or a time: Seneschal proposes to use its reply
 only if every fact is in it as given ([#81](https://github.com/Chris-McQuiggan/Seneschal/pull/81)).
@@ -356,29 +359,30 @@ only if every fact is in it as given ([#81](https://github.com/Chris-McQuiggan/S
 **Test connection** connects with the unsaved settings, checks the certificate, sends `hello` and
 disconnects.
 
-| Result                | Meaning                                                                            |
-| --------------------- | ---------------------------------------------------------------------------------- |
-| Connected             | Paired. Shows Seneschal's version, and the room and satellite it has for the panel |
-| Code not complete     | Part of the pairing code is missing: copy it again                                 |
-| Certificate different | The fingerprint does not match; the token was not sent                             |
-| Not paired            | The token was refused                                                              |
-| Version not supported | Says which of the two has to be updated                                            |
-| Already connected     | This pairing is in use, usually by the running instance: fine                      |
+| Result                                  | Meaning                                                                                                                             |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Connected                               | Paired. Shows Seneschal's version, and the room and satellite it has for the panel, or that it has not been told where the panel is |
+| Not paired                              | There is no pairing code yet                                                                                                        |
+| Another certificate                     | The fingerprint does not match. The token was not sent                                                                              |
+| The pairing is no longer accepted       | The token was refused: it was revoked in Seneschal                                                                                  |
+| Another version is needed               | Says which of the two has to be updated                                                                                             |
+| In use already                          | This pairing is in use, usually by the running instance: fine                                                                       |
+| Could not be reached, or did not answer | Nothing answers at that address. The hub needs a way to Seneschal itself, not to a reverse proxy                                    |
 
 ## Failure behaviour
 
-| State      | Examples                                                | Behaviour                                                                                          |
-| ---------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `degraded` | Seneschal restarting or unreachable                     | Reconnects by itself, waiting longer each time up to a minute. The panel works as usual by touch   |
-| `down`     | Wrong certificate, token refused, version not supported | Stops trying until its settings change or someone chooses **Try again**. The admin remote says why |
+| State      | Examples                                                                         | Behaviour                                                                                          |
+| ---------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `degraded` | Seneschal restarting or unreachable, or another connection with the same pairing | Reconnects by itself, waiting longer each time up to a minute. The panel works as usual by touch   |
+| `down`     | Wrong certificate, token refused, version not supported                          | Stops trying until its settings change or someone chooses **Try again**. The admin remote says why |
 
 A command whose app is not set up, such as recipes without Mealie, is not offered. The hub's own satellite
 has its own state in the admin remote, which never affects the connection's.
 
 ## Phases
 
-1. **Connection and apps:** the `voice` plugin kind with its grants, typed results, the pinned connection;
-   apps, media with skipping and muting, volume, and "stop" for alarms.
+1. **Connection and apps** (built): the `voice` plugin kind with its grants, typed replies, the pinned
+   connection; apps, media with skipping and muting, volume, and "stop" for alarms.
 2. **Who is answering:** the `assistant.presence` capability; a glance element with the character's portrait
    and state, what was heard and what is said; lowering the hub's media and alarms while a satellite
    listens or speaks.
@@ -412,24 +416,31 @@ Each needs its own approval.
 ## Definition of done
 
 - [x] This document and [ADR-047](../adr/ADR-047-voice-through-a-plugin.md) approved
-- [ ] The exposure table in design 4.1 has the approved voice commands, and its test enforces them
-- [ ] A request outside the grants or the exposure is refused, and neither is offered to Seneschal, with tests
-- [ ] A wrong certificate never receives the token, with a test
-- [ ] Every message sent and received is checked against Seneschal's schema in tests
-- [ ] Every reply has a type and its facts, and Skyhold's own have text in each language, with a test that
+
+The first phase:
+
+- [x] The exposure table in design 4.1 has its voice commands, and its test enforces them
+- [x] A request outside the grants or the exposure is refused, and neither is offered to Seneschal, with tests
+- [x] A wrong certificate never receives the token, with a test
+- [x] Every message sent and received is checked against Seneschal's schema in tests
+- [x] Every reply has a type and its facts, and Skyhold's own have text in each language, with a test that
       finds one missing
-- [ ] With nothing playing, sounding or open, a request goes on to Seneschal's other skills, with tests
-- [ ] "Next" acts on whatever plays on the hub, and at the end of it on no speaker elsewhere, with tests
-- [ ] A mute shows on the panel, ends with a touch, and never silences an alarm, with tests
+- [x] With nothing playing, sounding or open, a request goes on to Seneschal's other skills, with tests
+- [x] "Next" acts on whatever plays on the hub, and at the end of it on no speaker elsewhere, with tests
+- [x] A mute shows on the panel, ends with a touch, and never silences an alarm, with tests
+- [x] What is sent matches [What leaves the panel](#what-leaves-the-panel), with a test
+- [x] Losing Seneschal changes nothing on the panel except its health item, with a test
+- [ ] Checked on the hub with a real satellite
+- [ ] "Stop" is heard and obeyed over a ringing timer at full volume
+
+The later ones:
+
 - [ ] A step and the ingredients are read as the panel shows them, scaled, with tests
-- [ ] What is sent matches [What leaves the panel](#what-leaves-the-panel), with a test
 - [ ] What was heard and said is shown and then gone, is in no log or saved state, and is neither shown nor
       sent while it is switched off, with tests
-- [ ] Losing Seneschal changes nothing on the panel except its health item
-- [ ] Checked on the hub with a real satellite
 - [ ] The person who asked chooses only between apps voice may open, and is never logged, with tests
 - [ ] A result is opened only if it is one of those on screen, with a test
-- [ ] "Stop" is heard and obeyed over a ringing timer at full volume, and the alarm is never silent before
+- [ ] While a satellite listens, an alarm is lowered and never silent
 - [ ] With the display's speakers as the output, a reply after the display slept is heard in full
 - [ ] With the hub as its own satellite, a wait that nobody uses ends in time, and nobody who is speaking is
       cut off

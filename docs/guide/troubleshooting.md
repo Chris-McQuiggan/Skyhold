@@ -20,6 +20,15 @@ the last good information with its age, and the service shows as degraded. Check
 is running and that its key has not expired, then use **Retry** on the admin remote's **Health**
 page.
 
+## The panel does nothing when asked by voice
+
+- **Is it connected?** **Health** on the admin remote says when the voice assistant cannot be reached, or no
+  longer accepts the panel's pairing. In that case pair the panel again.
+- **Is it allowed?** On the **Configuration** page, open the instance's **Network and permissions** and see
+  that what was asked for is ticked.
+- **Is it the right room?** A request is for the panel in the room where it was made. **Test connection** says in
+  which room Seneschal has this panel. Seneschal's **Display clients** page changes it.
+
 ## The admin remote does not load
 
 1. **Use the address shown on the panel**, under **Apps › Settings › System › Advanced › Admin

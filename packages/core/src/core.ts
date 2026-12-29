@@ -65,6 +65,7 @@ import {
 } from "./services/audio-output";
 import { busy } from "./services/busy";
 import { Watchdog } from "./services/watchdog";
+import { VoiceService } from "./services/voice";
 import { WebWidgetService } from "./widgets/web";
 import {
 	HubPlayerService,
@@ -131,6 +132,11 @@ export interface CoreOptions {
 	offerSetup?: boolean;
 	/** Live web views at once (design 4.2); 3 unless the host sets another number. */
 	webViewCap?: number;
+	/**
+	 * What the panel calls a widget type in a language, for voice assistants (ADR-047); undefined
+	 * for a type that has no text of its own. The shell has the locale files.
+	 */
+	widgetTypeName?: (type: string, locale: string) => string | undefined;
 	/** Debounce for persisted writes in ms (ADR-009). */
 	persistDelayMs?: number;
 }
@@ -328,6 +334,8 @@ export class Core {
 	readonly video: VideoService;
 	/** T3 web widgets: the views the shell should show, and what it reports (ADR-033). */
 	readonly web: WebWidgetService;
+	/** Requests made by voice, and what voice assistants are told (ADR-047). */
+	readonly voice: VoiceService;
 	private readonly watchdog: Watchdog;
 	private readonly offerSetup: boolean;
 	readonly audioOutput: AudioOutputService;
@@ -445,6 +453,7 @@ export class Core {
 			this.clock,
 			this.log.child("plugins"),
 			{ ...DEFAULT_SUPERVISION, ...options.supervision },
+			this.instanceId,
 		);
 		this.plugins.registerCommands(this.commands);
 		this.media = new MediaService(
@@ -594,7 +603,32 @@ export class Core {
 		this.nowPlayingClear = new NowPlayingClear(this.state, this.clock);
 		this.nowPlayingClear.registerCommands(this.commands);
 		this.wireNowPlayingClear();
-		connectMediaSession(this);
+		const media = connectMediaSession(this);
+		this.audioOutput.hubPlays = media.playing;
+		const notificationSounds = () =>
+			this.alarmRinger.notificationRings() || this.chime.sounds();
+		this.notifications.silence = () => {
+			if (!notificationSounds()) return false;
+			this.alarmRinger.silence();
+			this.chime.silence();
+			return true;
+		};
+		this.voice = new VoiceService({
+			state: this.state,
+			clock: this.clock,
+			commands: this.commands,
+			plugins: this.plugins,
+			widgets: this.widgets,
+			media,
+			sounding: () => ({
+				timers: this.alarmRinger.ringingTimers(),
+				notifications: notificationSounds(),
+			}),
+			typeName: options.widgetTypeName ?? (() => undefined),
+		});
+		this.plugins.onVoice = (id, commandId, args) =>
+			this.voice.invoke(id, commandId, args);
+		this.plugins.onVoiceAssistant = (id) => this.voice.greet(id);
 	}
 
 	/** Load persisted documents and start timers. */
@@ -679,6 +713,7 @@ export class Core {
 		this.wipe.dispose();
 		this.nowPlayingClear.dispose();
 		this.watchdog.stop();
+		this.voice.dispose();
 		this.alarmRinger.dispose();
 		this.chime.dispose();
 		this.clock.clearTimeout(this.outputTimer);
@@ -732,7 +767,7 @@ export class Core {
 		this.cast.sendStatus = (id, status) =>
 			this.plugins.notify(id, "cast.status", status);
 		this.cast.sendSkip = (id) => this.plugins.notify(id, "cast.skip", {});
-		this.cast.castTargets = () => this.plugins.castTargets();
+		this.cast.castTargets = () => this.plugins.ofKind("cast-target");
 		this.plugins.onCastTarget = (id) => this.cast.greet(id);
 		this.cast.wake = () =>
 			void this.commands.invoke(

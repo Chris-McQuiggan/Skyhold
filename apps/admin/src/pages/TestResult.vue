@@ -1,16 +1,16 @@
 <script setup lang="ts">
 /**
  * The outcome of Test connection, beside its button: a spinner while the hub asks the service, a
- * tick and how long it took when it answered, or an alert and the reason when it did not. Read
- * out politely by screen readers (a live region that stays in the page), and still without
- * motion for people who ask for less.
+ * tick, what the plugin has to say and how long it took when it answered, or an alert and the
+ * reason when it did not. Read out politely by screen readers (a live region that stays in the
+ * page), and still without motion for people who ask for less.
  */
 import { SkyIcon, SkySpinner } from "@skyhold/ui-kit";
 import { useI18n } from "vue-i18n";
 
 export type TestState =
 	| { state: "testing" }
-	| { state: "ok"; ms: number }
+	| { state: "ok"; ms: number; message?: string | undefined }
 	| { state: "failed"; message: string };
 
 defineProps<{ result: TestState | undefined }>();
@@ -34,7 +34,7 @@ const { t } = useI18n();
 			/>
 			<span v-if="result.state === 'testing'">{{ t("config.testing") }}</span>
 			<span v-else-if="result.state === 'ok'">
-				{{ t("config.testOk") }}
+				{{ result.message || t("config.testOk") }}
 				<span class="test-result__time">{{
 					t("connection.tookMs", { ms: result.ms })
 				}}</span>

@@ -79,6 +79,7 @@ export {
 	validateManifest,
 	type ManifestConnection,
 	type ManifestHelp,
+	type ManifestPairing,
 	type ManifestResult,
 	type NetworkPolicy,
 	type PluginManifest,

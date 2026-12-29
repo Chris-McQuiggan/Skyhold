@@ -15,8 +15,8 @@ to change Skyhold itself, start with the
 2. [Installing Skyhold](install.md): putting Skyhold on the computer behind the screen.
 3. [Setting up the panel](first-run.md): the setup steps shown on the screen the first time.
 4. [The admin remote](admin-remote.md): managing the hub from a laptop or phone.
-5. [Connecting services](services.md): Home Assistant, Mealie, Immich, music, books, video and
-   transport.
+5. [Connecting services](services.md): Home Assistant, Mealie, Immich, music, books, video,
+   transport and voice.
 6. [Using Skyhold](using.md): the home screen, apps, timers, notifications and cleaning the
    screen.
 7. [Panel settings](settings.md): language, theme, layout, sound, the dock and the settings PIN.

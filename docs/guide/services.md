@@ -10,11 +10,14 @@ yourself. Each connection is a plugin **instance** with its own address and key,
    service below), and create a key or token for it.
 2. On the admin remote, open **Configuration** and choose **Add an instance**. Pick the plugin,
    and give the instance a short id, such as `ha` or `photos`.
-3. Open the instance's **Connection and keys**. Enter the service's address and the key, then
+3. Open the instance's **Connection and keys**. Enter the service's address and the key, or paste its
+   pairing code if the service gives one, then
    press **Test connection**. It tries the address and key without saving anything, and says
    whether it connected, the key was refused, the certificate is not trusted or the service could
    not be reached.
-4. Adjust the instance's **Settings** if you want to, then press **Save changes**.
+4. Some services ask to do things on the hub, such as showing the doorbell or opening an app by voice.
+   They are listed under **Network and permissions**, and the hub allows only what you tick.
+5. Adjust the instance's **Settings** if you want to, then press **Save changes**.
 
 The instance starts at once. If something is wrong, it shows under **Health** on the admin remote
 and under **Settings › Status** on the panel, with the reason.
@@ -133,6 +136,26 @@ and phone apps that cast to DLNA or UPnP devices can send it music, video and pi
 - The loudest a sender can set is capped on the admin remote's Sound settings.
 
 [DLNA plugin details](https://github.com/Chris-McQuiggan/Skyhold/blob/master/docs/plugins/dlna.md)
+
+### Voice, with Seneschal
+
+Ask the panel for things out loud: "open the calendar", "pause", "turn it up", or "stop" to a timer that
+rings. [What you can say](using.md#by-voice) has the rest.
+
+[Seneschal](https://github.com/Chris-McQuiggan/Seneschal) is a voice assistant that you run yourself, with
+Home Assistant and a voice satellite in the room. It has no release yet, so this is for people who are happy
+to run a development version.
+
+- **No key to create:** in Seneschal, open **Display clients**, say which satellite or room this panel is
+  with, and choose **Pair**. It shows a pairing code once. Paste that into the instance's **Pairing code** and
+  press **Test connection**, which also says in which room Seneschal has the panel.
+- **What voice may do:** under **Network and permissions**, tick what people may ask for, or press **Allow all
+  of these**. It counts for everyone a satellite hears: visitors, children and a television too. Settings,
+  and anything behind the settings PIN, cannot be reached by voice.
+- **What Seneschal is told:** the names of the panel's apps, and whether something plays, is paused or
+  rings. It is not told what is on the screen or what plays.
+
+[Seneschal plugin details](https://github.com/Chris-McQuiggan/Skyhold/blob/master/docs/plugins/seneschal.md)
 
 ### Jellyfin (experimental)
 

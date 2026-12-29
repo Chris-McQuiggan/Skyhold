@@ -1,0 +1,96 @@
+{
+	"name": "@skyhold/plugin-seneschal",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Seneschal voice assistant: the panel as one of its displays, over its Surface API (docs/plugins/seneschal.md). Runs in its own utility process.",
+	"license": "AGPL-3.0-or-later",
+	"type": "module",
+	"main": "dist/plugin.mjs",
+	"skyhold": {
+		"apiVersion": {
+			"major": 1,
+			"minor": 8
+		},
+		"provides": [],
+		"kinds": [
+			"voice"
+		],
+		"commandRequests": [
+			"widget.open",
+			"widget.close",
+			"layout.apply",
+			"media.play",
+			"media.pause",
+			"media.stop",
+			"media.next",
+			"media.previous",
+			"media.mute",
+			"audio.volume",
+			"timer.dismiss",
+			"notify.silence"
+		],
+		"network": [
+			{
+				"setting": "url"
+			}
+		],
+		"memory": {
+			"limitMb": 512
+		},
+		"purpose": "Control the panel by voice with Seneschal, a voice assistant of your own",
+		"help": {
+			"text": "In Seneschal, open Display clients, say where this panel is and choose Pair. It shows a pairing code once: paste that here.",
+			"url": "https://github.com/Chris-McQuiggan/Seneschal"
+		},
+		"credentials": [
+			"token"
+		],
+		"pairing": {
+			"prefix": "seneschal:",
+			"settings": [
+				"url",
+				"fingerprint"
+			],
+			"key": "token"
+		},
+		"settings": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"url": {
+					"type": "string",
+					"title": "Seneschal's address",
+					"description": "From the pairing code: Seneschal's own address, not a reverse proxy's.",
+					"maxLength": 300,
+					"pattern": "^wss://[^\\s/?#@]+$"
+				},
+				"fingerprint": {
+					"type": "string",
+					"title": "Its certificate's fingerprint",
+					"description": "From the pairing code. A server with any other certificate is sent nothing.",
+					"pattern": "^([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}$",
+					"x-advanced": true
+				}
+			}
+		},
+		"defaultSettings": {},
+		"locales": [
+			"de-DE"
+		]
+	},
+	"scripts": {
+		"build": "node build.mjs",
+		"typecheck": "tsc -p tsconfig.json",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@skyhold/sdk": "workspace:*"
+	},
+	"devDependencies": {
+		"@skyhold/core": "workspace:*",
+		"@types/node": "26.6.6",
+		"esbuild": "0.28.2",
+		"typescript": "6.0.3",
+		"vitest": "5.1.0"
+	}
+}

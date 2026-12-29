@@ -30,6 +30,8 @@ import {
 	SPOKEN_KINDS,
 	type MediaChapter,
 	type MediaItem,
+	type MediaKind,
+	type PlayingKind,
 	type SpokenItem,
 	type SpokenQueries,
 } from "@skyhold/sdk";
@@ -76,6 +78,8 @@ export interface HubItem {
 	album?: string;
 	artworkUrl?: string;
 	durationSec?: number;
+	/** What someone would call it: "carry on with my book". */
+	kind: PlayingKind;
 	spoken: boolean;
 	chapters?: MediaChapter[];
 	rate: number;
@@ -129,6 +133,14 @@ export interface HubPlayerDocument {
 	positionSec: number;
 	repeat: HubPlayerState["repeat"];
 }
+
+/** What an item of `media.library` is called; the rest is music. */
+const CALLED: Partial<Record<MediaKind, PlayingKind>> = {
+	audiobook: "book",
+	podcast: "podcast",
+	episode: "podcast",
+	radio: "radio",
+};
 
 const isSpoken = (kind: string | undefined) =>
 	!!kind && SPOKEN_KINDS.includes(kind);
@@ -556,6 +568,7 @@ export class HubPlayerService {
 		const item: HubItem = {
 			id: i.id,
 			title: i.name,
+			kind: CALLED[i.kind] ?? "music",
 			spoken: isSpoken(i.kind),
 			rate: 1,
 		};
@@ -571,6 +584,7 @@ export class HubPlayerService {
 		const item: HubItem = {
 			id: i.id,
 			title: i.title,
+			kind: i.kind === "episode" ? "podcast" : "book",
 			spoken: true,
 			source: "spoken",
 			rate: 1,
@@ -650,9 +664,13 @@ export class HubPlayerService {
 			);
 			cursor = page.next;
 		} while (cursor && out.length < MAX_QUEUE);
-		// An audiobook is one spoken item even when its provider gives it as tracks.
-		if (item.kind === "audiobook" && out.length)
-			out.forEach((i) => (i.spoken = true));
+		// The parts of a book or a podcast are called by it, even when its provider gives tracks.
+		const called = CALLED[item.kind];
+		if (called)
+			for (const i of out) {
+				i.kind = called;
+				if (called === "book") i.spoken = true;
+			}
 		return out;
 	}
 

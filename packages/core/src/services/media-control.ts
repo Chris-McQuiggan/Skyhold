@@ -1,13 +1,17 @@
 /**
  * Media commands and Now playing (design 4.6, ADR-021).
  *
- * Commands: `media.play`, `pause`, `stop` and `seek` (`ui`, `mqtt`) and `media.volume`,
- * `next`, `previous`, `mute`, `enqueue`, `shuffle` and `repeat` (`ui`). `media.volume` always
- * names a player: the hub's own Media volume is `audio.volume` (ADR-036). With a `player` argument
- * (an instance-prefixed `media.players` id) the core routes the command to that player's provider
- * as `command.invoke` with the provider's own ids; a non-UI request with `player` is refused (D3).
- * Without `player` they act on what plays on the hub, else on what was paused last
+ * Commands: `media.play`, `pause`, `stop` (`ui`, `mqtt`, `voice`), `seek` (`ui`, `mqtt`), `next`,
+ * `previous`, `mute` (`ui`, `voice`), and `media.volume`, `enqueue`, `shuffle` and `repeat` (`ui`).
+ * `media.volume` always names a player: the hub's own Media volume is `audio.volume` (ADR-036). With
+ * a `player` argument (an instance-prefixed `media.players` id) the core routes the command to that
+ * player's provider as `command.invoke` with the provider's own ids; a non-UI request with `player`
+ * is refused (D3). Without `player` they act on what plays on the hub, else on what was paused last
  * (media-session.ts), and fail with `nothing-playing` when there is nothing.
+ *
+ * `media.play` with a `kind`, for "carry on with my book", plays what was paused here of that kind,
+ * however long ago, unless it was cleared from Now playing. MQTT cannot ask for one: what it may
+ * resume is held to a time (`remoteResumeMin`).
  *
  * `media.next` and `media.previous` without `player` go to what comes after or before what plays,
  * whatever that is, and fail without changing anything: `no-next` or `no-previous` when there is
@@ -25,8 +29,10 @@
  */
 import {
 	effectivePlayer,
+	PLAYING_KINDS,
 	type MediaPlayer,
 	type MediaPlayersState,
+	type PlayingKind,
 } from "@skyhold/sdk";
 import {
 	CommandError,
@@ -74,6 +80,7 @@ const PLAYER: JsonSchema = { type: "string", minLength: 3, maxLength: 500 };
 
 interface Args {
 	player?: string;
+	kind?: PlayingKind;
 	seconds?: number;
 	level?: number;
 	muted?: boolean;
@@ -236,7 +243,7 @@ export class MediaControlService {
 	registerCommands(registry: CommandRegistry): void {
 		const reg = (
 			commandId: string,
-			exposure: Array<"ui" | "mqtt">,
+			exposure: Array<"ui" | "mqtt" | "voice">,
 			properties: Record<string, JsonSchema>,
 			required: string[] = [],
 		) =>
@@ -251,9 +258,11 @@ export class MediaControlService {
 				},
 				handler: (args, ctx) => this.route(commandId, args, ctx),
 			});
-		reg("media.play", ["ui", "mqtt"], {});
-		reg("media.pause", ["ui", "mqtt"], {});
-		reg("media.stop", ["ui", "mqtt"], {});
+		reg("media.play", ["ui", "mqtt", "voice"], {
+			kind: { type: "string", enum: [...PLAYING_KINDS] },
+		});
+		reg("media.pause", ["ui", "mqtt", "voice"], {});
+		reg("media.stop", ["ui", "mqtt", "voice"], {});
 		reg(
 			"media.seek",
 			["ui", "mqtt"],
@@ -276,12 +285,12 @@ export class MediaControlService {
 			},
 			["player"],
 		);
-		reg("media.next", ["ui"], {});
-		reg("media.previous", ["ui"], {});
+		reg("media.next", ["ui", "voice"], {});
+		reg("media.previous", ["ui", "voice"], {});
 		// What plays on the hub; a speaker's own mute is `media.volume`.
 		registry.register<{ muted: boolean }, void>({
 			commandId: "media.mute",
-			exposure: ["ui"],
+			exposure: ["ui", "voice"],
 			args: {
 				type: "object",
 				additionalProperties: false,
@@ -326,6 +335,14 @@ export class MediaControlService {
 		args: Args,
 		ctx: CallContext,
 	): Promise<void> {
+		if (
+			args.kind !== undefined &&
+			(args.player !== undefined || ctx.channel === "mqtt")
+		)
+			throw new CommandError(
+				"invalid-args",
+				"A kind is for what the hub paused, from the hub or by voice",
+			);
 		if (
 			args.player === undefined &&
 			(await this.session?.(

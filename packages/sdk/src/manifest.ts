@@ -10,7 +10,8 @@
 import { isCapabilityId } from "./capabilities";
 import { isObj } from "./check";
 import type { NetworkEntry } from "./net";
-import type { CommandDecl, HelloClaims } from "./protocol";
+import type { ManifestPairing } from "./pairing";
+import type { CommandDecl, HelloClaims, PluginKind } from "./protocol";
 import { SDK_API_MINOR, SDK_API_VERSION } from "./protocol";
 import { assertSupportedSchema, type JsonSchema, validate } from "./schema";
 import schemaJson from "./manifest.schema.json";
@@ -45,7 +46,7 @@ export interface PluginManifest {
 	/** Capability IDs it may publish. */
 	provides?: string[];
 	/** Plugin kinds the core acts on (design 5). */
-	kinds?: Array<"cast-target">;
+	kinds?: PluginKind[];
 	/** Capability queries it answers (ADR-020). */
 	queries?: string[];
 	/** Commands the core may route to it, its own included (ADR-011, ADR-023). */
@@ -64,6 +65,8 @@ export interface PluginManifest {
 	progress?: boolean;
 	/** Key names it reads, the usual one first; empty when it needs none. */
 	credentials?: string[];
+	/** The pairing code its service shows, which fills in settings and one of its keys. */
+	pairing?: ManifestPairing;
 	/** What it adds, in a few words. */
 	purpose?: string;
 	/** Where its key and URL come from. */
@@ -238,6 +241,16 @@ export function validateManifest(
 			problems.push(
 				`skyhold.network: ${entry.setting} is not one of its settings`,
 			);
+	if (m.pairing) {
+		unique("pairing.settings", m.pairing.settings);
+		for (const name of m.pairing.settings)
+			if (!(name in (m.settings?.properties ?? {})))
+				problems.push(`skyhold.pairing: ${name} is not one of its settings`);
+		if (!m.credentials?.includes(m.pairing.key))
+			problems.push(
+				`skyhold.pairing: ${m.pairing.key} is not one of its credentials`,
+			);
+	}
 	unique("locales", m.locales);
 	if (m.memory?.warnMb !== undefined && m.memory.warnMb >= m.memory.limitMb)
 		problems.push("skyhold.memory: warnMb must be below limitMb");

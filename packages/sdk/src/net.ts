@@ -23,10 +23,13 @@ export interface NetworkPolicy {
 /** One entry of a manifest's `network`. */
 export type NetworkEntry = string | { setting: string };
 
+/** A host as policies hold it: lower case, and an IPv6 address without its brackets. */
+const plainHost = (host: string) => host.toLowerCase().replace(/^\[|\]$/g, "");
+
 const hostOf = (value: unknown): string | null => {
 	if (typeof value !== "string" || !value) return null;
 	try {
-		return new URL(value).hostname.toLowerCase() || null;
+		return plainHost(new URL(value).hostname) || null;
 	} catch {
 		return null;
 	}
@@ -67,7 +70,7 @@ const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
  * `.lan`, `.home.arpa` or `.internal`). Multicast is local too (SSDP).
  */
 export function isLanHost(host: string): boolean {
-	const h = host.toLowerCase().replace(/^\[|\]$/g, "");
+	const h = plainHost(host);
 	const v4 = IPV4.exec(h);
 	if (v4) {
 		const [a, b] = [Number(v4[1]), Number(v4[2])];
@@ -92,7 +95,7 @@ export function isLanHost(host: string): boolean {
 
 /** Whether a policy lets a plugin contact this host. */
 export function hostAllowed(policy: NetworkPolicy, host: string): boolean {
-	const h = host.toLowerCase().replace(/^\[|\]$/g, "");
+	const h = plainHost(host);
 	if (policy.any) return true;
 	if (policy.lan && isLanHost(h)) return true;
 	return policy.hosts.some((p) =>

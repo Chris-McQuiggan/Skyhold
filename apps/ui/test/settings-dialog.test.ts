@@ -242,7 +242,14 @@ describe("the dock with a book playing", () => {
 		core.connect(server, "ui");
 		const hub = (spoken: boolean, positionSec: number) => ({
 			h: { desired: "playing" } as never,
-			item: { id: "a/b", title: "Book", spoken, rate: 1, durationSec: 100 },
+			item: {
+				id: "a/b",
+				title: "Book",
+				kind: "book" as const,
+				spoken,
+				rate: 1,
+				durationSec: 100,
+			},
 			positionSec,
 		});
 		const w = mount(DockNowPlaying, {

@@ -1,7 +1,11 @@
-import type { PluginDefinition } from "@skyhold/sdk";
+import {
+	MEDIA_KINDS,
+	PLAYING_KINDS,
+	type PluginDefinition,
+} from "@skyhold/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { inProcessLauncher } from "../src/plugins/in-process";
-import { makeCore, mqtt, ui } from "./helpers";
+import { addPlugin, assistant, makeCore, mqtt, ui } from "./helpers";
 
 afterEach(() => vi.useRealTimers());
 
@@ -35,12 +39,11 @@ const plugins: Record<string, () => PluginDefinition> = {
 					updatedAt,
 				}),
 			queries: {
+				// An item called after a kind is of that kind; the rest are tracks.
 				"media.item": (p) => {
 					const { id } = p as { id: string };
-					return {
-						item: { ...track(id), kind: id === "album" ? "album" : "track" },
-						children: [],
-					};
+					const kind = MEDIA_KINDS.find((k) => k === id) ?? "track";
+					return { item: { ...track(id), kind }, children: [] };
 				},
 				"media.tracks": () => ({ items: ["t1", "t2"].map(track) }),
 				"media.playback": (p) => ({
@@ -108,19 +111,21 @@ const plugins: Record<string, () => PluginDefinition> = {
 };
 
 async function setup() {
+	const speaker = assistant();
 	const core = makeCore({
-		pluginLauncher: inProcessLauncher(plugins, { media: true }),
+		pluginLauncher: inProcessLauncher(
+			{ ...plugins, assistant: speaker.definition },
+			{ media: true },
+		),
 	});
-	for (const id of Object.keys(plugins))
-		core.plugins.add({
-			instanceId: id,
-			pluginId: id,
-			entry: "in-process",
-			settings: {},
-			credentials: {},
-			grants: [],
-			dataDir: `/tmp/${id}`,
-		});
+	for (const id of Object.keys(plugins)) addPlugin(core, id);
+	addPlugin(
+		core,
+		"assistant",
+		["play", "pause", "stop", "next", "previous", "mute"]
+			.map((action) => `media.${action}`)
+			.concat("audio.volume"),
+	);
 	await tick();
 	// The shell does what it is asked to in a page, and says so. `late`: that the page is silent
 	// is not known to it at once.
@@ -205,7 +210,32 @@ async function setup() {
 			event,
 			positionSec: 3600,
 		});
-	return { core, run, start, playing, muted, session, report, shell };
+	/** What the assistant knows of what plays here. */
+	const told = async () => {
+		await vi.advanceTimersByTimeAsync(200);
+		return speaker.now()!.media;
+	};
+	/** Play something of a kind on the hub player. */
+	const listen = async (kind: string) => {
+		await run("media.enqueue", { player: "hub", item: `lib/${kind}` });
+	};
+	return {
+		core,
+		run,
+		start,
+		listen,
+		playing,
+		muted,
+		session,
+		report,
+		shell,
+		say: async (commandId: string, args: object = {}) => {
+			const said = await speaker.say(commandId, args);
+			await tick();
+			return said;
+		},
+		told,
+	};
 }
 
 describe("the source that commands without a player reach (ADR-021, ADR-022)", () => {
@@ -272,6 +302,164 @@ describe("the source that commands without a player reach (ADR-021, ADR-022)", (
 			expect(await run(`media.${action}`)).toBe("nothing-playing");
 		expect(await run("media.mute", { muted: true })).toBe("nothing-playing");
 		expect(await run("media.mute", { muted: false })).toBe("ok");
+	});
+});
+
+describe("carrying on with something by its kind", () => {
+	it.each([
+		["track", "music"],
+		["album", "music"],
+		["playlist", "music"],
+		["audiobook", "book"],
+		["podcast", "podcast"],
+		["episode", "podcast"],
+	] as const)(
+		"finds a paused %s as %s, however long ago it was paused",
+		async (item, kind) => {
+			const { core, run, listen, playing, say } = await setup();
+			await listen(item);
+			await run("media.pause");
+			// Past `remoteResumeMin`, but not yet cleared from Now playing.
+			await vi.advanceTimersByTimeAsync(110 * 60_000);
+			expect(await run("media.play", {}, mqtt)).toBe("nothing-playing");
+			for (const other of PLAYING_KINDS.filter((k) => k !== kind))
+				expect(await say("media.play", { kind: other })).toBe(
+					"nothing-playing",
+				);
+			expect(playing()).toEqual([]);
+			expect(await say("media.play", { kind })).toBe("ok");
+			expect(playing()).toEqual(["hub"]);
+			core.stop();
+		},
+	);
+
+	it.each([
+		["video", "video"],
+		["cast", "music"],
+		["web", "video"],
+	] as const)(
+		"finds the paused %s as %s, not what was paused last",
+		async (source, kind) => {
+			const { run, start, listen, playing, say } = await setup();
+			await start(source);
+			await run("media.pause");
+			await listen("audiobook");
+			await run("media.pause");
+			expect(await say("media.play", { kind })).toBe("ok");
+			expect(playing()).toEqual([source]);
+			expect(await say("media.play", { kind: "book" })).toBe("ok");
+			expect(playing()).toEqual(["hub"]);
+		},
+	);
+
+	it("is music on a page that plays without a picture", async () => {
+		const { core, run, start, say, playing } = await setup();
+		await start("web");
+		const page = Object.keys(core.state.get("widgets.web"))[0]!;
+		core.web.report(page, { video: false });
+		await run("media.pause");
+		expect(await say("media.play", { kind: "video" })).toBe("nothing-playing");
+		expect(await say("media.play", { kind: "music" })).toBe("ok");
+		expect(playing()).toEqual(["web"]);
+	});
+
+	it("changes nothing for one that plays already", async () => {
+		const { core, listen, say } = await setup();
+		await listen("audiobook");
+		const before = core.state.get("media.hubPlayer");
+		expect(await say("media.play", { kind: "book" })).toBe("ok");
+		expect(core.state.get("media.hubPlayer")).toBe(before);
+	});
+
+	it("leaves out what was cleared from Now playing", async () => {
+		const { run, start, say } = await setup();
+		await start("cast");
+		await run("media.pause");
+		await run("media.clear", { source: "cast" });
+		expect(await say("media.play", { kind: "music" })).toBe("nothing-playing");
+	});
+
+	it("is not for MQTT, nor for a speaker", async () => {
+		const { run, listen } = await setup();
+		await listen("audiobook");
+		await run("media.pause");
+		expect(await run("media.play", { kind: "book" }, mqtt)).toBe(
+			"invalid-args",
+		);
+		expect(await run("media.play", { kind: "book", player: "hub" })).toBe(
+			"invalid-args",
+		);
+		expect(await run("media.play", { kind: "books" })).toBe("rejected");
+	});
+});
+
+describe("what plays, by voice (ADR-047)", () => {
+	it.each(SOURCES)(
+		"tells an assistant whether the %s plays, can go on, and is muted",
+		async (source) => {
+			const { run, start, told } = await setup();
+			const nothing = { playing: false, paused: false, muted: false };
+			expect(await told()).toEqual(nothing);
+			await start(source);
+			expect(await told()).toEqual({ ...nothing, playing: true });
+			await run("media.mute", { muted: true });
+			expect(await told()).toEqual({ ...nothing, playing: true, muted: true });
+			await run("media.pause");
+			expect(await told()).toEqual({ ...nothing, paused: true, muted: true });
+			await run("media.stop");
+			expect(await told()).toMatchObject({ playing: false, muted: false });
+		},
+	);
+
+	it("says that something can go on while something else plays", async () => {
+		const { run, start, listen, told } = await setup();
+		await listen("audiobook");
+		await start("video");
+		expect(await told()).toMatchObject({ playing: true, paused: true });
+		await run("media.clear", { source: "hub" });
+		expect(await told()).toMatchObject({ playing: true, paused: false });
+	});
+
+	it("reaches what plays here, and never a speaker elsewhere", async () => {
+		const { start, playing, say } = await setup();
+		for (const action of ["play", "pause", "stop", "next", "previous"])
+			expect(await say(`media.${action}`)).toBe("nothing-playing");
+		await start("hub");
+		expect(await say("media.next")).toBe("ok");
+		expect(await say("media.next")).toBe("no-next");
+		expect(playing()).toEqual(["hub"]);
+		expect(await say("media.previous")).toBe("ok");
+		expect(await say("media.pause", { player: "lib/kitchen" })).toBe(
+			"not-allowed",
+		);
+		expect(await say("media.pause")).toBe("ok");
+		expect(playing()).toEqual([]);
+	});
+
+	it("sets the Media volume, up and down from where it is, while something plays here", async () => {
+		const { core, run, start, muted, say } = await setup();
+		const volume = (args: object) =>
+			say("audio.volume", { category: "media", ...args });
+		const level = () => core.audioOutput.mediaVolume();
+		expect(await volume({ level: 40 })).toBe("nothing-playing");
+		expect(await volume({ step: -10 })).toBe("nothing-playing");
+		expect(level()).toBe(100);
+		await start("hub");
+		expect(await volume({ level: 40 })).toBe("ok");
+		expect(level()).toBe(40);
+		await run("media.mute", { muted: true });
+		expect(await volume({ step: 25 })).toBe("ok");
+		expect(level()).toBe(65);
+		expect(muted()).toEqual([]);
+		await volume({ step: -90 });
+		expect(level()).toBe(0);
+		await volume({ step: 100 });
+		await volume({ step: 100 });
+		expect(level()).toBe(100);
+		for (const category of ["master", "alarms", "notifications"])
+			expect(await volume({ level: 5, category })).toBe("not-allowed");
+		await run("media.pause");
+		expect(await volume({ level: 5 })).toBe("nothing-playing");
 	});
 });
 
