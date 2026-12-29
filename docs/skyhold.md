@@ -364,7 +364,9 @@ leave the screen; when they would, they move up, and an interrupt keeps its came
 Timer alarms keep their own full-screen takeover. Alarms and interrupts are visual as well as audible, because
 kitchens are noisy and not everyone hears well: the notification pulses in colour and brightness
 at no more than one cycle per second, and uses a steady high-contrast state instead when reduced
-motion is set. Nothing flashes faster than three times a second.
+motion is set. Nothing flashes faster than three times a second. An alarm rings (below). An
+interrupt chimes once as it is raised, at the Notifications volume, and stops at once when it is
+dismissed. When the display was off it chimes once more as the display's sound comes back.
 
 **Unanswered interrupts.** An interrupt that nobody dismisses is downgraded after
 `downgradeAfterMs` (doorbell default: 2 minutes) to a notice that records the time and keeps the

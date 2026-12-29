@@ -3,7 +3,8 @@
  * asset is bundled. Each schedules its notes on a context from a start time, through one output
  * node, and returns its length in seconds. `default` is the original three beeps; the rest range
  * from calm to silly. Their ids never end in `.mp3`, so they cannot clash with a file in the
- * sounds folder.
+ * sounds folder. The chime of an interrupt, `doorbell`, is made the same way but is not offered as a
+ * timer sound, so nobody takes one for the other.
  */
 
 import { ALARM_TONES } from "@skyhold/core";
@@ -11,6 +12,7 @@ import { ALARM_TONES } from "@skyhold/core";
 /** The ids live in the core, so the admin remote offers the same ones. */
 export const TONES = ALARM_TONES;
 export type ToneId = (typeof TONES)[number];
+type ScoreId = ToneId | "doorbell";
 
 export const isTone = (id: string | null | undefined): id is ToneId =>
 	!!id && (TONES as readonly string[]).includes(id);
@@ -59,7 +61,7 @@ const E6 = 1318.51;
 const G6 = 1567.98;
 const C7 = 2093;
 
-const SCORES: Record<ToneId, Note[]> = {
+const SCORES: Record<ScoreId, Note[]> = {
 	// Three short beeps, as Skyhold has always rung.
 	default: [0, 0.35, 0.7].map((t) => ({ f: 880, t, d: 0.25, attack: 0.02 })),
 	// A rising bell arpeggio that rings on.
@@ -118,10 +120,18 @@ const SCORES: Record<ToneId, Note[]> = {
 			[1.5, 0.3],
 		] as const,
 	})),
+	// Ding-dong.
+	doorbell: [E5, C5].map((f, i) => ({
+		f,
+		t: i * 0.55,
+		d: 1.8,
+		attack: 0.005,
+		partials: BELL,
+	})),
 };
 
 /** The tone's length in seconds. */
-export function toneLength(id: ToneId): number {
+export function toneLength(id: ScoreId): number {
 	return Math.max(...SCORES[id].map((n) => n.t + n.d));
 }
 
@@ -131,7 +141,7 @@ export function toneLength(id: ToneId): number {
  */
 export function playTone(
 	ctx: BaseAudioContext,
-	id: ToneId,
+	id: ScoreId,
 	at: number,
 	volume: number,
 	out: AudioNode = ctx.destination,
