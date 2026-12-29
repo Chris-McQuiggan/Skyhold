@@ -19,7 +19,6 @@ import {
 	type AlarmRinging,
 	type Chime,
 	type DisplayState,
-	volumeGain,
 } from "@skyhold/core";
 import { useI18n } from "vue-i18n";
 import { useCoreState, useInvoke } from "./bridge/useCore";
@@ -42,6 +41,7 @@ import CastAudio from "./widgets/cast/CastAudio.vue";
 import HubAudio from "./widgets/hub/HubAudio.vue";
 import DimOverlay from "./overlay/DimOverlay.vue";
 import ThemeDecor from "./overlay/ThemeDecor.vue";
+import AssistantLight from "./widgets/assistant/AssistantLight.vue";
 import NotificationCenter from "./overlay/NotificationCenter.vue";
 import NotificationLayer from "./overlay/NotificationLayer.vue";
 import SetupWizard from "./setup/SetupWizard.vue";
@@ -50,6 +50,7 @@ import PinPrompt from "./overlay/PinPrompt.vue";
 import WipeOverlay from "./overlay/WipeOverlay.vue";
 import { TIMER_UI, type TimerUi } from "./overlay/timerUi";
 import WifiDialog from "./wifi/WifiDialog.vue";
+import { useLoudness } from "./loudness";
 import { useSettings } from "./settings";
 import { useNow } from "./time";
 
@@ -145,23 +146,16 @@ const alarmSound = computed(() => {
 	return id && sounds.value.files.some((f) => f.id === id) ? id : null;
 });
 // A finished timer rings at the Alarms volume; other alarms at Notifications (ADR-036).
-const audio = useCoreState<{ volumes?: Record<string, number> } | null>(
-	"settings.audio",
-	null,
-);
+const loudness = useLoudness();
 useAlarm(
 	computed(() => ringing.value !== null),
 	alarmSound,
-	computed(() =>
-		volumeGain(
-			audio.value?.volumes?.[ringing.value?.category ?? "alarms"] ?? 100,
-		),
-	),
+	computed(() => loudness.value[ringing.value?.category ?? "alarms"]),
 );
 // An interrupt, such as the doorbell, chimes as it comes (design 4.4).
 useChime(
 	useCoreState<Chime | null>("notifications.chime", null),
-	computed(() => volumeGain(audio.value?.volumes?.notifications ?? 100)),
+	computed(() => loudness.value.notifications),
 );
 const scale = ref(1);
 provide("canvas-scale", scale);
@@ -298,6 +292,7 @@ watchEffect(() => {
 				@manage-timer="timerUi.manage"
 				@timer-list="timerUi.list"
 			/>
+			<AssistantLight :dock-px="dockPx" />
 			<NotificationCenter :open="centerOpen" @close="centerOpen = false" />
 			<AppsPanel
 				v-model:rearranging="rearrangingApps"

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref } from "vue";
 import { useAlarm } from "../src/overlay/alarm";
+import { fakeGain } from "./fake-gain";
 
 /** A Web Audio stand-in that counts the sounds it starts. */
 class FakeAudioContext {
@@ -9,6 +10,8 @@ class FakeAudioContext {
 	static closed = 0;
 	/** Its output has gone: the clock stands still. */
 	static stalled = false;
+	/** How loud what goes to the speakers is. */
+	static level = 0;
 	private time = 0;
 	constructor() {
 		FakeAudioContext.opened++;
@@ -22,11 +25,8 @@ class FakeAudioContext {
 		FakeAudioContext.closed++;
 		return Promise.resolve();
 	};
-	createGain = () => ({
-		gain: { value: 1 },
-		connect: (node: unknown) => node,
-		disconnect: () => {},
-	});
+	createGain = () =>
+		fakeGain(this.destination, (v) => (FakeAudioContext.level = v));
 	createBufferSource = () => ({
 		buffer: null,
 		connect: (node: unknown) => node,
@@ -48,6 +48,7 @@ beforeEach(() => {
 		opened: 0,
 		closed: 0,
 		stalled: false,
+		level: 0,
 	});
 	arrive = [];
 	vi.stubGlobal("AudioContext", FakeAudioContext);
@@ -90,6 +91,23 @@ describe("the alarm sound", () => {
 		for (const next of arrive.splice(0)) next();
 		await settle();
 		expect(FakeAudioContext.started).toBe(1);
+		active.value = false;
+		await nextTick();
+		scope.stop();
+	});
+
+	it("is as loud as its category just then, also in the middle of a round", async () => {
+		const active = ref(true);
+		const level = ref(0.5);
+		const scope = effectScope();
+		scope.run(() => useAlarm(active, ref("door.ogg"), level));
+		arrive.shift()!();
+		await settle();
+		expect({ ...FakeAudioContext }).toMatchObject({ started: 1, level: 0.5 });
+		// A voice assistant listens, and the alarm goes on ringing.
+		level.value = 0.125;
+		await nextTick();
+		expect({ ...FakeAudioContext }).toMatchObject({ started: 1, level: 0.125 });
 		active.value = false;
 		await nextTick();
 		scope.stop();

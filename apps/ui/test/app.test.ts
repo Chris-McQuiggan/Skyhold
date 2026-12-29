@@ -985,7 +985,7 @@ describe("editing the layout (ADR-024)", () => {
 		expect(elements()).toEqual(before);
 		await send(window, "pointerup", 640, 1130);
 		expect(elements()).toEqual([
-			"clock,weather",
+			"clock,weather,assistant",
 			"photos",
 			"agenda,ambient-timers,commute",
 			"now-playing",

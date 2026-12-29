@@ -5,7 +5,12 @@
  *
  * The hub tells it what it needs to offer those commands and no more (`ctx.voice.onState`): each
  * part of the state is there only with a grant for a command that uses it.
+ *
+ * It may also say what was heard and what is said (`ctx.voice.words`), for the hub to show. What it
+ * does meanwhile, and who answers, is the capability `assistant.presence` (`assistant.ts`).
  */
+
+import { opt, text, type Spec } from "./project";
 
 /** What can play on the hub, for "carry on with my book". */
 export const PLAYING_KINDS = [
@@ -30,6 +35,8 @@ export interface VoiceApp {
 export interface VoiceState {
 	/** The core commands that are both open to voice and granted to this instance. */
 	commands: string[];
+	/** The hub shows what was heard and what is said. While it does not, do not even ask for it. */
+	words: boolean;
 	/** With `widget.open`: the apps offered in Apps, in that order. */
 	apps?: VoiceApp[];
 	/** With `widget.close`: an app is open that it would close. */
@@ -49,6 +56,22 @@ export interface VoiceState {
 		notifications: boolean;
 	};
 }
+
+/**
+ * What was heard and what is said in one exchange, each as soon as it is known. The hub shows it
+ * until shortly after the assistant is idle again, and keeps none of it. That comes from the
+ * capability `assistant.presence`: without a provider of it, the hub shows no words.
+ */
+export interface VoiceWords {
+	heard?: string;
+	said?: string;
+}
+
+/** The hub takes this much of each and leaves the rest off (ADR-041). */
+export const VOICE_WORDS_SPEC: Spec<VoiceWords> = {
+	heard: opt(text(500)),
+	said: opt(text(4000)),
+};
 
 /** How a command that a voice assistant asked for ended (the core's command result). */
 export type VoiceResult =

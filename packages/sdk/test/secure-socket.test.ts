@@ -1,3 +1,4 @@
+import type { ServerResponse } from "node:http";
 import { createServer, type Server } from "node:https";
 import type { AddressInfo } from "node:net";
 import type { Duplex } from "node:stream";
@@ -5,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { installNetworkPolicy, NetworkRefused } from "../src/net";
 import {
 	connectSecure,
+	getSecure,
+	type SecureGetOptions,
 	type SecureSocket,
 	SecureSocketError,
 	type SecureSocketOptions,
@@ -188,6 +191,94 @@ describe("what a server may answer", () => {
 		expect(await problemOf(connecting(server.url).socket)).toMatchObject({
 			problem: "unreachable",
 			message: "It could not be reached (ECONNREFUSED)",
+		});
+	});
+});
+
+describe("fetching what the server holds", () => {
+	async function holding(
+		respond: (response: ServerResponse) => void,
+		tls = PAIRED,
+	) {
+		const asked: string[] = [];
+		const server = createServer(tls, (request, response) => {
+			asked.push(`${request.url} ${request.headers.authorization}`);
+			respond(response);
+		});
+		servers.push(server);
+		await new Promise<void>((resolve) =>
+			server.listen(0, "127.0.0.1", () => resolve()),
+		);
+		const { port } = server.address() as AddressInfo;
+		const get = (over: SecureGetOptions = {}) =>
+			getSecure(`https://127.0.0.1:${port}/portraits/nod?v=1`, {
+				fingerprint: PAIRED.fingerprint,
+				headers: { Authorization: "Bearer secret" },
+				...over,
+			});
+		return { asked, get };
+	}
+	const problem = async (got: Promise<Buffer>) => {
+		const error = await got.then(
+			() => null,
+			(e: unknown) => e,
+		);
+		expect(error).toBeInstanceOf(SecureSocketError);
+		return error as SecureSocketError;
+	};
+
+	it("gives the whole of it, however it arrives", async () => {
+		const { asked, get } = await holding((response) => {
+			response.write("first ");
+			setTimeout(() => response.end("second"), 20);
+		});
+		expect((await get()).toString()).toBe("first second");
+		expect(asked).toEqual(["/portraits/nod?v=1 Bearer secret"]);
+	});
+
+	it("never lets a server with another certificate see the credential", async () => {
+		const { asked, get } = await holding((r) => r.end("mine"), OTHER);
+		expect(await problem(get())).toMatchObject({ problem: "certificate" });
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(asked).toEqual([]);
+	});
+
+	it("only asks over TLS, and a host the instance may contact", async () => {
+		await expect(getSecure("http://127.0.0.1:1/")).rejects.toThrow(
+			"Not a https URL",
+		);
+		installNetworkPolicy({ hosts: ["service.lan"] });
+		await expect(getSecure("https://127.0.0.1:1/")).rejects.toBeInstanceOf(
+			NetworkRefused,
+		);
+	});
+
+	it("takes nothing but an answer, of a size it can take", async () => {
+		const missing = await holding((r) => r.writeHead(404).end("no"));
+		expect(await problem(missing.get())).toMatchObject({
+			problem: "refused",
+			status: 404,
+		});
+		const large = await holding((r) => r.end("x".repeat(101)));
+		expect(await problem(large.get({ maxBytes: 100 }))).toMatchObject({
+			problem: "refused",
+			message: "It sent more than is taken",
+		});
+		expect(await large.get({ maxBytes: 101 })).toHaveLength(101);
+	});
+
+	it("says when it stops half-way, and when it never ends", async () => {
+		const broken = await holding((r) => {
+			r.writeHead(200, { "Content-Length": "100" });
+			r.write("half");
+			setTimeout(() => r.destroy(), 20);
+		});
+		expect(await problem(broken.get())).toMatchObject({
+			problem: "unreachable",
+		});
+		const slow = await holding((r) => void r.write("half"));
+		expect(await problem(slow.get({ withinMs: 100 }))).toMatchObject({
+			problem: "timeout",
 		});
 	});
 });

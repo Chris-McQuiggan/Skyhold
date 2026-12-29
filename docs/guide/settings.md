@@ -47,6 +47,9 @@ year around an occasion such as Christmas or Easter.
 
 Turning Alarms or Notifications to 0 silences them, but they still show on screen.
 
+While a [voice assistant](services.md#voice-with-seneschal) listens or speaks, everything plays more quietly, so that
+you are heard. These volumes stay as they are.
+
 ## The dock
 
 Under **Settings › Dock**, choose up to six apps to pin to the dock. **Rearrange apps** changes the

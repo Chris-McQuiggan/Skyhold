@@ -40,7 +40,7 @@ import {
 	type TimersSuggestParams,
 	type WebWidgetDecl,
 } from "./protocol";
-import type { VoiceResult, VoiceState } from "./voice";
+import type { VoiceResult, VoiceState, VoiceWords } from "./voice";
 
 export interface PluginTransport {
 	send(message: JsonRpcMessage): void;
@@ -128,6 +128,11 @@ export interface PluginContext {
 		invoke(commandId: string, args?: unknown): Promise<VoiceResult>;
 		/** What can be offered: as it is now, once the hub has said so, and at each change. */
 		onState(listener: (state: VoiceState) => void): void;
+		/**
+		 * What was heard and what is said, for the hub to show, each time with all of it. Null when
+		 * nothing of it is to be shown any longer. See `VoiceState.words`.
+		 */
+		words(words: VoiceWords | null): void;
 	};
 }
 
@@ -332,6 +337,7 @@ export function runPlugin(
 								voiceListeners.push(listener);
 								if (voiceState) listener(voiceState);
 							},
+							words: (words) => notify("voice.words", words ?? {}),
 						},
 						invoke: (commandId, args) =>
 							ask("command.invoke", { commandId, args }),

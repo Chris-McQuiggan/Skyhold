@@ -277,6 +277,12 @@ describe("plugin runtime", () => {
 		});
 		expect(await opened).toEqual(answer);
 		await expect(lost).rejects.toThrow("not a voice assistant");
+
+		voice!.words({ heard: "Good morning" });
+		voice!.words(null);
+		expect(
+			tr.sent.filter((s) => s.method === "voice.words").map((s) => s.params),
+		).toEqual([{ heard: "Good morning" }, {}]);
 	});
 
 	it("passes hub devices, progress and cast status to the plugin", async () => {

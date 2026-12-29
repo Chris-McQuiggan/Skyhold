@@ -155,6 +155,12 @@ to run a development version.
   and anything behind the settings PIN, cannot be reached by voice.
 - **What Seneschal is told:** the names of the panel's apps, and whether something plays, is paused or
   rings. It is not told what is on the screen or what plays.
+- **What the panel shows:** who is answering, what was heard and what is said. The words go a few seconds after
+  the answer and are never kept. To leave them out, turn off **Show what was heard and said by voice** under
+  **Configuration › Display settings**.
+- **The Assistant element:** the home screen has it at the top, beside the weather. If you changed your home screen
+  before, add it yourself under **Settings › Display › Edit layout** on the panel. Without it, the dock shows who is
+  answering.
 
 [Seneschal plugin details](https://github.com/Chris-McQuiggan/Skyhold/blob/master/docs/plugins/seneschal.md)
 

@@ -48,6 +48,7 @@ const DISPLAY_FIELDS = [
 	"remoteResumeMin",
 	"noticeTopPct",
 	"mqttNowPlayingTitles",
+	"assistantWords",
 ] as const;
 /** The panel's display settings this page edits, as saved. */
 type Display = Partial<Pick<Settings, (typeof DISPLAY_FIELDS)[number]>>;
@@ -993,6 +994,16 @@ function addAllow() {
 					/>
 					{{ t("config.mqttNowPlayingTitles") }}</label
 				>
+				<template v-if="display.data.value.assistantWords !== undefined">
+					<label data-assistant-words
+						><input
+							v-model="display.data.value.assistantWords"
+							type="checkbox"
+						/>
+						{{ t("config.assistantWords.title") }}</label
+					>
+					<p class="muted">{{ t("config.assistantWords.hint") }}</p>
+				</template>
 				<p class="muted">{{ t("config.displaySeparate") }}</p>
 				<p v-if="displayAction.error.value" class="error">
 					{{ displayAction.error.value }}

@@ -52,26 +52,27 @@ The widget does not know or care which provider supplies the data.
 
 ## Initial capabilities
 
-| Capability           | Provides                                                      | Example providers                        | Example consumers                 |
-| -------------------- | ------------------------------------------------------------- | ---------------------------------------- | --------------------------------- |
-| `calendar.events`    | Calendar events                                               | Home Assistant                           | Calendar widget                   |
-| `weather.current`    | Current weather conditions                                    | Home Assistant                           | Weather widget                    |
-| `weather.forecast`   | Weather forecasts                                             | Home Assistant                           | Weather widget                    |
-| `photos`             | Images and albums                                             | Immich                                   | Photos widget                     |
-| `recipes`            | Recipes and meal plans                                        | Mealie                                   | Recipe widget                     |
-| `media.library`      | Media browsing and playback sources                           | Music Assistant, Jellyfin (experimental) | Music widget                      |
-| `video.library`      | Films, series, episodes and recordings, with streams          | Jellyfin (experimental)                  | Watch widget                      |
-| `tv.live`            | Live TV channels, the programme guide and recordings          | Jellyfin (experimental)                  | Watch widget                      |
-| `spoken.library`     | Audiobooks and podcasts, with chapters and listening progress | Audiobookshelf                           | Listen widget                     |
-| `media.players`      | Speakers a provider plays on, their state and queues          | Music Assistant                          | Music widget, Now playing         |
-| `camera.stream`      | Camera stills, and stream variants for live video (vx)        | Home Assistant                           | Interrupt overlay, Cameras widget |
-| `entities`           | State of household entities; actions via `entities.call`      | Home Assistant                           | Lights widget, discovery          |
-| `presence`           | Occupancy information                                         | Home Assistant                           | Core display power                |
-| `travel.time`        | Travel time to named destinations, with typical time          | Home Assistant                           | Commute element of ambient view   |
-| `transit.status`     | Status of public transport lines, in a neutral set            | Home Assistant, UK Transit               | Commute element                   |
-| `transit.departures` | Live departures by board                                      | UK Transit                               | Commute element                   |
-| `lists`              | Shopping and to-do lists and their items                      | Mealie, Home Assistant                   | Lists widget, ambient view        |
-| `display.control`    | Monitor power, brightness and volume state                    | Dell C5522QT (vx)                        | Core display power                |
+| Capability           | Provides                                                      | Example providers                        | Example consumers                         |
+| -------------------- | ------------------------------------------------------------- | ---------------------------------------- | ----------------------------------------- |
+| `calendar.events`    | Calendar events                                               | Home Assistant                           | Calendar widget                           |
+| `weather.current`    | Current weather conditions                                    | Home Assistant                           | Weather widget                            |
+| `weather.forecast`   | Weather forecasts                                             | Home Assistant                           | Weather widget                            |
+| `photos`             | Images and albums                                             | Immich                                   | Photos widget                             |
+| `recipes`            | Recipes and meal plans                                        | Mealie                                   | Recipe widget                             |
+| `media.library`      | Media browsing and playback sources                           | Music Assistant, Jellyfin (experimental) | Music widget                              |
+| `video.library`      | Films, series, episodes and recordings, with streams          | Jellyfin (experimental)                  | Watch widget                              |
+| `tv.live`            | Live TV channels, the programme guide and recordings          | Jellyfin (experimental)                  | Watch widget                              |
+| `spoken.library`     | Audiobooks and podcasts, with chapters and listening progress | Audiobookshelf                           | Listen widget                             |
+| `media.players`      | Speakers a provider plays on, their state and queues          | Music Assistant                          | Music widget, Now playing                 |
+| `camera.stream`      | Camera stills, and stream variants for live video (vx)        | Home Assistant                           | Interrupt overlay, Cameras widget         |
+| `entities`           | State of household entities; actions via `entities.call`      | Home Assistant                           | Lights widget, discovery                  |
+| `presence`           | Occupancy information                                         | Home Assistant                           | Core display power                        |
+| `travel.time`        | Travel time to named destinations, with typical time          | Home Assistant                           | Commute element of ambient view           |
+| `transit.status`     | Status of public transport lines, in a neutral set            | Home Assistant, UK Transit               | Commute element                           |
+| `transit.departures` | Live departures by board                                      | UK Transit                               | Commute element                           |
+| `lists`              | Shopping and to-do lists and their items                      | Mealie, Home Assistant                   | Lists widget, ambient view                |
+| `display.control`    | Monitor power, brightness and volume state                    | Dell C5522QT (vx)                        | Core display power                        |
+| `assistant.presence` | Who answers by voice, and whether they listen, think or speak | Seneschal                                | Assistant element, how loud the hub plays |
 
 ### Notes
 
@@ -157,7 +158,14 @@ The widget does not know or care which provider supplies the data.
   core routes the `display.*` commands to the selected provider, falling back to the platform
   adapter and then software dimming ([design section 4.7](../skyhold.md#47-presence-and-display-power)).
 
+- **`assistant.presence`:** what a voice assistant does now, where the panel is
+  ([ADR-047](../adr/ADR-047-voice-through-a-plugin.md)): a state (`idle`, `listening`, `thinking`,
+  `speaking`), and who answers, by name, with an optional colour, the picture for what they do now and those
+  that may follow. Defined in [`packages/sdk/src/assistant.ts`](../../packages/sdk/src/assistant.ts). Pictures
+  load through the media path (ADR-019). What was heard and what is said are not in it: a voice assistant's plugin
+  gives those to the hub apart, which shows them for a moment and keeps none of them.
+
 ## Future capabilities
 
-Candidates only; not part of v1: `voice`, `ai.assistant`, `location`, `annotation`, `energy`,
+Candidates only; not part of v1: `ai.assistant`, `location`, `annotation`, `energy`,
 `map.tiles` (background map tiles for a photo map, vx).

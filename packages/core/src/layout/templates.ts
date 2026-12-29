@@ -22,6 +22,7 @@ export const AMBIENT_TEMPLATE: LayoutTemplate = {
 			slots: [
 				{ id: "clock", weight: 3, element: "clock" },
 				{ id: "weather", weight: 2, element: "weather" },
+				{ id: "assistant", weight: 1, element: "assistant" },
 			],
 		},
 		{

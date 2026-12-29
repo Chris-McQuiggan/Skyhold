@@ -6,7 +6,7 @@ When nobody is using an app, the panel shows the **ambient view**: everything th
 at a glance from across the room, with no taps. What it shows depends on the services connected
 and how the layout has been arranged. It can include:
 
-- the **clock** and date, and the **weather**, at the top;
+- the **clock** and date, and the **weather**, at the top, and beside them who answers [by voice](#by-voice);
 - **photos**, the **calendar**, **commute** times and line status, **lists**, **lights** and
   **cameras**;
 - **timers** and **Now playing**, low down where everyone can reach them.
@@ -121,6 +121,13 @@ to the satellite in the room, and then for example:
 - The volume is only that of what plays. Timers and the doorbell keep theirs.
 - When nothing plays on the hub, "pause" and "turn it up" are for a speaker in the room.
 - From another room, say where: "open the calendar in the kitchen".
+
+The panel shows who is answering and what they are doing. A light along the dock comes on as soon as they
+listen. Then you see what they heard, and what they say, at the top of the screen or in the dock. So you know at
+once that you were heard, and whether you were heard right. The words go a few seconds after the answer and are
+never kept.
+
+Whatever plays on the hub gets quieter while someone is heard or answered, and so does a timer that rings.
 
 ## Drawing
 

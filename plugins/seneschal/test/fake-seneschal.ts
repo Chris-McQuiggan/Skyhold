@@ -40,6 +40,14 @@ const CHECKED: Record<string, string> = {
 	"commands.availability": "Availability",
 	"lists.update": "ListsUpdate",
 };
+/** What it tells a client of its assistant: the schema, and who is told. */
+const TOLD: Record<string, [schema: string, ...to: string[]]> = {
+	"assistant.character": ["CharacterInfo", "avatar", "captions"],
+	"assistant.no_character": ["NoCharacter", "avatar", "captions"],
+	"assistant.state": ["AssistantState", "avatar", "captions", "media"],
+	"assistant.heard": ["AssistantHeard", "captions"],
+	"assistant.reply": ["AssistantReply", "captions"],
+};
 /** Updates taken at once, and a second after that. */
 const BURST = 20;
 const RATE = 10;
@@ -51,6 +59,7 @@ export async function fakeSeneschal() {
 	const problems: string[] = [];
 	const updates: string[] = [];
 	const received: string[] = [];
+	const fetched: string[] = [];
 	const waiting = new Map<number, (message: Message) => void>();
 	let socket: Duplex | undefined;
 	let lastId = 0;
@@ -68,6 +77,9 @@ export async function fakeSeneschal() {
 		updates,
 		/** Every message, as it came. */
 		received,
+		/** Its characters' pictures by their paths, and which it was asked for. */
+		pictures: {} as Record<string, Buffer>,
+		fetched,
 		/** What it has been told, as it keeps it. */
 		commands: new Map<string, Command>(),
 		apps: [] as Array<{ value: string; names: string[] }>,
@@ -109,6 +121,13 @@ export async function fakeSeneschal() {
 					resolve(result);
 				});
 			});
+		},
+		/** Tell the panel what its assistant does, if that is for a client like it. */
+		tells(method: string, params: object = {}) {
+			const [name, ...to] = TOLD[method]!;
+			problems.push(...schemaProblems(name, params));
+			const can = (hellos.at(-1)?.capabilities ?? []) as string[];
+			if (to.some((one) => can.includes(one))) send({ method, params });
 		},
 		/** Send a message as it is. */
 		send: (message: object) => send(message),
@@ -199,6 +218,14 @@ export async function fakeSeneschal() {
 	server.on("connection", (one: Socket) => {
 		open.add(one);
 		one.on("close", () => open.delete(one));
+	});
+	server.on("request", (request, response) => {
+		const path = String(request.url);
+		fetched.push(path);
+		const paired = request.headers.authorization === `Bearer ${TOKEN}`;
+		const picture = paired ? seneschal.pictures[path] : undefined;
+		response.writeHead(picture ? 200 : paired ? 404 : 401);
+		response.end(picture);
 	});
 	server.on("upgrade", (request, end: Duplex) => {
 		asked.push(request.headers.authorization);

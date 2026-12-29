@@ -9,6 +9,7 @@ export * from "./video";
 export * from "./spoken";
 export * from "./camera";
 export * from "./entities";
+export * from "./assistant";
 export * from "./media";
 export * from "./queries";
 export * from "./protocol";

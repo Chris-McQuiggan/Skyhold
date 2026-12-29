@@ -66,6 +66,8 @@ import {
 import { busy } from "./services/busy";
 import { Watchdog } from "./services/watchdog";
 import { VoiceService } from "./services/voice";
+import { AssistantService } from "./services/assistant";
+import { LoudnessService } from "./services/loudness";
 import { WebWidgetService } from "./widgets/web";
 import {
 	HubPlayerService,
@@ -336,6 +338,8 @@ export class Core {
 	readonly web: WebWidgetService;
 	/** Requests made by voice, and what voice assistants are told (ADR-047). */
 	readonly voice: VoiceService;
+	private readonly assistant: AssistantService;
+	private readonly loudness: LoudnessService;
 	private readonly watchdog: Watchdog;
 	private readonly offerSetup: boolean;
 	readonly audioOutput: AudioOutputService;
@@ -605,6 +609,7 @@ export class Core {
 		this.wireNowPlayingClear();
 		const media = connectMediaSession(this);
 		this.audioOutput.hubPlays = media.playing;
+		this.loudness = new LoudnessService(this.state, this.clock);
 		const notificationSounds = () =>
 			this.alarmRinger.notificationRings() || this.chime.sounds();
 		this.notifications.silence = () => {
@@ -626,9 +631,12 @@ export class Core {
 			}),
 			typeName: options.widgetTypeName ?? (() => undefined),
 		});
-		this.plugins.onVoice = (id, commandId, args) =>
-			this.voice.invoke(id, commandId, args);
-		this.plugins.onVoiceAssistant = (id) => this.voice.greet(id);
+		this.assistant = new AssistantService(
+			this.state,
+			this.clock,
+			(categories) => this.loudness.lower(categories),
+		);
+		this.wireVoice();
 	}
 
 	/** Load persisted documents and start timers. */
@@ -714,6 +722,8 @@ export class Core {
 		this.nowPlayingClear.dispose();
 		this.watchdog.stop();
 		this.voice.dispose();
+		this.assistant.dispose();
+		this.loudness.dispose();
 		this.alarmRinger.dispose();
 		this.chime.dispose();
 		this.clock.clearTimeout(this.outputTimer);
@@ -761,6 +771,21 @@ export class Core {
 		};
 	}
 
+	/** What voice assistants ask for, and what they say of themselves (ADR-047). */
+	private wireVoice(): void {
+		this.plugins.onVoice = (id, commandId, args) =>
+			this.voice.invoke(id, commandId, args);
+		this.plugins.onVoiceWords = (id, words) => this.assistant.hear(id, words);
+		this.plugins.onVoiceAssistant = (id) => {
+			this.assistant.forget(id);
+			this.voice.greet(id);
+		};
+		this.plugins.onRemoved = (id) => {
+			this.cast.forget(id);
+			this.assistant.forget(id);
+		};
+	}
+
 	/** The cast service's hooks into the plugin host, the settings and the display (ADR-022). */
 	private wireCast(): void {
 		this.cast.castCap = () => this.settings.get().audioProcessing.castMaxVolume;
@@ -782,7 +807,6 @@ export class Core {
 			this.cast.receive(id, method, params);
 		this.plugins.onCastAuthorise = (id, params) =>
 			this.cast.authorise(id, params);
-		this.plugins.onRemoved = (id) => this.cast.forget(id);
 	}
 
 	/** Settings that take effect outside their own service: the cast volume cap and the log level. */

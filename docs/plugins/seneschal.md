@@ -17,9 +17,9 @@ rules. Each works without the other.
 
 ## Status
 
-Approved. The first of its [phases](#phases) is built: pairing, and by voice apps, what plays on the hub,
-its volume, and "stop" for whatever sounds. Voice and the avatar may ship in any release and do not
-hold up v1 (design 12). The decisions are in:
+Approved. The first two of its [phases](#phases) are built: pairing; by voice, apps, what plays on the hub,
+its volume, and "stop" for whatever sounds; and on the panel, who is answering, what was heard and what is
+said. Voice and the avatar may ship in any release and do not hold up v1 (design 12). The decisions are in:
 
 - [ADR-047](../adr/ADR-047-voice-through-a-plugin.md): how voice reaches the core;
 - [ADR-048](../adr/ADR-048-voice-satellite-on-the-hub.md): the hub's own microphone, which works with
@@ -28,19 +28,20 @@ hold up v1 (design 12). The decisions are in:
 - [ADR-050](../adr/ADR-050-reading-web-app-results.md): choosing from a web app's results.
 
 Seneschal has no release yet. The plugin was tried on 29 December 2026 with Seneschal's `dev` branch and a
-real Home Assistant, on a development machine and with typed requests. Speech, a satellite and the hub's
-hardware are [still to be checked](../qualification/voice.md).
+real Home Assistant, on a development machine, with typed requests and with a stand-in satellite that is told
+what it heard. Real speech, a real satellite and the hub's hardware are
+[still to be checked](../qualification/voice.md).
 
 ## Manifest summary
 
-| Field             | Value                                                                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------------------------ |
-| Kinds             | `voice` ([ADR-047](../adr/ADR-047-voice-through-a-plugin.md))                                                |
-| Provides          | Nothing. `assistant.presence` comes with [phase 2](#phases)                                                  |
-| Consumes          | None                                                                                                         |
-| Command requests  | The [voice commands](#what-voice-can-do) that are built, each needing the instance's grant                   |
-| Network           | The host of the `url` setting, which the pairing code fills in                                               |
-| Runtime libraries | None: the SDK's `connectSecure`, on Node's own `https`, makes the connection (see [Connecting](#connecting)) |
+| Field             | Value                                                                                                                                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kinds             | `voice` ([ADR-047](../adr/ADR-047-voice-through-a-plugin.md))                                                                                                                                           |
+| Provides          | `assistant.presence`: who answers, and whether they listen, think or speak ([On the panel](#on-the-panel)). Their pictures come through the media path ([ADR-019](../adr/ADR-019-plugin-media-path.md)) |
+| Consumes          | None                                                                                                                                                                                                    |
+| Command requests  | The [voice commands](#what-voice-can-do) that are built, each needing the instance's grant                                                                                                              |
+| Network           | The host of the `url` setting, which the pairing code fills in                                                                                                                                          |
+| Runtime libraries | None: the SDK's `connectSecure`, on Node's own `https`, makes the connection (see [Connecting](#connecting))                                                                                            |
 
 ## User experience
 
@@ -172,12 +173,20 @@ speaking, by their voice or because they said so.
 
 ### On the panel
 
-- **Who is answering.** A glance element shows the character, and whether they are listening, thinking or
-  speaking. It follows the panel's own satellite, and any other in the room that has no display of its
-  own.
-- **What was heard, and what is said,** beside the character. The words heard appear at once, and the
-  reply before it is spoken. Both go a few seconds after it ends, and are never kept. When nothing is said
-  because the words were not meant for the assistant, they go at once.
+- **Who is answering.** The **Assistant** element shows the character, and whether they are listening,
+  thinking or speaking. It follows the panel's own satellite, and any other in the room that has no display
+  of its own. The ambient layout has it beside the clock and the weather.
+- **What was heard, and what is said,** beside the character, on a card that can be read from across the room.
+  The card is there as soon as the character listens, so that people see they were heard. The words heard
+  appear at once, and the reply before it is spoken. A long reply moves along with the voice. Both go a few
+  seconds after it ends, and are never kept. When nothing is said because the words were not meant for the
+  assistant, they go at once.
+- **Where the card is.** Over the element and whatever stands beside it only to be read, such as the clock. In a
+  layout without the element, over the strip at the top. In the dock, where neither has the room, as above an
+  expanded app.
+- **A light along the dock,** in the character's colour, shows on every screen that they listen, think or speak.
+- **The hub plays more quietly** while they listen or speak (design 4.5), so that people are heard over music
+  and over an alarm.
 - Apps open and close as if touched, following the usual placement rules. One opened by voice never
   takes the place of an app that someone is using: it opens beside it, in the shared zone. When both
   zones are in use, the assistant says so. An app that is open already stays where it is.
@@ -210,9 +219,9 @@ Optional:
 There is no setting for the room or the satellite. The administrator says in Seneschal where the panel
 is, when pairing it or later, and Seneschal tells the plugin.
 
-**What was heard and said** is one setting of the hub's, in the admin remote, on by default. It covers every
-source: this plugin and [the hub's own satellite](#the-hubs-own-microphone). While it is off, the plugin
-does not ask for the words, so Seneschal sends none.
+**Show what was heard and said by voice** is one setting of the hub's, in the admin remote, on by default. It
+covers every source: this plugin and [the hub's own satellite](#the-hubs-own-microphone). While it is off, the
+plugin does not ask for the words, so Seneschal sends none. Who is answering is shown all the same.
 
 ### The hub's own microphone
 
@@ -244,9 +253,9 @@ message against it.
 1. Connect to `/api/surface` over TLS, check that the certificate's fingerprint is the paired
    one, and only then send the token. A wrong certificate never sees it.
 2. Send `hello` with the API versions, the hub's instance id, the namespace `skyhold`, and what the hub can
-   do: `display`. Later phases add `avatar` and `media`; `captions` while the words may be shown; and
-   `ends_listening` while the hub is its own satellite. When that changes, the plugin connects again. What
-   people call the panel is not sent: the administrator says it in Seneschal when pairing.
+   do: `display`, `avatar` and `media`, and `captions` while the words may be shown. The hub's own satellite
+   will add `ends_listening`. When that changes, the plugin connects again. What people call the panel is not
+   sent: the administrator says it in Seneschal when pairing.
 3. Declare the commands that are open to voice and granted, by Seneschal's names for them. Then send the
    lists, what is not available now, and any open timer offers.
 4. Keep those current as the panel changes, grouped so that Seneschal's limit of 10 updates a second
@@ -255,7 +264,8 @@ message against it.
 
 The SDK's `connectSecure` does this for any plugin whose service has a certificate of its own. The
 fingerprint takes the place of the usual check of who signed the certificate, so it must match before
-anything is sent, the request for the WebSocket included.
+anything is sent, the request for the WebSocket included. The characters' pictures come from the same address
+in the same way, when the panel shows them.
 
 ### Names
 
@@ -328,13 +338,13 @@ playing. A command added later says here what it sends.
 
 ## What it needs of Skyhold
 
-What the first phase needs is built: grants checked on the `voice` channel, what the hub tells a voice
-assistant ([core contracts](../../packages/core/README.md#voice-assistants)), a volume that can be raised and
-lowered, skipping and muting whatever plays, and a connection that pins a certificate and sends a token.
+What the first two phases need is built: grants checked on the `voice` channel, what the hub tells a voice
+assistant and what it shows of one ([core contracts](../../packages/core/README.md#voice-assistants)), a volume
+that can be raised and lowered, skipping and muting whatever plays, playing more quietly while someone is heard
+or answered, and a connection that pins a certificate and sends a token.
 
 | Need                                                                             | Phase | Today                                                             |
 | -------------------------------------------------------------------------------- | ----- | ----------------------------------------------------------------- |
-| `assistant.presence`, and an element that shows it                               | 2     | Neither exists                                                    |
 | Command results with facts and, when several things fit, the choices             | 4     | A command that fails gives a code and an English sentence         |
 | For the plugin: the lists, the offered timers, the open recipe and what is found | 4, 5  | It is told of apps, and of what plays, is paused, muted or sounds |
 
@@ -378,8 +388,8 @@ has its own state in the admin remote, which never affects the connection's.
 
 1. **Connection and apps** (built): the `voice` plugin kind with its grants, typed replies, the pinned
    connection; apps, media with skipping and muting, volume, and "stop" for alarms.
-2. **Who is answering:** the `assistant.presence` capability; a glance element with the character's portrait
-   and state, what was heard and what is said; lowering the hub's media and alarms while a satellite
+2. **Who is answering** (built): the `assistant.presence` capability; a glance element with the character's
+   portrait and state, what was heard and what is said; lowering the hub's media and alarms while a satellite
    listens or speaks.
 3. **The hub's own microphone:** [ADR-048](../adr/ADR-048-voice-satellite-on-the-hub.md), a change of its own
    that needs no plugin and may come first. It uses the same element.
@@ -428,14 +438,21 @@ The first phase:
 - [ ] Checked on the hub with a real satellite
 - [ ] "Stop" is heard and obeyed over a ringing timer at full volume
 
+The second phase:
+
+- [x] What was heard and said is shown and then gone, is in no log or saved state, and is neither shown nor
+      sent while it is switched off, with tests
+- [x] While a satellite listens, an alarm is lowered and never silent, and is back at its own volume before long
+      whatever the assistant does, with tests
+- [x] A picture is fetched only after the certificate was checked, with a test
+- [x] With Seneschal gone, nothing is left standing as if someone still listened, with a test
+- [ ] Checked on the hub: what is said can be read from across the room, and nothing jerks
+
 The later ones:
 
 - [ ] A step and the ingredients are read as the panel shows them, scaled, with tests
-- [ ] What was heard and said is shown and then gone, is in no log or saved state, and is neither shown nor
-      sent while it is switched off, with tests
 - [ ] The person who asked chooses only between apps voice may open, and is never logged, with tests
 - [ ] A result is opened only if it is one of those on screen, with a test
-- [ ] While a satellite listens, an alarm is lowered and never silent
 - [ ] With the display's speakers as the output, a reply after the display slept is heard in full
 - [ ] With the hub as its own satellite, a wait that nobody uses ends in time, and nobody who is speaking is
       cut off

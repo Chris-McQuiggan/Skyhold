@@ -5,6 +5,7 @@
 import { defineAsyncComponent, type Component } from "vue";
 import CalendarWidget from "./calendar/CalendarWidget.vue";
 import AmbientTimers from "./AmbientTimers.vue";
+import AssistantWidget from "./assistant/AssistantWidget.vue";
 import CommuteWidget from "./CommuteWidget.vue";
 import WeatherWidget from "./WeatherWidget.vue";
 import UnknownWidget from "./UnknownWidget.vue";
@@ -38,6 +39,7 @@ const COMPONENTS: Record<string, Component> = {
 	clock: ClockWidget,
 	"status-strip": StatusStrip,
 	weather: WeatherWidget,
+	assistant: AssistantWidget,
 	photos: PhotosWidget,
 	agenda: CalendarWidget,
 	commute: CommuteWidget,

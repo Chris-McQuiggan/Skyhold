@@ -1389,6 +1389,26 @@ describe("unsaved changes on the Configuration page", () => {
 		expect(sent("config.update")).toBeUndefined();
 		expect(w.find("[data-save-bar]").exists()).toBe(false);
 	});
+	it("switches off showing what was heard and said by voice", async () => {
+		results["settings.read"] = {
+			...(results["settings.read"] as object),
+			assistantWords: true,
+		};
+		const w = mount(ConfigPage, { global: { plugins: [i18n] } });
+		await flushPromises();
+		const words = w.get("[data-assistant-words]");
+		expect(words.text()).toBe("Show what was heard and said by voice");
+		const box = words.get("input");
+		expect((box.element as HTMLInputElement).checked).toBe(true);
+		await box.setValue(false);
+		await w
+			.get("[data-save-bar]")
+			.findAll("button")
+			.find((b) => b.text() === "Save changes")!
+			.trigger("click");
+		await flushPromises();
+		expect(sent("settings.update")).toMatchObject({ assistantWords: false });
+	});
 	it("schedules a special theme, and turns it off", async () => {
 		results["settings.read"] = {
 			...(results["settings.read"] as object),

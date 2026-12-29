@@ -63,10 +63,29 @@ satellite. No release waits for them (design 12).
 - [ ] **V4.2** Someone rings the doorbell: "be quiet" ends the chime, and the picture stays on the screen.
 - [ ] **V4.3** With nothing sounding, "stop" stops what plays.
 
-## 5. A day of use
+## 5. Who is answering
 
-- [ ] **V5.1** After a day, **Health** has been good throughout, and the log names nothing that anyone said.
-- [ ] **V5.2** Note what people said that was not understood, or that did something else.
+- [ ] **V5.1** Say the wake word from about 3 m away. Within half a second, the light along the dock and the
+      card at the top say that the character listens. You can tell from there.
+- [ ] **V5.2** Ask what the weather is like. What you said appears as you finish, and the answer before it is
+      spoken. Both can be read from about 3 m, and go a few seconds after the answer.
+- [ ] **V5.3** Ask for something long, such as the meals of the week. The words keep up with the voice, and move
+      smoothly.
+- [ ] **V5.4** Ask with a recipe open, with an app expanded, and with YouTube playing. The card covers neither what
+      is being used nor its controls, and the video goes on.
+- [ ] **V5.5** Ask another character something. Their picture, name and colour take the place of the first one's.
+- [ ] **V5.6** With music on the hub at 70, say the wake word. The music drops at once and the request is
+      understood. The music comes back gently after the answer. The same with YouTube.
+- [ ] **V5.7** With a timer ringing at full volume, say the wake word and nothing more. The alarm drops, can still be
+      heard from the next room, and is as loud as before within half a minute.
+- [ ] **V5.8** Turn off **Show what was heard and said by voice**. The panel still shows who is answering, and
+      no words. Turn it on again.
+- [ ] **V5.9** Turn Seneschal off. The Assistant element says that it cannot be reached. Turn it on again.
+
+## 6. A day of use
+
+- [ ] **V6.1** After a day, **Health** has been good throughout, and the log names nothing that anyone said.
+- [ ] **V6.2** Note what people said that was not understood, or that did something else.
 
 ## Problems found
 

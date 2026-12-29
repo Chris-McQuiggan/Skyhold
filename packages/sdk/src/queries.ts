@@ -14,6 +14,7 @@ import {
 import { mapListsIds } from "./lists";
 import { mapCameraIds, mapCameraRefs } from "./camera";
 import { mapEntityIds } from "./entities";
+import { mapAssistantRefs } from "./assistant";
 import {
 	RECIPES_RESULT_SPECS,
 	checkRecipesQuery,
@@ -126,6 +127,14 @@ export const CAPABILITY_QUERIES: Readonly<Record<string, CapabilityQueryDef>> =
 			resultSpecs: {},
 			mapRefs: mapCameraRefs,
 			mapIds: mapCameraIds,
+		},
+		// No queries: what an assistant does is state. The entry makes its picture refs URLs.
+		"assistant.presence": {
+			queries: [],
+			checkQuery: () => "assistant.presence has no queries",
+			resultSpecs: {},
+			mapRefs: mapAssistantRefs,
+			mapIds: (_where, _query, value) => value,
 		},
 		// No queries: entities are state; the entry prefixes their ids.
 		entities: {

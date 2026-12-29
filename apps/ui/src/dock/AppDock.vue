@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * The dock (design 4.3): always visible along the bottom of the shared zone. Row one holds
- * Home, Timer and the launcher; row two holds the placement prompt, running timers and now
- * playing.
+ * Home, Timer and the launcher; row two holds the placement prompt, or what is said with the voice
+ * assistant where the layout has no place for it, running timers and now playing.
  *
  * While editing the layout, the launcher is hidden (nothing opens until Done) and row one holds
  * the elements to add and the editing controls (EditTray.vue). Running timers stay in row two, because the layout shows
@@ -16,10 +16,12 @@ import { useCoreState, useInvoke } from "../bridge/useCore";
 import { usePlacement } from "../layout/placement";
 import { useTimers } from "../timers";
 import EditTray from "./EditTray.vue";
+import DockAssistant from "./DockAssistant.vue";
 import DockTimers from "./DockTimers.vue";
 import DockNowPlaying from "./DockNowPlaying.vue";
 import { useAppName, useApps, useAppStatus } from "./apps";
 import { useProblems } from "./problems";
+import { useAssistantCard } from "../widgets/assistant/useAssistant";
 import { useHubSession } from "../widgets/music/useHubSession";
 import type { NowPlaying } from "@skyhold/core";
 
@@ -99,6 +101,7 @@ const dockMedia = computed(() => {
 	if (nowPlaying.value) return { playing: nowPlaying.value };
 	return web ? { web } : null;
 });
+const { inDock: assistant } = useAssistantCard();
 const timersShown = computed(() =>
 	layoutShowsTimers.value && !editing.value ? [] : activeTimers.value,
 );
@@ -244,6 +247,7 @@ const placingName = computed(() => {
 				<SkyButton :label="t('common.cancel')" @click="placement.cancel()" />
 			</template>
 			<template v-else>
+				<DockAssistant v-if="assistant" :view="assistant" />
 				<DockTimers
 					:timers="timersShown"
 					@manage-timer="(id) => emit('manageTimer', id)"

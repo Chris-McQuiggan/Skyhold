@@ -3,7 +3,7 @@
  * (`tones.ts`), so no sound asset is bundled. A sound chosen from the user's sounds folder is
  * fetched from `/_sounds/<file>` and decoded; when it is missing or cannot be decoded, the default
  * tone plays instead. Either escalates in volume while an alarm rings, scaled by its category's
- * volume (ADR-036): Alarms for a finished timer, Notifications for other alarms. At 0 it is silent
+ * loudness (ADR-036): Alarms for a finished timer, Notifications for other alarms. At 0 it is silent
  * and the alarm still shows. The core says when it rings (`notifications.ringing`, ADR-044).
  * Remote speakers are v2.
  *
@@ -12,6 +12,7 @@
  * one when the outputs changed or the context's clock stopped.
  */
 import { onScopeDispose, watch, type Ref } from "vue";
+import { useLevelled } from "../loudness";
 import { isTone, playTone } from "./tones";
 
 export const SOUNDS_PATH = "/_sounds/";
@@ -37,9 +38,10 @@ export async function decodeSound(
 export function useAlarm(
 	active: Ref<boolean>,
 	sound?: Ref<string | null>,
-	/** The category's volume, 0 to 1. */
+	/** The category's loudness, 0 to 1, followed while it rings. */
 	level?: Ref<number>,
 ): void {
+	const output = useLevelled(level);
 	let ctx: AudioContext | null = null;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let ringing = false;
@@ -89,9 +91,7 @@ export function useAlarm(
 			return;
 		}
 		lastTime = ctx.currentTime;
-		const volume =
-			Math.min(0.8, 0.2 + round * 0.05) *
-			Math.min(1, Math.max(0, level?.value ?? 1));
+		const volume = Math.min(0.8, 0.2 + round * 0.05);
 		const buffer = await chosen(ctx);
 		if (mine !== run) return;
 		let gap: number;
@@ -100,14 +100,14 @@ export function useAlarm(
 			const gain = ctx.createGain();
 			gain.gain.value = volume;
 			source.buffer = buffer;
-			source.connect(gain).connect(ctx.destination);
+			source.connect(gain).connect(output(ctx));
 			source.start();
 			playing = source;
 			gap = Math.max(2000, Math.min(30_000, buffer.duration * 1000 + 500));
 		} else {
 			const id = sound?.value;
 			const bus = ctx.createGain();
-			bus.connect(ctx.destination);
+			bus.connect(output(ctx));
 			toneBus = bus;
 			const length = playTone(
 				ctx,
