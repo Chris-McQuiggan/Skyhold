@@ -160,7 +160,6 @@ describe("what Seneschal is told", () => {
 			{
 				protocols: ["0.2"],
 				instance: "kitchen-hub-example",
-				name: "Skyhold",
 				namespace: "skyhold",
 				capabilities: ["display"],
 				software: `Skyhold, plugin ${VERSION}`,
@@ -269,7 +268,7 @@ describe("asking the panel", () => {
 		});
 		expect(await seneschal.ask("core.app.close", { app: "lists" })).toEqual({
 			status: "passed",
-			outcome: "skyhold.not_open",
+			outcome: "core.app.not_open",
 			facts: { app: "Lists" },
 		});
 		expect(await seneschal.ask("core.app.close")).toMatchObject({
@@ -310,7 +309,7 @@ describe("asking the panel", () => {
 		expect(core.audioOutput.mediaVolume()).toBe(volume - 5);
 		expect(await seneschal.ask("core.media.next")).toEqual({
 			status: "refused",
-			outcome: "skyhold.cannot_skip",
+			outcome: "core.media.cannot_skip",
 		});
 		expect(await seneschal.ask("core.media.pause")).toEqual({ status: "done" });
 		await until(() =>
@@ -326,7 +325,7 @@ describe("asking the panel", () => {
 		);
 		expect(await seneschal.ask("core.media.resume")).toEqual({
 			status: "passed",
-			outcome: "skyhold.nothing_paused",
+			outcome: "core.media.nothing_paused",
 		});
 	});
 
@@ -336,7 +335,7 @@ describe("asking the panel", () => {
 		await connected(seneschal);
 		expect(await seneschal.ask("core.sound.silence")).toEqual({
 			status: "passed",
-			outcome: "skyhold.nothing_sounding",
+			outcome: "core.sound.nothing_sounding",
 		});
 		const sounds = () =>
 			until(() =>
@@ -361,6 +360,7 @@ describe("asking the panel", () => {
 		await sounds();
 		expect(await seneschal.ask("core.sound.silence")).toEqual({
 			status: "done",
+			outcome: "core.sound.stopped",
 		});
 		expect(core.state.get("timers.items")).toEqual({});
 	});

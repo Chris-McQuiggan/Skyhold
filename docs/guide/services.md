@@ -146,9 +146,10 @@ rings. [What you can say](using.md#by-voice) has the rest.
 Home Assistant and a voice satellite in the room. It has no release yet, so this is for people who are happy
 to run a development version.
 
-- **No key to create:** in Seneschal, open **Display clients**, say which satellite or room this panel is
-  with, and choose **Pair**. It shows a pairing code once. Paste that into the instance's **Pairing code** and
-  press **Test connection**, which also says in which room Seneschal has the panel.
+- **No key to create:** in Seneschal, open **Display clients**, say what people will call this panel
+  ("Kitchen display") and which satellite or room it is with, and choose **Pair**. It shows a pairing code
+  once. Paste that into the instance's **Pairing code** and press **Test connection**, which also says in which
+  room Seneschal has the panel.
 - **What voice may do:** under **Network and permissions**, tick what people may ask for, or press **Allow all
   of these**. It counts for everyone a satellite hears: visitors, children and a television too. Settings,
   and anything behind the settings PIN, cannot be reached by voice.

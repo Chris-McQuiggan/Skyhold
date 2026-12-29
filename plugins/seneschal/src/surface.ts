@@ -36,7 +36,6 @@ export class SurfaceError extends Error {
 export interface Hello {
 	protocols: string[];
 	instance: string;
-	name: string;
 	namespace: string;
 	capabilities: string[];
 	software: string;

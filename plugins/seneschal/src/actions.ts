@@ -41,28 +41,22 @@ type Args = Record<string, unknown>;
 interface Action {
 	/** The core commands it takes: it is offered while voice may use at least one of them. */
 	uses: readonly string[];
-	/** Skyhold's own replies it may give, besides those that any may. */
-	own?: readonly OwnReply[];
 	/** Why there is nothing for it to do now; nothing while there is. */
 	idle?(state: VoiceState): Said | undefined;
 	run(args: Args, panel: Panel): Promise<Answer>;
 }
 
-/** Skyhold's own replies that any action may give. */
-export const ANY_REPLY = ["failed", "not_allowed"] as const;
-
 /** How much louder or quieter "a bit" is. */
 const VOLUME_STEP = 10;
 
-const own = (reply: OwnReply, facts?: Said["facts"]): Said => ({
-	outcome: ownKey(reply),
-	...(facts ? { facts } : {}),
-});
+const own = (reply: OwnReply): Said => ({ outcome: ownKey(reply) });
 const done = (said?: Said): Answer => ({ status: "done", ...said });
 const refused = (said: Said): Answer => ({ status: "refused", ...said });
 const passed = (said: Said): Answer => ({ status: "passed", ...said });
 
 const NOTHING_PLAYING: Said = { outcome: "core.media.nothing_playing" };
+const NOTHING_PAUSED: Said = { outcome: "core.media.nothing_paused" };
+const NOTHING_SOUNDING: Said = { outcome: "core.sound.nothing_sounding" };
 const NO_MORE: Said = { outcome: "core.screen.no_more" };
 
 /** The answer when a command did not go through: by its failure's code, if `known` has it. */
@@ -102,27 +96,23 @@ const playback = (
 	commandId: string,
 	args: (given: Args) => object = nothing,
 	then?: Answer,
-	more: Pick<Action, "own"> & { known?: Record<string, Answer> } = {},
+	known?: Record<string, Answer>,
 ): Action => ({
 	uses: [commandId],
-	...(more.own ? { own: more.own } : {}),
 	idle: whilePlaying,
 	run: just(commandId, args, then, {
 		"nothing-playing": passed(NOTHING_PLAYING),
-		...more.known,
+		...known,
 	}),
 });
 
 const skip = (commandId: string) => {
-	const cannot = refused(own("cannot_skip"));
+	const cannot = refused({ outcome: "core.media.cannot_skip" });
 	return playback(commandId, nothing, undefined, {
-		own: ["cannot_skip"],
-		known: {
-			"no-next": refused(NO_MORE),
-			"no-previous": refused(NO_MORE),
-			"cannot-skip": cannot,
-			"not-supported": cannot,
-		},
+		"no-next": refused(NO_MORE),
+		"no-previous": refused(NO_MORE),
+		"cannot-skip": cannot,
+		"not-supported": cannot,
 	});
 };
 
@@ -151,7 +141,6 @@ export const ACTIONS: Record<string, Action> = {
 	},
 	"core.app.close": {
 		uses: ["widget.close"],
-		own: ["not_open"],
 		idle: ({ appOpen }) =>
 			appOpen ? undefined : { outcome: "core.app.none_open" },
 		run: async ({ app }, panel) => {
@@ -170,9 +159,10 @@ export const ACTIONS: Record<string, Action> = {
 			}
 			return failed(result, {
 				"none-open": passed({ outcome: "core.app.none_open" }),
-				"not-open": passed(
-					own("not_open", { app: panel.nameOf(named ?? "") ?? named ?? "" }),
-				),
+				"not-open": passed({
+					outcome: "core.app.not_open",
+					facts: { app: panel.nameOf(named ?? "") ?? named ?? "" },
+				}),
 			});
 		},
 	},
@@ -186,12 +176,11 @@ export const ACTIONS: Record<string, Action> = {
 	"core.media.pause": playback("media.pause"),
 	"core.media.resume": {
 		uses: ["media.play"],
-		own: ["nothing_paused"],
 		// "Carry on with my book" is for the book that was paused here, whatever plays now.
 		idle: ({ media }) =>
 			media?.playing || media?.paused ? undefined : NOTHING_PLAYING,
 		run: async ({ kind }, panel) => {
-			const none = passed(own("nothing_paused"));
+			const none = passed(NOTHING_PAUSED);
 			// What plays here needs no "carry on": that is for something else in the room.
 			if (kind === undefined && panel.state.media?.playing) return none;
 			const result = await panel.ask(
@@ -220,23 +209,21 @@ export const ACTIONS: Record<string, Action> = {
 	"core.volume.mute": playback("media.mute", () => ({ muted: true })),
 	"core.volume.unmute": {
 		uses: ["media.mute"],
-		own: ["not_muted"],
 		idle: ({ media }) =>
 			media?.muted
 				? undefined
 				: media?.playing
-					? own("not_muted")
+					? { outcome: "core.volume.not_muted" }
 					: NOTHING_PLAYING,
 		run: just("media.mute", () => ({ muted: false })),
 	},
 
 	"core.sound.silence": {
 		uses: ["timer.dismiss", "notify.silence"],
-		own: ["nothing_sounding"],
 		idle: ({ sounding }) =>
 			sounding && (sounding.timers.length > 0 || sounding.notifications)
 				? undefined
-				: own("nothing_sounding"),
+				: NOTHING_SOUNDING,
 		run: async (_args, panel) => {
 			const { timers, notifications } = panel.state.sounding ?? {
 				timers: [],
@@ -249,9 +236,10 @@ export const ACTIONS: Record<string, Action> = {
 			// What is still on the screen is said to be; a timer that ended is gone.
 			if (quiet?.status === "ok")
 				return done({ outcome: "core.sound.silenced" });
-			if (ended.some((result) => result?.status === "ok")) return done();
+			if (ended.some((result) => result?.status === "ok"))
+				return done({ outcome: "core.sound.stopped" });
 			const problem = [quiet, ...ended].find((r) => r && r.status !== "ok");
-			const none = passed(own("nothing_sounding"));
+			const none = passed(NOTHING_SOUNDING);
 			return problem && problem.status !== "ok"
 				? failed(problem, {
 						"nothing-sounding": none,

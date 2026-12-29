@@ -4,8 +4,8 @@
  * which app is open, nor what plays.
  */
 import type { VoiceState } from "@skyhold/sdk";
-import { ACTIONS, ANY_REPLY } from "./actions";
-import { declared } from "./text";
+import { ACTIONS } from "./actions";
+import { OWN_REPLIES } from "./text";
 
 /** Seneschal's limits on a list. */
 const MAX_VALUES = 200;
@@ -33,10 +33,7 @@ export function updatesFor(state: VoiceState): Record<string, object> {
 		// The same commands whatever is on the screen: a change makes Seneschal compile them again.
 		"commands.update": {
 			replace: true,
-			commands: offered.map(([id, { own = [] }]) => ({
-				id,
-				outcomes: [...ANY_REPLY, ...own].map(declared),
-			})),
+			commands: offered.map(([id]) => ({ id, outcomes: OWN_REPLIES })),
 		},
 		"lists.update": { lists: { app: { values: apps(state) } } },
 		"commands.availability": {
