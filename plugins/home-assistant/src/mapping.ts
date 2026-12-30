@@ -191,8 +191,16 @@ export function calendarHealth(
 	return wasFailing && connected ? "ok" : null;
 }
 
+/** What Home Assistant says when it does not do something. Anything else is no answer. */
+export const isRefusal = (
+	error: unknown,
+): error is { code: string; message?: string } =>
+	!(error instanceof Error) &&
+	typeof (error as { code?: unknown } | null)?.code === "string";
+
 /** An error's text with its cause, which is where Node's `fetch failed` keeps the reason. */
 export function errorText(error: unknown): string {
+	if (isRefusal(error)) return `${error.code}: ${error.message ?? ""}`;
 	const cause = (error as { cause?: unknown } | null)?.cause;
 	const own = String(error);
 	if (!cause) return own;

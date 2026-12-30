@@ -53,8 +53,7 @@ Not covered by the checklist, and checked only with fakes or not at all:
   with a real Home Assistant and Seneschal, through restarts of the hub, Home Assistant and the satellite. The
   satellites were stand-ins, and so was the switch that says that one rings and makes it quiet. No real satellite
   has been stopped from the panel, or the other way round. Section 8 of the voice checklist covers it.
-- **Providers:** Jellyfin against a real server; Home Assistant to-do lists; National Rail
-  boards.
+- **Providers:** Jellyfin against a real server; National Rail boards.
 - **Appliance:** plugin memory limits, which are starting figures until the hub's hourly peaks
   are in.
 - **Raspberry Pi 5:** every measurement and spike run. Pi 5 results do not gate v1; anything it

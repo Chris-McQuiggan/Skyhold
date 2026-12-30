@@ -1,11 +1,11 @@
 import { acceptCapabilityData, type TimersState } from "@skyhold/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RegistryEntry } from "../src/entities";
+import type { HaDevice } from "../src/registries";
 import {
 	listOwners,
 	TIMER_LIST_FEATURES,
 	TimerLists,
-	type HaDevice,
 	type HaTimer,
 	type HaTimerEvent,
 } from "../src/timers";
@@ -53,7 +53,7 @@ const DEVICES: HaDevice[] = [
 ];
 
 /** A Home Assistant with these entities, which can be cut off. */
-function house(entries = ENTRIES, devices = DEVICES) {
+function house() {
 	const state = (s: string, attributes: Record<string, unknown> = {}) => ({
 		state: s,
 		attributes,
@@ -75,7 +75,6 @@ function house(entries = ENTRIES, devices = DEVICES) {
 		answer: undefined as unknown,
 		calls: [] as unknown[][],
 		logs: [] as unknown[][],
-		registries: vi.fn(async () => ({ entries, devices })),
 		published,
 		stops,
 		followed,
@@ -123,7 +122,6 @@ function house(entries = ENTRIES, devices = DEVICES) {
 				throw h.refuse ?? h.answer;
 			return h.answer;
 		},
-		registries: h.registries,
 		publish: (s) => published.push(s),
 		log: (...args) => h.logs.push(args),
 	});
@@ -132,7 +130,7 @@ function house(entries = ENTRIES, devices = DEVICES) {
 
 /** One that knows its registries and follows the kitchen's list. */
 async function kitchen(entries = ENTRIES, devices = DEVICES) {
-	const all = house(entries, devices);
+	const all = house();
 	all.lists.know(entries, devices);
 	all.h.set({});
 	await settle();
@@ -326,7 +324,7 @@ describe("following a list", () => {
 	});
 
 	it("says that there is none, and nothing twice", async () => {
-		const { h, lists } = house([], []);
+		const { h, lists } = house();
 		h.set({ [KITCHEN]: null });
 		h.set({ "light.kitchen": ["off"] });
 		expect(h.published).toEqual([{ version: 1, lists: [] }]);
@@ -378,110 +376,29 @@ describe("a list that goes and comes back", () => {
 		expect(h.followed).toHaveLength(2);
 		h.has();
 		expect(h.now()[0]).toMatchObject({ live: true, timers: [] });
+		expect(h.logs).toEqual([]);
+	});
+
+	it("is in the log when it cannot be followed for long", async () => {
+		const { h, lists } = house();
+		h.refuse = { code: "not_found", message: "Timer list entity not found" };
+		h.set({});
+		await vi.advanceTimersByTimeAsync(60_000);
 		expect(h.logs).toEqual([
 			[
-				"info",
-				"A timer list cannot be followed now",
-				{ list: KITCHEN, error: "not_found" },
+				"Cannot follow a timer list",
+				{ entity: KITCHEN, error: "not_found: Timer list entity not found" },
 			],
 		]);
-	});
-
-	it("is tried again when nothing says why it was refused", async () => {
-		const { h, lists } = house();
-		lists.know(ENTRIES, DEVICES);
-		h.refuse = 3;
-		h.set({});
-		await vi.advanceTimersByTimeAsync(20_000);
-		expect(h.logs).toHaveLength(3);
-		h.refuse = null;
-		await vi.advanceTimersByTimeAsync(10_000);
-		expect(h.followed).toHaveLength(1);
-	});
-
-	it("does not listen to what it followed before", async () => {
-		const { h } = await kitchen();
-		h.has(timer("a"));
-		const old = h.followed[0]!;
-		h.set({ [KITCHEN]: ["unavailable"] });
-		expect(h.stops).toEqual([KITCHEN]);
-		h.set({ [KITCHEN]: ["0"] });
-		await settle();
-		h.has(timer("b"));
-		old.on({ type: "timers", timers: [] });
-		expect(h.now()[0]!.timers).toMatchObject([{ id: "b" }]);
-	});
-
-	it("stops one that was left before it was followed", async () => {
-		const { h, lists } = house();
-		lists.know(ENTRIES, DEVICES);
-		h.set({});
-		h.set({ [KITCHEN]: null });
-		await settle();
-		expect(h.stops).toEqual([KITCHEN]);
-		expect(h.now()).toEqual([]);
 		lists.stop();
 	});
-});
 
-describe("reading the registries again", () => {
-	it("does so once they have changed, and may have changed while it was away", async () => {
+	it("goes by what the registries say from then on", async () => {
 		const { h, lists } = await kitchen(ENTRIES.slice(0, 1));
-		await vi.advanceTimersByTimeAsync(5_000);
-		expect(h.registries).not.toHaveBeenCalled();
 		expect(h.now()[0]).not.toHaveProperty("ringing");
-		h.registries.mockResolvedValue({
-			entries: ENTRIES,
-			devices: [{ id: "d1", name: "Galley" }],
-		});
-		// Each entity of a satellite that is added tells it.
-		for (let i = 0; i < 5; i++) {
-			lists.changed();
-			await vi.advanceTimersByTimeAsync(500);
-		}
-		expect(h.registries).not.toHaveBeenCalled();
-		await vi.advanceTimersByTimeAsync(500);
-		expect(h.registries).toHaveBeenCalledOnce();
+		lists.know(ENTRIES, [{ id: "d1", name: "Galley" }]);
+		h.set({});
 		expect(h.now()).toMatchObject([{ name: "Galley", ringing: false }]);
-		lists.disconnected();
-		lists.reconnected();
-		await vi.advanceTimersByTimeAsync(1_000);
-		expect(h.registries).toHaveBeenCalledTimes(2);
-	});
-
-	it("does so for a list that it does not know, and not without a list", async () => {
-		const { h, lists } = await kitchen();
-		const hall = { friendly_name: "Hall Timers", supported_features: ALL };
-		h.set({ "timer_list.hall": ["0", hall] });
-		await vi.advanceTimersByTimeAsync(1_000);
-		expect(h.registries).toHaveBeenCalledOnce();
-		// Nobody's list stays that, without being asked about each time.
-		h.set({ "timer_list.hall": ["1"] });
-		await vi.advanceTimersByTimeAsync(1_000);
-		expect(h.registries).toHaveBeenCalledOnce();
-		expect(h.now().map((l) => l.name)).toEqual([
-			"Kitchen satellite",
-			"Hall Timers",
-		]);
-		h.set({ "timer_list.hall": null, [KITCHEN]: null });
-		lists.changed();
-		await vi.advanceTimersByTimeAsync(1_000);
-		expect(h.registries).toHaveBeenCalledOnce();
-	});
-
-	it("goes on with what it knows when they cannot be read", async () => {
-		const { h, lists } = await kitchen();
-		h.registries.mockRejectedValue(new Error("forbidden"));
-		lists.changed();
-		await vi.advanceTimersByTimeAsync(1_000);
-		expect(h.now()[0]).toMatchObject({ name: "Kitchen satellite" });
-		expect(h.logs).toEqual([
-			[
-				"warn",
-				"Cannot tell whose the timer lists are",
-				{ error: "Error: forbidden" },
-			],
-		]);
 	});
 });
 

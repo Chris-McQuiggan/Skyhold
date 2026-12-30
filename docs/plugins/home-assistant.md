@@ -26,6 +26,12 @@ voice satellites; see [Implementation notes](#implementation-notes).
   - REST `GET /api/calendars/<entity>?start=…&end=…` for `calendar.events`, refreshed every 10
     minutes and on reconnect, from 35 days before today to 62 days after by default
     (`calendarPastDays`, `calendarDays`), so the week and month views have data.
+- **Forecasts, to-do items and timers** each come from a subscription to one entity, as Home Assistant has it
+  loaded then. When Home Assistant restarts, or loads the integration behind the entity again, that subscription
+  stays silent for ever. The plugin therefore subscribes anew whenever the entity is back. If it is refused, it
+  asks again every 10 s, and logs why when that goes on.
+- **Hidden entities, areas and devices** come from Home Assistant's registries, which the plugin reads when it
+  starts, after a break in the connection, and a second after something in them has changed.
 - Settings: `url`, `weather` (a `weather.*` entity), `calendars` (entities, optionally with a
   display name), `presence` (entities whose `on` or `home` means someone is present), `travel`
   (a name, a minutes sensor and an optional usual-time sensor), `transit` (line status sensors
@@ -150,8 +156,7 @@ administrator has them there, or leaves the choice to the hub
 
 - **Following a list:** each has a WebSocket subscription of its own, `timer_list/item/subscribe`, which gives its
   timers and then each change. A list is held in memory, so it begins anew when Home Assistant restarts or loads
-  the satellite again. The plugin then follows it anew, and tells the core that timers may have been lost. While
-  Home Assistant starts it may refuse, and is asked again after 10 s.
+  the satellite again. The plugin then tells the core that timers may have been lost.
 - **Times** come from how long Home Assistant says that a timer has left, so its clock and the hub's may differ.
 - **Which lists:** those whose `supported_features` include creating, pausing, cancelling and adding time. A list
   goes by the name of its satellite.
@@ -166,8 +171,6 @@ administrator has them there, or leaves the choice to the hub
   while it rings. Stopping a timer on the panel turns that off, and the panel goes quiet when someone stops the
   satellite. Linux Voice Assistant has the switch, and Voice PE has it in its development firmware. A Wyoming
   satellite has none: when a timer rings there and on the panel, each is stopped by itself.
-- **Later changes,** such as another name for a satellite or a switch that it did not have, are noticed: the plugin
-  listens for `entity_registry_updated` and `device_registry_updated`, and reads the registries again.
 - **Permissions:** the access token's user must be allowed to control these lists and that switch. It need not be an
   administrator.
 
@@ -211,7 +214,7 @@ configuration entities. Inspection is read-only and never calls a service.
   `confirm`; the core applies the same floor to every non-UI request whatever is published, and
   asks for the settings PIN (when one is set) for `pinActions`, both from the UI and to approve
   a pending request ([core contracts](../../packages/core/README.md)).
-- **Visibility:** the entity, device and area registries are read once at connection
+- **Visibility:** the entity, device and area registries are read at connection and after each change
   (`config/entity_registry/list`, `config/device_registry/list`, `config/area_registry/list`);
   diagnostic, config, hidden and disabled entities are not published unless named in `include`.
 - **Areas and groups:** an entity's area is its own, else its device's, else that of the one
@@ -398,6 +401,8 @@ An authentication failure should not retry in a tight loop; it needs user action
 - [x] Receives real-time state changes.
 - [x] Provides weather, calendar and presence data through their capabilities (checked against
       a real instance).
+- [x] Goes on showing changes to to-do lists, forecasts, areas and hidden entities after Home Assistant restarted or
+      loaded what is behind them again, with tests (tried with a real Home Assistant).
 - [x] Keeps the timers of a voice satellite's list and the panel the same, through a restart of Home Assistant and
       of the satellite, with tests (tried with a real Home Assistant and a stand-in satellite).
 - [ ] Stops a real satellite ringing from the panel, and the other way round.

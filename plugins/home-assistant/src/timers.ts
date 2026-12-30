@@ -4,7 +4,7 @@
  *
  * A list is followed by a subscription of its own, which gives its timers and then each change. When
  * its entity was away, such as while Home Assistant started or its satellite was loaded again, the
- * list has begun anew: what was subscribed to before stays silent for ever, so it is followed anew.
+ * list has begun anew.
  *
  * Home Assistant says how long a timer has left at the moment it sends that, so nothing here depends on
  * the two clocks being the same.
@@ -22,6 +22,9 @@ import {
 	type TimersState,
 } from "@skyhold/sdk";
 import type { RegistryEntry } from "./entities";
+import { Following } from "./following";
+import { isRefusal } from "./mapping";
+import type { HaDevice } from "./registries";
 
 const DOMAIN = "timer_list.";
 
@@ -43,21 +46,8 @@ const KEEPS_OWN = {
 /** The switch that is on while a satellite rings, and stops it when turned off. */
 const BELL = "timer ringing";
 
-/** A refused subscription is tried again after this long, when nothing says sooner that it may be. */
-const RETRY_MS = 10_000;
-/** The registries are read again once nothing has changed in them for this long. */
-const READ_AFTER_MS = 1_000;
 /** Less of a difference than this comes from how long messages take. */
 const SAME_MS = 1_000;
-
-export interface HaDevice {
-	id: string;
-	area_id?: string | null;
-	name?: string | null;
-	name_by_user?: string | null;
-	manufacturer?: string | null;
-	model?: string | null;
-}
 
 export interface HaTimer {
 	timer_id: string;
@@ -97,13 +87,8 @@ export interface TimerListsSources {
 		entity: string,
 		answers?: boolean,
 	) => Promise<unknown>;
-	registries: () => Promise<{ entries: RegistryEntry[]; devices: HaDevice[] }>;
 	publish: (state: TimersState) => void;
-	log: (
-		level: "info" | "warn",
-		message: string,
-		fields?: Record<string, unknown>,
-	) => void;
+	log: (message: string, fields: Record<string, unknown>) => void;
 }
 
 interface Followed {
@@ -114,9 +99,7 @@ interface Followed {
 	timers: Map<string, ListedTimer>;
 	live: boolean;
 	since: string;
-	/** What it is followed with; what comes from another is out of date. */
-	following?: { stop?: () => unknown };
-	retry?: ReturnType<typeof setTimeout>;
+	following: Following<HaTimerEvent>;
 }
 
 /** What the registries say of a list. */
@@ -230,12 +213,6 @@ export function listedTimer(
 	};
 }
 
-/** What Home Assistant says when it does not do something. Anything else is no answer. */
-const isRefusal = (
-	error: unknown,
-): error is { code: string; message?: string } =>
-	typeof (error as { code?: unknown } | null)?.code === "string";
-
 type Commands = {
 	[C in TimerListCommandId]: (args: unknown) => Promise<unknown>;
 };
@@ -246,24 +223,15 @@ export class TimerLists {
 	private entities: Readonly<Record<string, State>> = {};
 	private ahead = 0;
 	private published = "";
-	private reading: ReturnType<typeof setTimeout> | undefined;
 
 	constructor(private readonly s: TimerListsSources) {}
 
-	/** What the registries say now. */
+	/** What the registries say now, which is published with the next `states`. */
 	know(entries: readonly RegistryEntry[], devices: readonly HaDevice[]): void {
 		this.owners = listOwners(entries, devices);
 	}
 
-	/** Something in them has changed: a satellite has another name, or a switch that it had not. */
-	changed(): void {
-		clearTimeout(this.reading);
-		this.reading = setTimeout(() => {
-			if (this.lists.size) this.read();
-		}, READ_AFTER_MS);
-	}
-
-	/** Every state there is, whenever one has changed. */
+	/** Every state there is, whenever one or what the registries say has changed. */
 	states(entities: Readonly<Record<string, State>>): void {
 		this.entities = entities;
 		for (const [id, list] of this.lists)
@@ -284,12 +252,10 @@ export class TimerLists {
 
 	/** It can again, and may have been started anew. */
 	reconnected(): void {
-		for (const [id, list] of this.lists) this.follow(id, list);
-		this.changed();
+		for (const list of this.lists.values()) list.following.follow();
 	}
 
 	stop(): void {
-		clearTimeout(this.reading);
 		for (const list of this.lists.values()) this.leave(list);
 	}
 
@@ -305,46 +271,22 @@ export class TimerLists {
 			timers: new Map(),
 			live: false,
 			since: "none",
+			following: new Following<HaTimerEvent>({
+				connected: this.s.connected,
+				subscribe: (on) => this.s.subscribe(id, on),
+				hear: (event) => this.hear(list, event),
+				refused: (error) =>
+					this.s.log("Cannot follow a timer list", { entity: id, error }),
+			}),
 		};
-		if (!before && !this.owners.has(id)) this.changed();
 		this.lists.set(id, Object.assign(list, { state, label, available }));
-		if (available) this.follow(id, list);
-		else this.leave(list);
-	}
-
-	private follow(id: string, list: Followed): void {
-		if (list.following || !list.available || !this.s.connected()) return;
-		clearTimeout(list.retry);
-		const following: NonNullable<Followed["following"]> = {};
-		list.following = following;
-		const isOld = () => list.following !== following;
-		this.s
-			.subscribe(id, (event) => {
-				if (!isOld()) this.hear(list, event);
-			})
-			.then(
-				(stop) => {
-					following.stop = stop;
-					if (isOld()) unfollow(following);
-				},
-				(error: unknown) => {
-					if (isOld()) return;
-					list.following = undefined;
-					this.s.log("info", "A timer list cannot be followed now", {
-						list: id,
-						error: isRefusal(error) ? error.code : "no answer",
-					});
-					list.retry = setTimeout(() => this.follow(id, list), RETRY_MS);
-				},
-			);
+		if (!available) list.live = false;
+		list.following.is(available);
 	}
 
 	private leave(list: Followed): void {
-		clearTimeout(list.retry);
-		const { following } = list;
-		list.following = undefined;
 		list.live = false;
-		if (following) unfollow(following);
+		list.following.leave();
 	}
 
 	private hear(list: Followed, event: HaTimerEvent): void {
@@ -377,19 +319,6 @@ export class TimerLists {
 	): void {
 		const timer = listedTimer(t, at, this.ahead, known);
 		if (timer) list.timers.set(timer.id, timer);
-	}
-
-	private read(): void {
-		this.s.registries().then(
-			({ entries, devices }) => {
-				this.know(entries, devices);
-				this.publish();
-			},
-			(error) =>
-				this.s.log("warn", "Cannot tell whose the timer lists are", {
-					error: String(error),
-				}),
-		);
 	}
 
 	private publish(): void {
@@ -487,10 +416,6 @@ export class TimerLists {
 		}
 	}
 }
-
-/** Home Assistant may have forgotten it already, or be gone. */
-const unfollow = ({ stop }: NonNullable<Followed["following"]>) =>
-	void Promise.resolve(stop?.()).catch(() => undefined);
 
 const canDoAll = ({ attributes }: State) =>
 	(Number(attributes.supported_features) & NEEDED) === NEEDED;
