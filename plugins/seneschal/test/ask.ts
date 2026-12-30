@@ -4,6 +4,7 @@ import { expect } from "vitest";
 import manifest from "../package.json";
 import type { Panel } from "../src/action";
 import { ACTIONS } from "../src/actions";
+import { ownedBy } from "../src/apps";
 import { updatesFor } from "../src/offer";
 import {
 	ACTIONS as THEIRS,
@@ -76,16 +77,21 @@ export const idle = (state: Partial<VoiceState>) =>
 		}
 	).outcomes;
 
-/** The hub, with its answers by command; and what it was asked for. */
+/** The hub, with its answers by command, for someone whose own these apps are; and what it was asked for. */
 export function hubWith(
 	answers: Record<string, VoiceResult>,
 	state: Partial<VoiceState> = {},
+	own: string[] = [],
 ) {
 	const asked: Array<[string, object]> = [];
 	const now = stateWith(state);
 	const panel: Panel = {
 		state: now,
 		nameOf: (id) => now.apps?.find((one) => one.id === id)?.names[0],
+		theirs: ownedBy(
+			own.map((app) => ({ app, person: "p1" })),
+			"p1",
+		),
 		ask: async (commandId, given) => {
 			asked.push([commandId, given]);
 			return answers[commandId] ?? ok();
@@ -100,14 +106,17 @@ export async function run(
 	args: Record<string, unknown> = {},
 	answers: Record<string, VoiceResult> = {},
 	state: Partial<VoiceState> = {},
+	own: string[] = [],
 ) {
-	const { asked, panel } = hubWith(answers, state);
+	const { asked, panel } = hubWith(answers, state, own);
 	const read = new Set<string>();
 	const watched = new Proxy(args, {
 		get: (all, name) => (read.add(String(name)), all[String(name)]),
 	});
 	const action = ACTIONS[id]!;
 	const command = offered().find((c) => c.id === id)!;
+	// Seneschal says who asked only for these.
+	expect(command.person === true || !own.length).toBe(true);
 	const answer: Answer = await action.run(watched, panel);
 	const late: Answer | undefined = action.late?.(watched, panel);
 	for (const said of late ? [answer, late] : [answer])

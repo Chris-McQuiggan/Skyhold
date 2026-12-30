@@ -92,8 +92,9 @@ const louder = (direction: 1 | -1) =>
 export const ACTIONS: Record<string, Action> = {
 	"core.app.open": {
 		uses: ["widget.open"],
+		personal: true,
 		run: async ({ app }, panel) => {
-			const { which, name = String(app) } = meantBy(app, panel.state.apps);
+			const { which, name = String(app) } = meantBy(app, panel);
 			const result = await panel.ask("widget.open", which);
 			if (result.status !== "ok") return failed(result, notOpened(name));
 			const opened = appIn(result.value, panel) ?? name;
@@ -105,8 +106,7 @@ export const ACTIONS: Record<string, Action> = {
 		idle: ({ appOpen }) =>
 			appOpen ? undefined : { outcome: "core.app.none_open" },
 		run: async ({ app }, panel) => {
-			const named =
-				app === undefined ? undefined : meantBy(app, panel.state.apps);
+			const named = app === undefined ? undefined : meantBy(app, panel);
 			const result = await panel.ask("widget.close", { ...named?.which });
 			if (result.status === "ok") {
 				// A cast is no app of its own, so it has no name here.

@@ -264,6 +264,25 @@ describe("settings schemas", () => {
 		).toEqual(["skyhold.settings.a: x-lookup must be a lookup kind"]);
 	});
 
+	it("knows what a text is chosen with, and where its choices come from", () => {
+		const withOne = (a: object) =>
+			problemsOf({
+				settings: { ...settings, properties: { a: { type: "string", ...a } } },
+			});
+		for (const good of [
+			{ "x-widget": "icon" },
+			{ "x-widget": "app" },
+			{ "x-widget": "choice", "x-lookup": "people" },
+		])
+			expect(withOne(good)).toEqual([]);
+		expect(withOne({ "x-widget": "select" })).toEqual([
+			"skyhold.settings.a: x-widget must be icon, app, choice",
+		]);
+		expect(withOne({ "x-widget": "choice" })).toEqual([
+			"skyhold.settings.a: x-widget choice needs x-lookup",
+		]);
+	});
+
 	it("lists further languages, not en-GB, once each", () => {
 		expect(problemsOf({ locales: ["de-DE", "fr"] })).toEqual([]);
 		expect(problemsOf({ locales: ["en-GB"] })).toEqual([

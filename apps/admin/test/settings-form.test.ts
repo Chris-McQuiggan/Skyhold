@@ -1,14 +1,16 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { JsonSchema } from "@skyhold/sdk/schema";
-import { mount, type VueWrapper } from "@vue/test-utils";
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 import { i18n } from "../src/i18n";
 import { messagesFor, pluginText } from "../src/pluginText";
 
-vi.mock("../src/api", () => ({
+vi.mock("../src/api", async (original) => ({
+	...(await original<typeof import("../src/api")>()),
 	op: vi.fn(async () => ({ ok: true, items: [] })),
 }));
+const { op } = await import("../src/api");
 const { default: SettingsForm } = await import("../src/pages/SettingsForm.vue");
 
 const schemaOf = (plugin: string): JsonSchema =>
@@ -234,6 +236,167 @@ describe("settings form accessibility", () => {
 			.find((b) => b.text() === "Use the default")!
 			.trigger("click");
 		expect(value()).toEqual({});
+	});
+});
+
+describe("choosing by name", () => {
+	const type = { icon: "apps", requires: [] };
+	const app = { sources: {}, icon: "apps", hidden: false, isDefault: true };
+	const [sams, alexs] = ["web-sam-youtube", "web-alex-youtube"];
+	const widgets = {
+		configured: [
+			{ ...app, id: "music", type: "music" },
+			{ ...app, id: sams, type: sams },
+			{ ...app, id: alexs, type: alexs },
+			{ ...app, id: "cinema", type: alexs, name: "Cinema", isDefault: false },
+			{ ...app, id: "photos", type: "photos", hidden: true },
+			{ ...app, id: "chart", type: "sensors", glanceOnly: true },
+		],
+		types: [
+			{ ...type, type: "music" },
+			{ ...type, type: sams, name: "YouTube", instanceId: "sam" },
+			{ ...type, type: alexs, name: "YouTube", instanceId: "alex" },
+		],
+	};
+	const people = [
+		{ id: "p1", name: "Alex" },
+		{ id: "p2", name: "Sam" },
+	];
+
+	/** The form of the voice assistant, whose list of people and apps has two of each to choose. */
+	async function whose(
+		answers: { lookup?: unknown; widgets?: unknown } = {},
+		settings: Array<Record<string, string>> = [],
+		more: Record<string, unknown> = {},
+	) {
+		const asked: unknown[][] = [];
+		const answer: Record<string, unknown> = {
+			"widgets.read": answers.widgets ?? widgets,
+			"plugins.lookup": answers.lookup ?? { ok: true, items: people },
+		};
+		vi.mocked(op).mockImplementation((async (
+			name: string,
+			...args: object[]
+		) => {
+			asked.push([name, ...args]);
+			const given = answer[name];
+			if (given instanceof Error) throw given;
+			return given;
+		}) as unknown as typeof op);
+		const f = form(schemaOf("seneschal"), { people: settings }, more);
+		await flushPromises();
+		const list = f.field("/people");
+		const press = async (text: string) => {
+			await list
+				.findAll("button")
+				.find((b) => b.text() === text)!
+				.trigger("click");
+			await flushPromises();
+		};
+		const select = (path: string) => f.field(`/people/${path}`).get("select");
+		const options = (path: string) =>
+			select(path)
+				.findAll("option")
+				.map((o) => o.text());
+		return { ...f, asked, answer, press, select, options };
+	}
+
+	it("offers the panel's apps and the plugin's people, asked for once, and stores their ids", async () => {
+		const { value, asked, press, select, options } = await whose();
+		// Not before there is anything to choose.
+		expect(asked).toEqual([]);
+		await press("Add");
+		expect(options("0/app")).toEqual([
+			"Choose…",
+			"Music",
+			"YouTube (sam)",
+			"YouTube (alex)",
+			"Cinema",
+		]);
+		expect(options("0/person")).toEqual(["Choose…", "Alex", "Sam"]);
+		await select("0/app").setValue(sams);
+		await select("0/person").setValue("p2");
+		await press("Add");
+		await select("1/person").setValue("p1");
+		await select("1/app").setValue(alexs);
+		expect(value()).toEqual({
+			people: [
+				{ app: sams, person: "p2" },
+				{ app: alexs, person: "p1" },
+			],
+		});
+		expect(asked).toEqual([
+			["widgets.read"],
+			["plugins.lookup", { instanceId: "x", kind: "people" }],
+		]);
+	});
+
+	it("keeps one that is not offered any more until another is chosen", async () => {
+		const gone = { app: "web-old", person: "p9" };
+		const { value, select, options, model } = await whose({}, [gone]);
+		const before = model();
+		for (const [path, id] of Object.entries(gone)) {
+			expect(select(`0/${path}`).element.value).toBe(id);
+			expect(options(`0/${path}`)).toContain(`${id} (no longer listed)`);
+		}
+		expect(model()).toBe(before);
+		await select("0/app").setValue("music");
+		expect(value()).toEqual({ people: [{ ...gone, app: "music" }] });
+		expect(options("0/app")).not.toContain("web-old (no longer listed)");
+	});
+
+	it("says why there is nothing to choose, and asks again when it is told to", async () => {
+		const notice = "Turn it on over there.";
+		const { asked, answer, field, press, select, options } = await whose(
+			{ lookup: { ok: true, items: [], notice } },
+			[{ app: "music", person: "p1" }],
+		);
+		const person = field("/people/0/person");
+		const note = () => {
+			const ids = select("0/person").attributes("aria-describedby");
+			return ids && person.get(`#${CSS.escape(ids)}`).text();
+		};
+		expect(note()).toBe(notice);
+		const message = "It could not be reached";
+		answer["plugins.lookup"] = { ok: false, code: "unreachable", message };
+		await press("Load again");
+		expect(note()).toBe(message);
+		answer["plugins.lookup"] = new Error("The hub did not answer");
+		await press("Load again");
+		expect(note()).toBe("The hub did not answer");
+		answer["plugins.lookup"] = { ok: true, items: people };
+		await press("Load again");
+		expect(note()).toBeUndefined();
+		expect(options("0/person")).toEqual(["Choose…", "Alex", "Sam"]);
+		expect(select("0/person").element.value).toBe("p1");
+		expect(person.find("button").exists()).toBe(false);
+		// The apps were there all along.
+		expect(asked.filter(([name]) => name === "widgets.read")).toHaveLength(1);
+	});
+
+	it("shows that it is asking, rather than an id", async () => {
+		const { options } = await whose({ lookup: new Promise(() => {}) }, [
+			{ app: "music", person: "p1" },
+		]);
+		expect(options("0/person")).toEqual(["Loading…", "Loading…"]);
+	});
+
+	it("needs a saved instance for the plugin's own choices, not for the apps", async () => {
+		const { w, asked, field, select, options } = await whose(
+			{},
+			[{ app: "music", person: "p1" }],
+			{ saved: false },
+		);
+		expect(select("0/person").element.disabled).toBe(true);
+		expect(field("/people/0/person").text()).toContain(
+			"Save this instance first",
+		);
+		expect(options("0/app")).toContain("Music");
+		expect(asked).toEqual([["widgets.read"]]);
+		await w.setProps({ saved: true });
+		await flushPromises();
+		expect(select("0/person").element.disabled).toBe(false);
+		expect(options("0/person")).toContain("Alex");
 	});
 });
 

@@ -394,6 +394,8 @@
 			],
 			"settings": {
 				// "fingerprint": "<SHA-256 of its certificate>", // from the code; it is required
+				// Whose apps they are, by the app's id and the person's in Seneschal. The admin remote lists both.
+				// "people": [{ "app": "web-sam-youtube", "person": "p0123456789ab" }],
 			},
 		},
 	],

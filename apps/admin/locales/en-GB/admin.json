@@ -1158,7 +1158,12 @@
 		"hasProblem": "needs attention",
 		"useDefault": "Use the default",
 		"useDefaultNamed": "Use the default {name}",
-		"iconDefault": "Default"
+		"iconDefault": "Default",
+		"choose": "Choose…",
+		"loading": "Loading…",
+		"loadAgain": "Load again",
+		"notListed": "{value} (no longer listed)",
+		"saveFirst": "Save this instance first: the choices come from its saved connection."
 	},
 	"connection": {
 		"willSet": "Set when you save",

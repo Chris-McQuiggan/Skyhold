@@ -1,7 +1,7 @@
 import type { VoiceApp } from "@skyhold/sdk";
 import { describe, expect, it } from "vitest";
-import { appFor, finding, meantBy, namedApps } from "../src/apps";
-import { APPS, TUBES, updates } from "./ask";
+import { appFor, finding, meantBy, namedApps, ownedBy } from "../src/apps";
+import { APPS, hubWith, TUBES, updates } from "./ask";
 
 const app = (id: string, ...names: string[]): VoiceApp => ({
 	id,
@@ -45,18 +45,41 @@ describe("what the apps are called", () => {
 			]);
 	});
 
-	it("knows which are meant by what a request has", () => {
-		expect(meantBy("sams", TUBES)).toEqual({
-			which: { configured: "sams" },
-			name: "Sam's YouTube",
-		});
-		expect(meantBy("any:YouTube", TUBES)).toEqual({
-			which: { among: ["sams", "alexs"] },
-			name: "YouTube",
-		});
+	it("knows which are meant by what a request has, and by whose they are", () => {
+		const meant = (id: string, own?: string[], apps = [...APPS, ...TUBES]) =>
+			meantBy(id, hubWith({}, { apps }, own).panel);
+		const sams = { which: { configured: "sams" }, name: "Sam's YouTube" };
+		expect(meant("sams")).toEqual(sams);
+		const either = { which: { among: ["sams", "alexs"] }, name: "YouTube" };
+		expect(meant("any:YouTube")).toEqual(either);
+		expect(meant("any:YouTube", ["sams"])).toEqual(sams);
+		// What someone names is what they get, whoever they are.
+		expect(meant("sams", ["alexs"])).toEqual(sams);
+		// None of theirs is among them.
+		expect(meant("any:YouTube", ["spoken"])).toEqual(either);
 		// The hub says itself that there is none.
-		expect(meantBy("gone", TUBES)).toEqual({ which: { configured: "gone" } });
-		expect(meantBy("gone")).toEqual({ which: { configured: "gone" } });
+		const gone = { which: { configured: "gone" } };
+		expect(meant("gone")).toEqual(gone);
+		expect(meantBy("gone", hubWith({}, { apps: undefined }).panel)).toEqual(
+			gone,
+		);
+	});
+
+	it("tells whose they are by people's ids, and has all for anybody else", () => {
+		const people = [
+			{ app: "a", person: "p1" },
+			{ app: "b", person: "p2" },
+			// One for both of them, and one that is not there now.
+			{ app: "c", person: "p1" },
+			{ app: "c", person: "p2" },
+			{ app: "gone", person: "p3" },
+		];
+		const all = ["a", "b", "c", "d"];
+		expect(ownedBy(people, "p1")(all)).toEqual(["a", "c"]);
+		expect(ownedBy(people, "p2")(["c", "d"])).toEqual(["c"]);
+		for (const somebody of ["p3", "p4", undefined])
+			expect(ownedBy(people, somebody)(all), String(somebody)).toEqual(all);
+		expect(ownedBy([], undefined)(all)).toEqual(all);
 	});
 
 	it("finds things where they are what an app is most for", () => {

@@ -20,8 +20,15 @@ describe("searching an app", () => {
 		args: Record<string, unknown>,
 		result: VoiceResult = on("spoken"),
 		state?: Partial<VoiceState>,
+		own?: string[],
 	) =>
-		run("core.search", { query: "Emma", ...args }, { [OPEN]: result }, state);
+		run(
+			"core.search",
+			{ query: "Emma", ...args },
+			{ [OPEN]: result },
+			state,
+			own,
+		);
 	const facts = { app: "Sam's books", query: "Emma" };
 
 	it("goes to the app that was named", async () => {
@@ -62,6 +69,33 @@ describe("searching an app", () => {
 		const nowhere = { status: "passed", outcome: "core.search.nowhere" };
 		expect(await place("video")).toEqual(nowhere);
 		expect(await place("music", only("listen"))).toEqual(nowhere);
+	});
+
+	it("goes to the app of whoever asked, of several that would do", async () => {
+		const alexs = { ...APPS.at(-1)!, id: "alexs-books", names: ["Alex's"] };
+		const apps = [...APPS, alexs, ...TUBES];
+		const asked = async (args: object, own: string[]) =>
+			await search({ ...args }, undefined, { apps }, own);
+		const mine = await asked({ kind: "book" }, ["alexs-books", "alexs"]);
+		expect(mine.asked).toEqual([
+			[OPEN, { configured: "alexs-books", search: "Emma" }],
+		]);
+		// Which one that is, it knows before the hub has answered.
+		expect(mine.late).toEqual(
+			done("core.search.running", { app: "Alex's", query: "Emma" }),
+		);
+		const where = async (args: object, own: string[]) =>
+			(await asked(args, own)).asked[0]![1];
+		expect(await where({ app: "any:YouTube" }, ["alexs"])).toEqual({
+			configured: "alexs",
+			search: "Emma",
+		});
+		// Neither what they named nor what they look at gives way to what is theirs.
+		expect(await where({ app: "spoken" }, ["alexs-books"])).toEqual({
+			configured: "spoken",
+			search: "Emma",
+		});
+		expect(await where({}, ["alexs-books"])).toEqual({ search: "Emma" });
 	});
 
 	it("leaves it to the hub which app someone looks at, and asks when that is none", async () => {

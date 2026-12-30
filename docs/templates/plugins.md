@@ -42,9 +42,11 @@ matches what the code claims, and lists each plugin's requests.
 Its `settings` is a JSON Schema of an instance's settings (an object with
 `additionalProperties: false`), from which the admin remote builds the form: give each setting a
 `title`, a `description` where it helps and its `default`; mark rarely changed ones
-`x-advanced`, settings no longer used `deprecated`, and those chosen from the plugin's `lookup`
-`x-lookup` with the kind. The test above also checks the schema against settings that use every
-setting, as the plugin's own parser accepts them. Text in further languages goes in
+`x-advanced`, settings no longer used `deprecated`, and those found with the plugin's `lookup`
+`x-lookup` with the kind. A text that nobody should type says what it is chosen with: `"x-widget": "icon"` for a
+picker of icons, `"app"` for a list of the panel's apps, stored by their ids, and `"choice"` for a list of what the
+`lookup` of its `x-lookup` offers, also stored by id. The test above also checks the schema against settings that use
+every setting, as the plugin's own parser accepts them. Text in further languages goes in
 `locales/<tag>/plugin.json` beside `package.json` (vue-i18n JSON: `purpose`, `help.text`,
 `settings.<name>.title` and `.description`), with each tag listed in `locales`. The manifest itself is in
 English, so `en-GB` is not listed. Any other text people may read or hear, such as health reasons and a voice

@@ -7,9 +7,7 @@
 import type { LookupItem } from "@skyhold/sdk";
 import { computed, onBeforeUnmount, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { op } from "../api";
-import { saysText } from "../i18n";
-import { message } from "../use";
+import { lookUp } from "../choices";
 
 const props = withDefaults(
 	defineProps<{
@@ -40,28 +38,17 @@ let asked = 0;
 async function ask(query?: string) {
 	const mine = ++asked;
 	busy.value = true;
-	try {
-		const r = await op("plugins.lookup", {
-			instanceId: props.instanceId,
-			kind: props.kind,
-			...(query ? { query } : {}),
-		});
-		if (mine !== asked) return;
-		if (r.ok) {
-			items.value = r.items;
-			notice.value = r.notice ?? "";
-			error.value = "";
-			loaded.value = true;
-		} else {
-			items.value = [];
-			notice.value = "";
-			error.value = saysText("says" in r ? r.says : undefined, r.message);
-		}
-	} catch (e) {
-		if (mine === asked) error.value = message(e);
-	} finally {
-		if (mine === asked) busy.value = false;
-	}
+	const found = await lookUp({
+		instanceId: props.instanceId,
+		kind: props.kind,
+		...(query ? { query } : {}),
+	});
+	if (mine !== asked) return;
+	items.value = found.items;
+	notice.value = found.notice;
+	error.value = found.error;
+	loaded.value ||= !found.error;
+	busy.value = false;
 }
 
 function typed() {

@@ -11,6 +11,16 @@
 		"fingerprint": {
 			"title": "Fingerabdruck des Zertifikats",
 			"description": "Aus dem Kopplungscode. Ein Server mit einem anderen Zertifikat bekommt nichts gesendet."
+		},
+		"people": {
+			"title": "Wessen Apps",
+			"description": "Kommen mehrere Apps infrage, etwa YouTube für zwei Personen, öffnet die Sprachsteuerung die App der Person, die gefragt hat. Mit ihrem eigenen Namen öffnet sich weiterhin genau diese App.",
+			"app": {
+				"title": "App"
+			},
+			"person": {
+				"title": "Gehört"
+			}
 		}
 	},
 	"health": {

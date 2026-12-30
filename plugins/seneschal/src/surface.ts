@@ -4,12 +4,18 @@
  * (`protocol/surface/`); the copies in `test/surface/` are the version this was written for.
  */
 import { JSON_RPC_ERRORS, parseJsonRpc } from "@skyhold/sdk";
-import { connectSecure } from "@skyhold/sdk/secure-socket";
+import { connectSecure, getSecure } from "@skyhold/sdk/secure-socket";
 import type { Settings } from "./settings";
+import { NAMESPACE } from "./text";
+import packageJson from "../package.json";
+
+export const VERSION = packageJson.version;
 
 /** The versions of the API that this speaks. Seneschal picks one, or says which it speaks. */
 export const PROTOCOLS = ["0.2"];
 const PATH = "/api/surface";
+/** Where the people it knows are, for a panel that may be told who asked. */
+export const PEOPLE_PATH = `${PATH}/people`;
 
 /** Why Seneschal refuses, beside JSON-RPC's own codes. */
 export const REFUSED = {
@@ -40,6 +46,15 @@ export interface Hello {
 	capabilities: string[];
 	software: string;
 }
+
+/** Who this display is. Seneschal keeps its settings for it by the instance name. */
+export const helloFrom = (hubId: string, shows: string[] = []): Hello => ({
+	protocols: PROTOCOLS,
+	instance: hubId.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 64) || "skyhold",
+	namespace: NAMESPACE,
+	capabilities: ["display", ...shows],
+	software: `Skyhold, plugin ${VERSION}`,
+});
 
 export interface Named {
 	id: string;
@@ -73,6 +88,19 @@ export interface Surface {
 	request(method: string, params: object): Promise<unknown>;
 	close(): void;
 }
+
+/** What Seneschal holds beside the connection, for this pairing: a picture, or the people it knows. */
+export const fetchFrom = (
+	{ url, fingerprint }: Settings,
+	token: string,
+	path: string,
+	maxBytes?: number,
+) =>
+	getSecure(`${url.replace(/^wss:/, "https:")}${path}`, {
+		fingerprint,
+		headers: { Authorization: `Bearer ${token}` },
+		maxBytes,
+	});
 
 /** Connect and say hello. Rejects with a `SecureSocketError` or `SurfaceError` that says why. */
 export async function openSurface(o: SurfaceOptions): Promise<Surface> {

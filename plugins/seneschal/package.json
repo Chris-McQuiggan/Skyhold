@@ -77,6 +77,36 @@
 					"description": "From the pairing code. A server with any other certificate is sent nothing.",
 					"pattern": "^([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}$",
 					"x-advanced": true
+				},
+				"people": {
+					"type": "array",
+					"title": "Whose apps",
+					"description": "When more than one app would do, such as two people's YouTube, voice opens the one that belongs to whoever asked. An app's own name still opens that app.",
+					"maxItems": 100,
+					"items": {
+						"type": "object",
+						"title": "App",
+						"additionalProperties": false,
+						"required": [
+							"app",
+							"person"
+						],
+						"properties": {
+							"app": {
+								"type": "string",
+								"title": "App",
+								"maxLength": 200,
+								"x-widget": "app"
+							},
+							"person": {
+								"type": "string",
+								"title": "Belongs to",
+								"maxLength": 200,
+								"x-widget": "choice",
+								"x-lookup": "people"
+							}
+						}
+					}
 				}
 			}
 		},

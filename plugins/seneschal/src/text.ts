@@ -19,9 +19,9 @@ export type ReasonKey = keyof typeof enGB.health;
 export const reason = (key: ReasonKey, values?: Values): HealthReason =>
 	healthReason(key, fill(enGB.health[key], values), values);
 
-/** What the connection test says; the admin remote shows it as written. */
-export const tested = (key: keyof typeof enGB.test, values?: Values) =>
-	fill(enGB.test[key], values);
+/** What the plugin's page in the admin remote is told, which it shows as written. */
+export const forAdmin = (key: keyof typeof enGB.admin, values?: Values) =>
+	fill(enGB.admin[key], values);
 
 /** What Skyhold's own outcomes are called; the namespace keeps them apart from any other's. */
 export const NAMESPACE = "skyhold";

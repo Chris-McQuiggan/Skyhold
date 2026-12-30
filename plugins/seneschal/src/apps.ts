@@ -3,6 +3,8 @@
  * for it, or by a name that several go by, as "YouTube" is Sam's and Alex's.
  */
 import { wordsOf, type PlayingKind, type VoiceApp } from "@skyhold/sdk";
+import type { Panel } from "./action";
+import type { Owned } from "./settings";
 
 /** What a name stands for: an app, or several. */
 interface Named {
@@ -47,17 +49,39 @@ export function namedApps(apps: readonly VoiceApp[]): Named[] {
 	return [...alone, ...together.values()].filter(({ names }) => names.length);
 }
 
-export const which = ([first, ...others]: string[]): Which =>
-	others.length ? { among: [first!, ...others] } : { configured: first! };
+/** Picks somebody's own out of a few apps; all of them, when none is theirs or nobody is known. */
+export const ownedBy =
+	(people: readonly Owned[], person: string | undefined) =>
+	(apps: string[]): string[] => {
+		const own = apps.filter((id) =>
+			people.some((one) => one.app === id && one.person === person),
+		);
+		return own.length ? own : apps;
+	};
 
-/** The app or apps that a request is about, by what it has for them, and what someone called them. */
+/** An app to use, as the hub takes it, and what it is called as far as that is known already. */
+export interface Meant {
+	which: Which;
+	name?: string;
+}
+
+/** The app to use of some that fit, given what someone called them. Whose they are comes first. */
+export function meant(apps: string[], panel: Panel, called?: string): Meant {
+	const [first, ...others] = panel.theirs(apps);
+	return others.length
+		? { which: { among: [first!, ...others] }, name: called }
+		: { which: { configured: first! }, name: panel.nameOf(first!) ?? called };
+}
+
+/** The app that a request is about, by what it has for it: of several, all may be meant. */
 export function meantBy(
 	id: unknown,
-	apps: readonly VoiceApp[] = [],
-): { which: Which; name?: string } {
-	const meant = namedApps(apps).find((one) => one.id === id);
-	return meant
-		? { which: which(meant.apps), name: meant.names[0] }
+	panel: Panel,
+	apps: readonly VoiceApp[] = panel.state.apps ?? [],
+): Meant {
+	const named = namedApps(apps).find((one) => one.id === id);
+	return named
+		? meant(named.apps, panel, named.names[0])
 		: { which: { configured: String(id) } };
 }
 

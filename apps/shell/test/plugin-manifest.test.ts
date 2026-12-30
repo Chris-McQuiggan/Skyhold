@@ -237,7 +237,10 @@ const FULL_SETTINGS: Record<string, Record<string, unknown>> = {
 		stationsUrl:
 			"https://api1.raildata.org.uk/1010-knowledgebase-stations/stations",
 	},
-	seneschal: REQUIRED_SETTINGS.seneschal!,
+	seneschal: {
+		...REQUIRED_SETTINGS.seneschal,
+		people: [{ app: "web-youtube-sam", person: "3f2c" }],
+	},
 };
 
 describe("settings schemas (ADR-035)", () => {

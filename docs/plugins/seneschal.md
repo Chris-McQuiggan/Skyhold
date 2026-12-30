@@ -17,11 +17,11 @@ rules. Each works without the other.
 
 ## Status
 
-Approved. Three of its [phases](#phases) are built, and most of the fifth: pairing; by voice, apps, what
-plays on the hub, its volume, "stop" for whatever sounds, recipes, lists, the timers that the panel offers,
-searching in Music, Listen and YouTube, and playing a video; and on the panel, who is answering, what was heard
-and what is said. Voice and the avatar may ship in any release and do not hold up v1 (design 12). The decisions
-are in:
+Approved. Four of its [phases](#phases) are built: pairing; by voice, apps, what plays on the hub, its volume,
+"stop" for whatever sounds, recipes, lists, the timers that the panel offers, searching in Music, Listen and
+YouTube, playing a video, and the app of whoever asked; and on the panel, who is answering, what was heard and
+what is said. Voice and the avatar may ship in any release and do not hold up v1 (design 12). The decisions are
+in:
 
 - [ADR-047](../adr/ADR-047-voice-through-a-plugin.md): how voice reaches the core;
 - [ADR-048](../adr/ADR-048-voice-satellite-on-the-hub.md): the hub's own microphone, which works with
@@ -31,9 +31,9 @@ are in:
 
 Seneschal has no release yet. The plugin was tried on 29 and 30 December 2026 with Seneschal's `dev` branch
 and a real Home Assistant, on a development machine, with typed requests and with a stand-in satellite that is
-told what it heard. Recipes, lists and searching were tried with typed requests and a real Mealie, Music
-Assistant, Audiobookshelf and YouTube (signed out). Real speech, a real satellite and the hub's hardware are
-[still to be checked](../qualification/voice.md).
+told what it heard. Recipes, lists, searching and who asked were tried with typed requests and a real Mealie,
+Music Assistant, Audiobookshelf and YouTube (signed out). Real speech, a real satellite, knowing people by their
+voices and the hub's hardware are [still to be checked](../qualification/voice.md).
 
 ## Manifest summary
 
@@ -51,9 +51,7 @@ Assistant, Audiobookshelf and YouTube (signed out). Real speech, a real satellit
 ### What voice can do
 
 Each command needs opening to the `voice` channel, and an administrator's grant. The plugin offers
-Seneschal only those that have both. All of this is built, except that the app of
-[the person who asked](#who-asked) is chosen for them, which follows in [the fifth phase](#phases). Until then, it
-is the one last used.
+Seneschal only those that have both. All of this is built.
 
 The second column is Seneschal's name for the request. Its sentences, and many more ways of saying each,
 are [in its guide](https://github.com/Chris-McQuiggan/Seneschal/blob/dev/protocol/surface/README.md#what-any-display-may-do).
@@ -152,10 +150,10 @@ the top.
 
 ##### Which app is searched
 
-- **The one that was named.** Several may go by one name, as "YouTube" does for Sam's and Alex's: then it is
-  [the one last used](#names-that-several-apps-share).
+- **The one that was named.** Several may go by one name, as "YouTube" does for Sam's and Alex's: then it is that of
+  [the person who asked](#who-asked), or else [the one last used](#names-that-several-apps-share).
 - **Without a name, one that has what they ask for:** a video in YouTube, books and podcasts in Listen, or in Music
-  where there is no Listen. Of several such apps, it is the one last used.
+  where there is no Listen. Of several such apps, one is chosen in the same way.
 - **Without either, the app last touched or opened,** of those that are open and can be searched, or the only one on
   the panel. When none of this tells, the assistant asks, and reads out all the places, because nothing is on the
   screen yet.
@@ -223,15 +221,17 @@ same reply types, so the assistant sounds the same either way.
 Some apps belong to one person: their YouTube, their audiobooks. Seneschal can often tell who is
 speaking, by their voice or because they said so.
 
-- The administrator says which apps are whose, on the plugin's page, choosing from the people Seneschal
-  knows. A new name for a person changes nothing.
-- "Search YouTube" then opens the app of the person who asked. An app that is named, "Sam's YouTube",
-  always wins.
+- The administrator says [which apps are whose](#configuration), on the plugin's page, choosing from the people
+  Seneschal knows. A new name for a person changes nothing.
+- "Open YouTube" and "search YouTube" then open the app of the person who asked, and so does "find a book by Jane
+  Austen" when several people have their books here. An app that is named, "Sam's YouTube", always wins.
 - When Seneschal does not know, or the person has no app of their own, it is the one last used.
+- "Close YouTube" is about what is on the screen, so it closes the one last used, whoever says it.
 - This only chooses between apps that voice may open anyway. A voice proves nothing, so it never
   opens or allows anything more.
-- Seneschal tells the panel who asked only for these commands, and only if its administrator turned
-  that on for this display. Until then the page offers no people to choose from, and says why.
+- Seneschal tells the panel who asked only for these commands, and only if its administrator turned that on: **Tell
+  this display who asked**, on its **Display clients** page. Until then the plugin's page offers no people to choose
+  from, and says why. The panel never writes who asked to its log.
 
 ### On the panel
 
@@ -276,7 +276,10 @@ Required:
 
 Optional:
 
-- **Whose apps** (`people`): the personal apps of [each person](#who-asked).
+- **Whose apps** (`people`): the personal apps of [each person](#who-asked). Each entry is one app (`app`) and the
+  person it belongs to (`person`), chosen by their names and kept by their ids. An app may belong to several people,
+  and a person may have several. The page asks Seneschal for its people (`lookup` with the kind `people`), so the panel
+  must be paired and saved first. With no entries, nobody's apps are told apart.
 
 There is no setting for the room or the satellite. The administrator says in Seneschal where the panel
 is, when pairing it or later, and Seneschal tells the plugin.
@@ -327,7 +330,8 @@ message against it.
 The SDK's `connectSecure` does this for any plugin whose service has a certificate of its own. The
 fingerprint takes the place of the usual check of who signed the certificate, so it must match before
 anything is sent, the request for the WebSocket included. The characters' pictures come from the same address
-in the same way, when the panel shows them.
+in the same way, when the panel shows them. So does the list of people for the plugin's page: that is asked for by a
+short-lived copy of the plugin (ADR-031), which cannot connect while the panel is, since a pairing has one connection.
 
 ### Names
 
@@ -342,9 +346,9 @@ in the same way, when the panel shows them.
 #### Names that several apps share
 
 "Sam's YouTube" and "Alex's YouTube" are both also "YouTube", and two Listen apps are both "the audiobooks". Such a
-name is for the one last used, also when it was closed since. A children's app, such as a second Listen for the
-children's library, is only meant when it is open, when it is named, or when there is no other. A name that one app
-has on the screen is only that one's.
+name is for the app of [the person who asked](#who-asked), or else for the one last used, also when it was closed since.
+A children's app, such as a second Listen for the children's library, is only meant when it is open, when it is named,
+when it is that person's, or when there is no other. A name that one app has on the screen is only that one's.
 
 The Audiobookshelf plugin adds an app for the household, "Audiobooks" or "Sam's books", beside Skyhold's own Listen. With one
 Audiobookshelf account, both show the same. "The podcasts" is then the household's own app, since that is the one
@@ -417,12 +421,8 @@ later says here what it sends.
 The phases that are built have what they need: grants checked on the `voice` channel, what the hub tells a voice
 assistant and what it shows of one ([core contracts](../../packages/core/README.md#voice-assistants)), a volume
 that can be raised and lowered, skipping and muting whatever plays, playing more quietly while someone is heard
-or answered, going through the open recipe, choosing from what is listed, and a connection that pins a
-certificate and sends a token.
-
-| Need                                                              | Phase | Today                                                         |
-| ----------------------------------------------------------------- | ----- | ------------------------------------------------------------- |
-| For the plugin: the people Seneschal knows, and whose app each is | 5     | Apps have no person, and the plugin does not ask who there is |
+or answered, going through the open recipe, choosing from what is listed, a connection that pins a certificate and
+sends a token, and a settings form that chooses an app or a person by name.
 
 ## What it needs of Seneschal
 
@@ -472,8 +472,8 @@ has its own state in the admin remote, which never affects the connection's.
 4. **Recipes, lists and offered timers** (built): opening a recipe by name, searching for some and choosing
    from the list, cooking from the open one, the `list` argument, and accepting a timer.
    Where timers live follows [ADR-049](../adr/ADR-049-one-timer-source.md), also a change of its own.
-5. **Searching and people:** the `search` argument for Music, Listen and YouTube, choosing from the results, and
-   playing a video and going on to the next (built); and the app of the person who asked.
+5. **Searching and people** (built): the `search` argument for Music, Listen and YouTube, choosing from the results,
+   playing a video and going on to the next, and the app of the person who asked.
 6. **The avatar:** a moving character in the same element. Seneschal has it as unscheduled work, so
    it waits for that, and for a test of how smoothly a Pi 5 can draw it.
 
@@ -544,7 +544,7 @@ The fifth phase:
 - [x] A video is found on YouTube and played, by its name and by its place in the list, with tests
 - [x] What a web app lists is read only while it is on the screen and voice may use it, and is gone with the page,
       with tests
-- [ ] The person who asked chooses only between apps voice may open, and is never logged, with tests
+- [x] The person who asked chooses only between apps voice may open, and is never logged, with tests
 - [ ] Checked on the hub: an album, a book and a video are found and opened by voice
 
 The later ones:

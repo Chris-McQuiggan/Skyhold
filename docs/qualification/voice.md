@@ -123,6 +123,9 @@ satellite. No release waits for them (design 12).
       for …" the one of that name. Kids TV never opens unless someone names it.
 - [ ] **V7.12** Scroll through YouTube's results by touch while the plugin is on, and again with it turned off. Scrolling
       is as smooth both times.
+- [ ] **V7.13** Give each of the two YouTube apps to a person under **Whose apps**, with **Tell this display who asked**
+      on in Seneschal and both voices enrolled there. Each of them says "open YouTube", and gets their own. A third
+      person gets the one last used. Note how often a voice was taken for the other's.
 
 ## 8. A day of use
 
