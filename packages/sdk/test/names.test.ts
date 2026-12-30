@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bareName, meantBy, stemOf, wordsOf } from "../src";
+import { bareName, findAsSaid, meantBy, stemOf, wordsOf } from "../src";
 
 const RECIPES = [
 	"Beef Lasagne",
@@ -31,6 +31,15 @@ describe("the words of a name", () => {
 			"grusse",
 			"smorrebrod",
 		]);
+	});
+
+	it("takes letters by themselves as one word, however they are written", () => {
+		for (const name of ["J. R. R. Tolkien", "J.R.R. Tolkien", "JRR tolkien"])
+			expect(wordsOf(name), name).toEqual(["jrr", "tolkien"]);
+		expect(wordsOf("A. A. Milne")).toEqual(["aa", "milne"]);
+		expect(wordsOf("George R. R. Martin")).toEqual(["george", "rr", "martin"]);
+		expect(wordsOf("Vitamin C & D")).toEqual(["vitamin", "c", "d"]);
+		expect(wordsOf("Plan B: a story")).toEqual(["plan", "b", "story"]);
 	});
 
 	it("keeps small words when there are no others", () => {
@@ -129,5 +138,73 @@ describe("what someone means by a name", () => {
 		expect(found("chickpea", ["Chicken pie"])).toEqual([]);
 		expect(found("vegetable curry")).toEqual([]);
 		expect(found("")).toEqual([]);
+	});
+});
+
+describe("finding what someone said in a service that takes a text as it is written", () => {
+	const BOOKS = [
+		{ title: "The Time Machine", by: "H. G. Wells" },
+		{ title: "The War of the Worlds", by: "H. G. Wells" },
+		{ title: "Emma", by: "Jane Austen" },
+		{ title: "Emma, a sequel", by: "Jane Austen" },
+		{ title: "Catch-22", by: "Joseph Heller" },
+	];
+	/** The titles found, and what the service was asked for. */
+	const find = async (said: string) => {
+		const asked: Array<[string, boolean]> = [];
+		const found = await findAsSaid(
+			said,
+			async (text, byWord) => {
+				asked.push([text, byWord]);
+				return BOOKS.filter(({ title, by }) =>
+					[title, by].some((s) => s.toLowerCase().includes(text.toLowerCase())),
+				);
+			},
+			({ title, by }) => `${title} ${by}`,
+		);
+		return { titles: found.map(({ title }) => title), asked };
+	};
+
+	it("takes what the service finds for the words as they are", async () => {
+		expect(await find(" jane austen ")).toEqual({
+			titles: ["Emma", "Emma, a sequel"],
+			asked: [["jane austen", false]],
+		});
+	});
+
+	it("looks the words up one by one when those find nothing, the longest first", async () => {
+		expect(await find("HG Wells")).toEqual({
+			titles: ["The Time Machine", "The War of the Worlds"],
+			asked: [
+				["HG Wells", false],
+				["wells", true],
+			],
+		});
+		// The one that is called just that comes first.
+		expect((await find("emma by jane austen")).titles).toEqual([
+			"Emma",
+			"Emma, a sequel",
+		]);
+		expect((await find("the times machine")).titles).toEqual([
+			"The Time Machine",
+		]);
+		expect((await find("catch 22")).titles).toEqual(["Catch-22"]);
+		expect((await find("time machina")).titles).toEqual(["The Time Machine"]);
+	});
+
+	it("finds nothing that lacks one of the words, and gives up after a few", async () => {
+		expect(await find("the time machine by jane austen")).toEqual({
+			titles: [],
+			asked: [
+				["the time machine by jane austen", false],
+				["machine", true],
+				["austen", true],
+				["time", true],
+			],
+		});
+		// Nothing more to ask for with one word, or with none that tells anything.
+		for (const said of ["Ulysses", "h g"])
+			expect((await find(said)).asked).toEqual([[said, false]]);
+		expect((await find("Emma!")).titles).toEqual(["Emma", "Emma, a sequel"]);
 	});
 });

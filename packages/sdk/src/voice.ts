@@ -32,6 +32,13 @@ export interface VoiceApp {
 	type: string;
 	/** What people may call it. The first is its name on screen. */
 	names: string[];
+	/** It can be opened on a `search`. */
+	search?: true;
+	/**
+	 * It shows the same as this other app, which is the household's own, with a name of its own. When it
+	 * is open which app someone means, the two are one.
+	 */
+	sameAs?: string;
 }
 
 /** Something that people call by its name, or by its place among the others. */
@@ -45,12 +52,17 @@ export interface VoiceNamed {
  * were told what to show.
  */
 export interface VoiceOpened {
-	/** What it is called: a recipe's name, a list's, or the words searched for. */
+	/** The app, by the id of its `VoiceApp`. */
+	app: string;
+	/** What it is called: a recipe's name, a list's, a book's, or the words searched for. */
 	name: string;
 	/** When several fit: these are shown, in this order, to choose from. */
 	choices?: VoiceNamed[];
-	/** The search takes a while: the app is open, and shows what is found once that is there. */
-	searching?: true;
+	/**
+	 * How a search goes that has nothing to show now. It takes a while, and the app shows what is found
+	 * once that is there; or it found nothing; or it could not be made.
+	 */
+	search?: "running" | "nothing" | "failed";
 }
 
 /** A timer that is offered with what is on the screen, for `timer.suggestion.accept`. */

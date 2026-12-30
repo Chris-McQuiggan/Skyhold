@@ -7,8 +7,9 @@ const PIES = [
 	{ id: "mealie/1", name: "Leek pie" },
 	{ id: "mealie/2", name: "Apple pie" },
 ];
-/** What the hub says when an app opened on something. */
-const on = (opened: object) => ok({ widgetId: "w1", bandId: "b", opened });
+/** What the hub says when the app opened on something. */
+const on = (opened: object) =>
+	ok({ widgetId: "w1", bandId: "b", opened: { app: "cookery", ...opened } });
 const many = (count: number) =>
 	Array.from({ length: count }, (_, n) => ({
 		id: `mealie/${n}`,
@@ -72,8 +73,8 @@ describe("opening a recipe", () => {
 			many(11),
 			// Two that are called the same, near enough.
 			[...PIES, { id: "mealie/3", name: "The Apple Pie" }],
-			// One that Seneschal would not take.
-			[...PIES, { id: "x".repeat(201), name: "Fish pie" }],
+			// One without a name.
+			[...PIES, { id: "mealie/3", name: " " }],
 		])
 			expect((await open("pie", on({ name: "pie", choices }))).answer).toEqual(
 				shown,
@@ -147,12 +148,12 @@ describe("searching for recipes", () => {
 
 	it("shows what is found, or says that it is still searching", async () => {
 		expect(await search(on({ name: "leeks" }))).toEqual({
-			asked: [[OPEN, { configured: "cookery", search: "leeks" }]],
+			asked: [[OPEN, { type: "recipes", search: "leeks" }]],
 			answer: done("core.search.shown", facts),
 			late: done("core.search.running", facts),
 		});
 		expect(
-			(await search(on({ name: "leeks", searching: true }))).answer,
+			(await search(on({ name: "leeks", search: "running" }))).answer,
 		).toEqual(done("core.search.running", facts));
 	});
 
@@ -162,32 +163,6 @@ describe("searching for recipes", () => {
 		);
 		expect((await search(not("unavailable"))).answer).toEqual(
 			passed("core.service.unreachable", { service: "Cookery" }),
-		);
-	});
-});
-
-describe("choosing from the screen", () => {
-	const choose = (result: VoiceResult) =>
-		run(
-			"core.item.open",
-			{ item: "mealie/2" },
-			{ "results.open": result },
-			{ results: PIES },
-		);
-
-	it("opens it, unless it is not there any more", async () => {
-		expect(await choose(on(PIES[1]!))).toMatchObject({
-			asked: [["results.open", { item: "mealie/2" }]],
-			answer: done("core.recipe.opened", { recipe: "Apple pie" }),
-		});
-		expect((await choose(not("not-listed"))).answer).toEqual(
-			refused("core.screen.gone"),
-		);
-		expect((await choose(not("no-recipe"))).answer).toEqual(
-			refused("core.recipe.unknown", { recipe: "Apple pie" }),
-		);
-		expect((await choose(not("unavailable"))).answer).toEqual(
-			refused("core.service.unreachable", { service: "Cookery" }),
 		);
 	});
 });

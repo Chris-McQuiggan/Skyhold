@@ -259,6 +259,39 @@ export class ConfiguredWidgets {
 		return out;
 	}
 
+	/**
+	 * The household's own app that shows the same as a type's default app does now, unless they gave
+	 * that one a name too. A plugin's template adds one, "Sam's books" beside "Listen": to someone who
+	 * asks for the books, the two are one.
+	 */
+	ownAppFor(
+		w: ConfiguredWidget,
+		among: readonly ConfiguredWidget[],
+	): string | undefined {
+		const shown = w.isDefault && !w.name ? this.shows(w) : "";
+		if (!shown) return undefined;
+		return among.find(
+			(o) => o.type === w.type && !o.isDefault && this.shows(o) === shown,
+		)?.id;
+	}
+
+	/** Where an app has all that it requires from; empty for one that requires nothing. */
+	private shows({ id, type }: ConfiguredWidget): string {
+		const own = this.resolve(id) ?? {};
+		return (this.typeOf(type)?.requires ?? [])
+			.map((c) => `${c}:${(own[c] ?? this.byDefault(c)).join()}`)
+			.join(" ");
+	}
+
+	/** The core's choice: every unrestricted provider of a merged capability, one of any other. */
+	private byDefault(capability: string): string[] {
+		if (MERGED_CAPABILITIES.has(capability))
+			return this.providers(capability).filter(
+				(i) => !this.capabilities.isRestricted(i),
+			);
+		return [this.capabilities.selectedProvider(capability) ?? ""];
+	}
+
 	/** Whether a page of a glance-only app has something to show, or could have (ADR-034). */
 	hasSource(id: string, capability: string): boolean {
 		const w = this.get(id);

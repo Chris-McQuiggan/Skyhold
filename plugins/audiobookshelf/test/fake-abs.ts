@@ -281,6 +281,11 @@ export function fakeAbs(): FakeAbs {
 				: {}),
 		},
 	});
+	/** As a search and the shelves have it: without its episodes, so that it seems to have none. */
+	const podcastAlone = () => {
+		const item = podcastItemJson(false);
+		return { ...item, media: { ...item.media, numEpisodes: 0, episodes: [] } };
+	};
 	const withEpisode = (e: (typeof podcast.episodes)[number]) => ({
 		...podcastItemJson(false),
 		recentEpisode: episodeJson(e),
@@ -465,7 +470,7 @@ export function fakeAbs(): FakeAbs {
 			if (m[1] === "lib-pods")
 				return json({
 					podcast: podcast.title.toLowerCase().includes(text)
-						? [{ libraryItem: podcastItemJson(false) }]
+						? [{ libraryItem: podcastAlone() }]
 						: [],
 					episodes: podcast.episodes
 						.filter((e) => e.title.toLowerCase().includes(text))

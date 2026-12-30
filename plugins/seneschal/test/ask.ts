@@ -13,16 +13,22 @@ import {
 } from "./check";
 
 export const EVERY = manifest.skyhold.commandRequests;
-const app = (id: string, type: string, name: string): VoiceApp => ({
+const app = (id: string, type: string, ...names: string[]): VoiceApp => ({
 	id,
 	type,
-	names: [name],
+	names,
+});
+const searched = (...of: Parameters<typeof app>): VoiceApp => ({
+	...app(...of),
+	search: true,
 });
 export const APPS = [
 	app("agenda", "agenda", "Calendar"),
 	app("lists", "lists", "Lists"),
-	app("cookery", "recipes", "Cookery"),
-	app("recipes", "recipes", "Recipes"),
+	searched("cookery", "recipes", "Cookery"),
+	searched("recipes", "recipes", "Recipes"),
+	searched("tunes", "music", "Music", "songs"),
+	searched("spoken", "listen", "Sam's books"),
 ];
 
 export const ok = (value?: unknown): VoiceResult => ({ status: "ok", value });
@@ -60,9 +66,10 @@ export function hubWith(
 	state: Partial<VoiceState> = {},
 ) {
 	const asked: Array<[string, object]> = [];
+	const now = stateWith(state);
 	const panel: Panel = {
-		state: stateWith(state),
-		nameOf: (id) => APPS.find((one) => one.id === id)?.names[0],
+		state: now,
+		nameOf: (id) => now.apps?.find((one) => one.id === id)?.names[0],
 		ask: async (commandId, given) => {
 			asked.push([commandId, given]);
 			return answers[commandId] ?? ok();

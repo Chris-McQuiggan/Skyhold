@@ -100,6 +100,9 @@ Only one thing plays with sound at a time: starting something new pauses what wa
 says what paused it. Music and books keep playing when you close their app. You can cast to the
 hub from a phone or from Home Assistant: look for "Skyhold" in the list of devices to play on.
 
+To find something in **Music** or in your books, choose **Search** and type its name, who it is by, or both: "dancing
+queen abba", "emma jane austen".
+
 Now playing, on the home screen or in the dock, has the buttons for what plays:
 
 - **Pause**, and **Next** and **Previous** where there is something to go to. With several speakers
@@ -123,6 +126,7 @@ to the satellite in the room, and then for example:
 | A timer or the doorbell that sounds | "Stop", "be quiet"                                                                                |
 | A recipe                            | "Open the lasagne", "what's for dinner?", "what can I make with leeks?"                           |
 | Cooking from it                     | "Start cooking", "next step", "go to step three", "how much butter do I need?", "start the timer" |
+| Music and books                     | "Search the music for Abba", "find books by Jane Austen", "open the second one"                   |
 | A list                              | "Show me the shopping list"                                                                       |
 
 - An app opens beside one that someone is using, and never in its place. "Close that" closes the one that
@@ -132,6 +136,8 @@ to the satellite in the room, and then for example:
 - When nothing plays on the hub, "pause" and "turn it up" are for a speaker in the room.
 - When several recipes fit, they are on the screen, and you are asked which. Say its name, or "the second one".
 - Steps are read out to you, and amounts are those on the screen, for the servings chosen there.
+- A search shows what there is and plays nothing. Open what you want by its name or its place in the list, and
+  tap **Play**. If you name no app, it searches the one that is open.
 - From another room, say where: "open the calendar in the kitchen".
 
 The panel shows who is answering and what they are doing. A light along the dock comes on as soon as they

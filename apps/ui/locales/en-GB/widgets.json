@@ -13,6 +13,17 @@
 	"lights": "Lights",
 	"cameras": "Cameras",
 	"recipes": "Recipes",
+	"alsoCalled": {
+		"agenda": ["diary", "appointments"],
+		"cameras": ["camera"],
+		"draw": ["drawing", "drawing board"],
+		"listen": ["audiobooks", "audio books", "books", "podcasts"],
+		"lists": ["list"],
+		"music": ["music library", "songs", "albums", "playlists"],
+		"photos": ["pictures", "photo album"],
+		"recipes": ["recipe", "recipe book", "cookbook"],
+		"watch": ["films", "movies"]
+	},
 	"unknown": "{name} is not available on this hub",
 	"assistantView": {
 		"listening": "Listening…",
@@ -20,6 +31,12 @@
 		"speaking": "Speaking…",
 		"lost": "Not reachable right now",
 		"heard": "“{words}”"
+	},
+	"searchView": {
+		"search": "Search",
+		"searching": "Searching…",
+		"nothing": "Nothing found for “{words}”",
+		"failed": "The search did not work. Try again."
 	},
 	"cameraView": {
 		"choose": "Choose a camera",

@@ -2,7 +2,7 @@
  * The widget service's data (design 4.2, 8.1, ADR-015, ADR-024): widget instances, the edit and
  * resume state, layout settings, and the arguments and results of opening a widget.
  */
-import type { VoiceOpened } from "@skyhold/sdk";
+import type { VoiceNamed, VoiceOpened } from "@skyhold/sdk";
 import type { CallContext } from "../commands/registry";
 import type {
 	CurrentLayout,
@@ -93,20 +93,24 @@ export interface OpenArgs {
 	 * the meal's recipes.
 	 */
 	meal?: string;
-	/** Recipes: words to search for; opens on what is found. */
+	/** Recipes, Music and Listen: words to search for; opens on what is found. */
 	search?: string;
 	/** Lists: the id of a list. */
 	list?: string;
+	/** Music and Listen: something they list. Not for a command to give: `results.open` does. */
+	item?: VoiceNamed;
 }
 
 /** `widget.open` arguments that belong to some types of app, rather than to placement. */
-export const TYPE_ARGS = ["recipe", "meal", "search", "list"] as const;
+export const TYPE_ARGS = ["recipe", "meal", "search", "list", "item"] as const;
 export type TypeArg = (typeof TYPE_ARGS)[number];
 
 /** What an app opens on, worked out from the arguments of its type. */
-export interface Opening extends VoiceOpened {
+export interface Opening extends Omit<VoiceOpened, "app"> {
 	/** The app's snapshot, given the one it has. */
 	snapshot(before: unknown): unknown;
+	/** Once it is open: how the search goes that it was opened on. */
+	after?(): Promise<Pick<VoiceOpened, "search">>;
 }
 
 /**
@@ -115,6 +119,8 @@ export interface Opening extends VoiceOpened {
  */
 export interface OpenResolver {
 	takes: readonly TypeArg[];
+	/** Whether an app can be searched now, when not every app of the type can that takes `search`. */
+	searchable?(configured: string): boolean;
 	resolve(
 		args: OpenArgs & { configured: string },
 		ctx: CallContext,

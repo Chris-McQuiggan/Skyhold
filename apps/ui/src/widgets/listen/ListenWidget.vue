@@ -15,7 +15,11 @@
  * Tab, open item and search are the resume snapshot (design 4.2: 24 hours); the listening place
  * belongs to the provider and the hub player.
  */
-import type { HubPlayerState } from "@skyhold/core";
+import {
+	searchFor,
+	type HubPlayerState,
+	type LibrarySnapshot,
+} from "@skyhold/core";
 import type {
 	SpokenCategory,
 	SpokenDetail,
@@ -35,19 +39,15 @@ import { formatShortDate, useNow } from "../../time";
 import { useToast } from "../../toast";
 import ElementPlaceholder from "../ElementPlaceholder.vue";
 import { clock } from "../music/usePlayers";
-import TextField from "../TextField.vue";
+import SearchForm from "../SearchForm.vue";
 import { useSideNav, useWidget } from "../context";
+import { useListed } from "../useListed";
+import { useSearch } from "../useSearch";
 import ListenBar from "./ListenBar.vue";
 import ListenEntry from "./ListenEntry.vue";
 import ListenHistory from "./ListenHistory.vue";
 import { fraction, playableKind, resumePlace, secondsLeft } from "./model";
 import { useDuration, useHubControl } from "./useListen";
-
-interface Snapshot {
-	tab?: string;
-	item?: string;
-	search?: string;
-}
 
 const { t, locale } = useI18n();
 const { instance, saveSnapshot } = useWidget();
@@ -65,10 +65,11 @@ const instances = useCoreState<
 >("plugins.instances", {});
 
 const state = computed(() => library.data.value as SpokenLibraryState | null);
-const snap = computed<Snapshot>(
-	() => (instance.value.snapshot as Snapshot) ?? {},
+const snap = computed<LibrarySnapshot>(
+	() => (instance.value.snapshot as LibrarySnapshot) ?? {},
 );
-const save = (patch: Snapshot) => saveSnapshot({ ...snap.value, ...patch });
+const save = (patch: LibrarySnapshot) =>
+	saveSnapshot({ ...snap.value, ...patch });
 
 async function query<Q extends keyof SpokenQueries>(
 	name: Q,
@@ -104,10 +105,13 @@ function detail(i: SpokenItem): string {
 		if (i.podcast) parts.push(i.podcast.title);
 		if (i.publishedAt) parts.push(published(i.publishedAt));
 	} else if (i.authors?.length) parts.push(i.authors.join(", "));
-	if (i.kind === "author" || i.kind === "series")
-		parts.push(t("widgets.listenView.books", { n: i.count ?? 0 }));
-	if (i.kind === "podcast")
-		parts.push(t("widgets.listenView.episodes", { n: i.count ?? 0 }));
+	// Not every answer of a library says how many there are.
+	if (i.count !== undefined)
+		parts.push(
+			i.kind === "podcast"
+				? t("widgets.listenView.episodes", { n: i.count })
+				: t("widgets.listenView.books", { n: i.count }),
+		);
 	const rest = secondsLeft(i);
 	if (i.progress?.finished) parts.push(t("widgets.listenView.finished"));
 	else if (rest !== null && i.progress?.positionSec) parts.push(left(rest));
@@ -184,15 +188,12 @@ watch(
 	{ immediate: true },
 );
 
-const text = ref(snap.value.search ?? "");
-const results = ref<SpokenItem[]>([]);
-async function search() {
-	const q = text.value.trim();
-	if (!q) return;
-	save({ search: q });
-	results.value =
-		(await query("spoken.search", { text: q, limit: 25 }))?.items ?? [];
-}
+const search = useSearch<SpokenItem>(
+	() => snap.value,
+	save,
+	async (words) =>
+		(await query("spoken.search", searchFor(words)))?.items ?? null,
+);
 const grouped = computed(() => {
 	const order = [
 		"audiobook",
@@ -204,7 +205,7 @@ const grouped = computed(() => {
 	return order
 		.map((kind) => ({
 			kind,
-			items: results.value.filter((i) => i.kind === kind),
+			items: search.found.filter((i) => i.kind === kind),
 		}))
 		.filter((g) => g.items.length);
 });
@@ -213,10 +214,26 @@ const grouped = computed(() => {
 
 const opened = ref<{ item: SpokenDetail; children: SpokenItem[] } | null>(null);
 async function openItem(id: string | undefined) {
-	opened.value = id ? await query("spoken.item", { id }) : null;
+	const found = id ? await query("spoken.item", { id }) : null;
+	if (id !== snap.value.item) return;
+	opened.value = found;
+	if (!id || found) return;
+	// Back to where it was chosen, to try it again.
+	save({ item: undefined });
+	toast(t("widgets.listenView.failed"), "listen");
 }
 watch(() => snap.value.item, openItem, { immediate: true });
 const open = (i: SpokenItem) => save({ item: i.id });
+
+/** What there is to choose from, in the order shown. */
+const listed = computed(() => {
+	if (opened.value) return opened.value.children;
+	if (tab.value === "home") return shelves.value.flatMap((s) => s.items);
+	return tab.value === "search"
+		? grouped.value.flatMap((g) => g.items)
+		: list.value;
+});
+useListed(() => listed.value.map(({ id, title }) => ({ id, name: title })));
 
 /**
  * The hub player's current item, when it is from this app's own library: another person's book,
@@ -550,26 +567,15 @@ onBeforeUnmount(() => clearInterval(catchUpTimer));
 
 		<!-- Home, lists and search -->
 		<template v-else>
-			<form
+			<SearchForm
 				v-if="tab === 'search'"
-				class="listen__row"
-				@submit.prevent="search"
-			>
-				<TextField
-					v-model="text"
-					type="search"
-					:maxlength="200"
-					:label="t('widgets.listenView.tabs.search')"
-					:placeholder="t('widgets.listenView.searchHint')"
-					@enter="search"
-				/>
-				<SkyButton
-					variant="primary"
-					icon="search"
-					:label="t('widgets.listenView.tabs.search')"
-					@click="search"
-				/>
-			</form>
+				v-model="search.text"
+				:words="search.words"
+				:state="search.state"
+				:found="search.found.length"
+				:hint="t('widgets.listenView.searchHint')"
+				@search="search.run"
+			/>
 			<p v-if="failed" class="listen__muted">
 				{{ t("widgets.listenView.unavailable") }}
 			</p>
@@ -714,12 +720,6 @@ onBeforeUnmount(() => clearInterval(catchUpTimer));
 }
 .listen__scroll {
 	flex: 1;
-}
-.listen__row {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--sky-hit-gap);
 }
 .listen__item {
 	display: flex;

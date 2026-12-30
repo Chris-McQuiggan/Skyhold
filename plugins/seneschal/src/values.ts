@@ -21,28 +21,26 @@ export const namesOf = (names: readonly string[]) =>
 		.filter(Boolean)
 		.slice(0, MAX_NAMES);
 
-/** As many of them as Seneschal takes, in the same order. */
-export const valuesOf = (
-	things: ReadonlyArray<{ id: string; names: readonly string[] }>,
-): Value[] =>
+/** Things that people name, or say the place of: they stay in the same order. */
+type Things = ReadonlyArray<{ id: string; names: readonly string[] }>;
+
+/** As much of an id as Seneschal takes: enough to know it by. */
+export const valueOf = (id: string) => id.slice(0, MAX_VALUE_LENGTH);
+
+/** As many of them as Seneschal takes. */
+export const valuesOf = (things: Things): Value[] =>
 	things
-		.map(({ id, names }) => ({ value: id, names: namesOf(names) }))
-		.filter(
-			({ value, names }) => names.length && value.length <= MAX_VALUE_LENGTH,
-		)
+		.map(({ id, names }) => ({ value: valueOf(id), names: namesOf(names) }))
+		.filter(({ names }) => names.length)
 		.slice(0, MAX_VALUES);
 
 /**
  * A few things to ask about, each by its name. There are none when that would be of no use: too many,
  * or two that are called the same.
  */
-export function choicesOf(
-	things: ReadonlyArray<{ id: string; name: string }>,
-): Value[] | undefined {
-	const choices = valuesOf(
-		things.map(({ id, name }) => ({ id, names: [name] })),
-	);
-	const called = new Set(things.map(({ name }) => wordsOf(name).join(" ")));
+export function choicesOf(things: Things): Value[] | undefined {
+	const choices = valuesOf(things);
+	const called = new Set(choices.map(({ names }) => wordsOf(names[0]!).join()));
 	return choices.length === things.length &&
 		called.size === things.length &&
 		things.length > 1 &&

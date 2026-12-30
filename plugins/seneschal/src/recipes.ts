@@ -2,15 +2,15 @@
  * Recipes by voice: opening one, searching for some, and cooking from the one on the screen. The hub
  * says what is to be read out; Seneschal's characters say it, and put it in words for the ear.
  */
-import type { RecipeReading, VoiceOpened, VoiceState } from "@skyhold/sdk";
+import type { RecipeReading, VoiceState } from "@skyhold/sdk";
 import {
 	appFor,
 	done,
 	failed,
-	GONE,
 	NO_MORE,
 	NOTHING_PLAYING,
 	notOpened,
+	ofType,
 	passed,
 	refused,
 	unreachable,
@@ -22,9 +22,11 @@ import {
 	type Panel,
 	type Said,
 } from "./action";
+import { openedOn, searched, searchIn } from "./searching";
 import { choicesOf } from "./values";
 
 const APP = "recipes";
+const isRecipes = ofType(APP);
 /** The most that Seneschal takes of a list to read out. */
 const MAX_READ = 100;
 
@@ -44,18 +46,9 @@ const no = (outcome: string) => (facts: Facts) => refused({ outcome, facts });
 const called = (recipe: unknown, { state }: Panel) =>
 	state.results?.find(({ id }) => id === recipe)?.name ?? String(recipe);
 
-/** What a search came to, or that it goes on. */
-const search = (
-	how: "shown" | "running" | "nothing",
-	query: string,
-	panel: Panel,
-): Said => ({
-	outcome: `core.search.${how}`,
-	facts: { app: appFor(panel, APP).name, query },
-});
-
-/** What `widget.open` and `results.open` say of what they opened on. */
-const openedOn = (value: unknown) => (value as { opened: VoiceOpened }).opened;
+/** What a search in the app came to, or that it goes on. */
+const search = (how: "shown" | "running", query: string, panel: Panel) =>
+	searched(how, appFor(panel, APP).name, query);
 
 interface Wanted {
 	/** What was asked for, in words. */
@@ -85,7 +78,7 @@ async function open(
 	const { name, choices } = openedOn(result.value);
 	if (!choices) return opened(name);
 	const among = choicesOf(
-		choices.map((recipe) => ({ ...recipe, id: valueFor(recipe.id) })),
+		choices.map(({ id, name }) => ({ id: valueFor(id), names: [name] })),
 	);
 	return among
 		? { status: "ask", argument, choices: among }
@@ -137,7 +130,7 @@ const toStep = (
 	idle: Action["idle"] = noneOpen,
 ): Action => ({
 	uses: ["recipe.step"],
-	app: APP,
+	app: isRecipes,
 	idle,
 	run: (args, panel) => read(panel, "recipe.step", { to: to(args) }, aStep),
 });
@@ -150,7 +143,7 @@ const ofIngredients = (
 	known: (args: Args) => Known,
 ): Action => ({
 	uses: ["recipe.read"],
-	app: APP,
+	app: isRecipes,
 	idle: noneOpen,
 	run: (args, panel) => {
 		const { recipe } = args;
@@ -171,7 +164,7 @@ const ofIngredients = (
 export const RECIPES: Record<string, Action> = {
 	"core.recipe.open": {
 		uses: ["widget.open"],
-		app: APP,
+		app: isRecipes,
 		run: ({ recipe }, panel) => {
 			const words = called(recipe, panel);
 			return open(
@@ -190,7 +183,7 @@ export const RECIPES: Record<string, Action> = {
 	},
 	"core.meal.open": {
 		uses: ["widget.open"],
-		app: APP,
+		app: isRecipes,
 		run: ({ meal: given }, panel) => {
 			// Of a meal with several recipes, the one chosen comes after it.
 			const [meal = "", ...chosen] = String(given).split("/");
@@ -212,38 +205,9 @@ export const RECIPES: Record<string, Action> = {
 	},
 	"core.recipe.search": {
 		uses: ["widget.open"],
-		app: APP,
-		run: async ({ query }, panel) => {
-			const { id, name } = appFor(panel, APP);
-			const words = String(query);
-			const result = await panel.ask("widget.open", {
-				configured: id,
-				search: words,
-			});
-			if (result.status !== "ok")
-				return failed(result, {
-					...notOpened(name),
-					"nothing-found": passed(search("nothing", words, panel)),
-					unavailable: passed(unreachable(name)),
-				});
-			const { searching } = openedOn(result.value);
-			return done(search(searching ? "running" : "shown", words, panel));
-		},
+		app: isRecipes,
+		run: ({ query }, panel) => searchIn({ type: APP }, String(query), panel),
 		late: ({ query }, panel) => done(search("running", String(query), panel)),
-	},
-	"core.item.open": {
-		uses: ["results.open"],
-		app: APP,
-		run: async ({ item }, panel) => {
-			const result = await panel.ask("results.open", { item });
-			return result.status === "ok"
-				? opened(openedOn(result.value).name)
-				: failed(result, {
-						...notOpened(appFor(panel, APP).name),
-						"not-listed": GONE,
-						"no-recipe": refused(unknown(called(item, panel))),
-					});
-		},
 	},
 
 	"core.recipe.next": toStep(next),
@@ -259,7 +223,7 @@ export const RECIPES: Record<string, Action> = {
 	}),
 	"core.recipe.read": {
 		uses: ["recipe.read"],
-		app: APP,
+		app: isRecipes,
 		idle: noneOpen,
 		run: (_args, panel) => {
 			const { recipe, commands } = panel.state;

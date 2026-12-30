@@ -199,12 +199,19 @@ export function fakeMa(): FakeMa {
 							);
 						case "music/albums/album_tracks":
 							return reply(tracks);
-						case "music/search":
+						case "music/search": {
+							// It finds a text as it is written, in a name or in an artist's.
+							const text = String(args.search_query).toLowerCase();
+							const has = (i: MaItem) =>
+								[i, ...(i.artists ?? [])].some(({ name }) =>
+									name?.toLowerCase().includes(text),
+								);
 							return reply({
-								albums: [album],
-								tracks: tracks.slice(0, 1),
+								albums: [album].filter(has),
+								tracks: tracks.filter(has),
 								artists: [],
 							});
+						}
 						case "music/recently_played_items":
 							return reply(tracks.slice(0, 2));
 						case "player_queues/items":

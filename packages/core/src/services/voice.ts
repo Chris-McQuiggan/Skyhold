@@ -4,7 +4,7 @@
  *
  * A plugin of kind `voice` asks for a command for someone who spoke. It runs on the `voice` channel
  * with that instance's grants, which the command registry checks. What there is then to look at also
- * wakes the display: an app, the next step of a recipe, a timer.
+ * wakes the display: an app as soon as it opens or moves on, or a timer.
  *
  * `VoiceState` goes to an assistant as it starts, and again whenever it changes. Each part of it is
  * there only with a grant for a command that needs it, and it says neither which app is open nor
@@ -13,6 +13,7 @@
 import type { VoiceApp, VoiceNamed, VoiceState } from "@skyhold/sdk";
 import type { Clock } from "../clock";
 import type { CommandRegistry, CommandResult } from "../commands/registry";
+import type { CoreEvent, EventBus } from "../events";
 import type { PluginHost } from "../plugins/host";
 import type { StatePath, StateTree } from "../state";
 import type { WidgetService } from "../widgets/service";
@@ -21,6 +22,7 @@ import type { OpenRecipe } from "./open-recipe";
 
 export interface VoiceSources {
 	state: StateTree;
+	events: EventBus;
 	clock: Clock;
 	commands: CommandRegistry;
 	plugins: PluginHost;
@@ -34,8 +36,8 @@ export interface VoiceSources {
 	lists: (configured: string) => VoiceNamed[];
 	/** The timers that ring now, and whether the doorbell or another alarm sounds. */
 	sounding: () => { timers: string[]; notifications: boolean };
-	/** What a widget type is called in a language, as the panel shows it. */
-	typeName: (type: string, locale: string) => string | undefined;
+	/** What a widget type is called in a language: as the panel shows it, then in other words. */
+	typeNames: (type: string, locale: string) => readonly string[];
 }
 
 /** Changes this close together are told once. */
@@ -62,13 +64,10 @@ const WATCHED: StatePath[] = [
 	"notifications.chime",
 ];
 
-/** What these leave on the screen is there to be looked at. */
-const WAKING = new Set([
-	"widget.open",
-	"results.open",
-	"recipe.step",
-	"timer.suggestion.accept",
-]);
+/** What these leave on the screen is there to be looked at. An app says itself that it is. */
+const WAKING = new Set(["timer.suggestion.accept"]);
+/** Who asks for a command by voice, before the assistant's instance. */
+const BY_VOICE = "voice:";
 
 const ENGLISH = "en-GB";
 const same = (name: string) => name.trim().toLocaleLowerCase();
@@ -80,9 +79,16 @@ export class VoiceService {
 	private readonly unsubscribe: Array<() => void>;
 
 	constructor(private readonly s: VoiceSources) {
-		this.unsubscribe = WATCHED.map((path) =>
-			s.state.subscribe(path, () => this.schedule(), { immediate: false }),
-		);
+		const shown = ({ data }: CoreEvent) => {
+			if ((data as { source: string }).source.startsWith(BY_VOICE)) this.wake();
+		};
+		this.unsubscribe = [
+			...WATCHED.map((path) =>
+				s.state.subscribe(path, () => this.schedule(), { immediate: false }),
+			),
+			s.events.on("widget.opened", shown),
+			s.events.on("widget.focused", shown),
+		];
 	}
 
 	/** Run a command that an assistant asks for, for someone who spoke. */
@@ -93,16 +99,19 @@ export class VoiceService {
 	): Promise<CommandResult> {
 		const result = await this.s.commands.invoke(commandId, args, {
 			channel: "voice",
-			source: `voice:${instanceId}`,
+			source: `${BY_VOICE}${instanceId}`,
 			pluginInstanceId: instanceId,
 		});
-		if (result.status === "ok" && WAKING.has(commandId))
-			void this.s.commands.invoke(
-				"display.wake",
-				{},
-				{ channel: "ui", source: "core:voice" },
-			);
+		if (result.status === "ok" && WAKING.has(commandId)) this.wake();
 		return result;
+	}
+
+	private wake(): void {
+		void this.s.commands.invoke(
+			"display.wake",
+			{},
+			{ channel: "ui", source: "core:voice" },
+		);
 	}
 
 	/** An assistant has started: tell it how things are. */
@@ -174,25 +183,34 @@ export class VoiceService {
 
 	/**
 	 * What Apps offers, by the names people may use: the one on screen first. A type's own app also
-	 * answers to the type's name, here and in English, for when it was renamed or the assistant knows
-	 * no other language, unless another app has that name on screen.
+	 * answers to the type's names, here and in English, for when it was renamed or the assistant knows
+	 * no other language, unless another app has such a name on screen. Where the household has an app of
+	 * its own that shows the same, those are names of that one.
 	 */
 	private apps(): VoiceApp[] {
 		const { locale } = this.s.state.get("settings.core");
+		const { widgets } = this.s;
 		const own = (type: string) =>
-			[locale, ENGLISH].flatMap((l) => this.s.typeName(type, l) ?? []);
-		const offered = this.s.widgets
-			.offeredApps()
-			.map((w) => ({ ...w, shown: w.name ?? own(w.type)[0] ?? w.type }));
+			[locale, ENGLISH].flatMap((l) => this.s.typeNames(type, l));
+		const offered = widgets.offeredApps().map((w) => ({
+			...w,
+			shown: w.name ?? own(w.type)[0] ?? w.type,
+			sameAs: widgets.sameAs(w),
+		}));
 		const taken = new Set(offered.map((w) => same(w.shown)));
 		return offered.map((w) => {
-			const others = w.isDefault
+			const isTheTypes = w.isDefault
+				? !w.sameAs
+				: offered.some(({ sameAs }) => sameAs === w.id);
+			const others = isTheTypes
 				? own(w.type).filter((name) => !taken.has(same(name)))
 				: [];
 			return {
 				id: w.id,
 				type: w.type,
 				names: [w.shown, ...new Map(others.map((n) => [same(n), n])).values()],
+				...(widgets.canSearch(w) ? { search: true as const } : {}),
+				...(w.sameAs ? { sameAs: w.sameAs } : {}),
 			};
 		});
 	}

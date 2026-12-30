@@ -6,12 +6,7 @@
  * The core decides about every request. Nothing here allows one, and what is said to be possible
  * now is only so that a request for something else in the room goes on to that.
  */
-import {
-	AMBIENT_LAYOUT,
-	type VoiceOffer,
-	type VoiceOpened,
-	type VoiceState,
-} from "@skyhold/sdk";
+import { AMBIENT_LAYOUT, type VoiceOffer, type VoiceState } from "@skyhold/sdk";
 import {
 	appFor,
 	done,
@@ -20,6 +15,7 @@ import {
 	NO_MORE,
 	NOTHING_PLAYING,
 	notOpened,
+	ofType,
 	passed,
 	refused,
 	type Action,
@@ -30,6 +26,7 @@ import {
 	type Said,
 } from "./action";
 import { RECIPES } from "./recipes";
+import { openedOn, SEARCHING } from "./searching";
 
 /** How much louder or quieter "a bit" is. */
 const VOLUME_STEP = 10;
@@ -128,15 +125,14 @@ export const ACTIONS: Record<string, Action> = {
 	},
 	"core.list.open": {
 		uses: ["widget.open"],
-		app: "lists",
+		app: ofType("lists"),
 		run: async ({ list }, panel) => {
 			const { id, name } = appFor(panel, "lists");
 			const result = await panel.ask("widget.open", { configured: id, list });
 			if (result.status !== "ok")
 				return failed(result, { ...notOpened(name), "unknown-list": GONE });
-			const { opened } = result.value as { opened: VoiceOpened };
 			// The characters say that it is a list.
-			const called = opened.name.replace(/\s+list$/i, "");
+			const called = openedOn(result.value).name.replace(/\s+list$/i, "");
 			return done({ outcome: "core.list.opened", facts: { list: called } });
 		},
 	},
@@ -148,6 +144,7 @@ export const ACTIONS: Record<string, Action> = {
 	},
 
 	...RECIPES,
+	...SEARCHING,
 
 	"core.media.pause": playback("media.pause"),
 	"core.media.resume": {

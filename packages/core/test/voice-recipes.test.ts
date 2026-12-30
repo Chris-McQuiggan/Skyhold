@@ -56,7 +56,10 @@ async function setup(
 			...args,
 		});
 		if (r.status === "failed") return r.facts ? [r.code, r.facts] : r.code;
-		return r.status === "ok" ? (r.value as OpenResult).opened : r.status;
+		if (r.status !== "ok") return r.status;
+		const { app, ...on } = (r.value as OpenResult).opened!;
+		expect(app).toBe("recipes");
+		return on;
 	};
 	const app = () => core.widgets.openApps()[0]!;
 	const at = () => app()?.snapshot as RecipeSnapshot | undefined;
@@ -107,9 +110,10 @@ describe("opening a recipe by voice", () => {
 		expect(await open({ recipe: "sushi" })).toBe("no-recipe");
 		expect(await open({ recipe: "cookbook/gone" })).toBe("no-recipe");
 		book.broken = true;
-		expect(await open({ recipe: "pie" })).toBe("unavailable");
-		expect(await open({ recipe: "cookbook/pie" })).toBe("unavailable");
-		expect(await open({ search: "pie" })).toBe("unavailable");
+		const unavailable = ["unavailable", { app: "recipes" }];
+		expect(await open({ recipe: "pie" })).toEqual(unavailable);
+		expect(await open({ recipe: "cookbook/pie" })).toEqual(unavailable);
+		expect(await open({ search: "pie" })).toEqual(unavailable);
 		expect(core.widgets.openApps()).toEqual([]);
 		core.stop();
 	});
@@ -220,7 +224,10 @@ describe("opening a meal by voice", () => {
 describe("searching for recipes by voice", () => {
 	it("shows what is found, and opens nothing when nothing is", async () => {
 		const { core, book, open, at } = await setup();
-		expect(await open({ search: "sushi" })).toBe("nothing-found");
+		expect(await open({ search: "sushi" })).toEqual([
+			"nothing-found",
+			{ app: "recipes" },
+		]);
 		expect(core.widgets.openApps()).toEqual([]);
 		expect(await open({ search: "some leeks " })).toEqual({ name: "leeks" });
 		expect(at()).toEqual({
@@ -251,7 +258,7 @@ describe("searching for recipes by voice", () => {
 		});
 		expect(await slowly("sushi", SLOW_SEARCH_MS + 100)).toEqual({
 			name: "sushi",
-			searching: true,
+			search: "running",
 		});
 		expect(at()).toEqual({
 			results: { filter: { text: "sushi" }, name: "sushi" },
@@ -259,7 +266,7 @@ describe("searching for recipes by voice", () => {
 		book.broken = true;
 		expect(await slowly("pie", SLOW_SEARCH_MS + 100)).toEqual({
 			name: "pie",
-			searching: true,
+			search: "running",
 		});
 		core.stop();
 	});

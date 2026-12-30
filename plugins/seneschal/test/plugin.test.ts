@@ -52,6 +52,28 @@ const library = (): PluginDefinition => ({
 	},
 });
 
+/** A music library that has one album, by Abba. */
+const music = (): PluginDefinition => ({
+	pluginId: "music",
+	version: "1",
+	provides: ["media.library"],
+	queries: {
+		"media.search": (params) => {
+			const { text } = params as { text: string };
+			const album = { id: "arrival", kind: "album", name: "Arrival" };
+			return { items: text === "abba" ? [{ ...album, playable: true }] : [] };
+		},
+	},
+	start(ctx) {
+		ctx.publish("media.library", {
+			version: 1,
+			categories: ["album"],
+			features: { searchSources: false },
+			updatedAt: "2026-11-21T07:00:00Z",
+		});
+	},
+});
+
 /** A phone that plays a song on the hub. */
 function phone() {
 	let ctx: PluginContext | undefined;
@@ -77,12 +99,14 @@ function phone() {
 	};
 }
 
-const TYPE_NAMES: Record<string, string> = {
-	agenda: "Calendar",
-	draw: "Draw",
-	lists: "Lists",
-	photos: "Photos",
-	recipes: "Recipes",
+const TYPE_NAMES: Record<string, string[]> = {
+	agenda: ["Calendar"],
+	draw: ["Draw"],
+	listen: ["Listen", "audiobooks"],
+	lists: ["Lists"],
+	music: ["Music"],
+	photos: ["Photos"],
+	recipes: ["Recipes"],
 };
 
 async function start(
@@ -112,13 +136,14 @@ async function start(
 		pluginLauncher: inProcessLauncher(
 			{
 				library,
+				music,
 				cookbook: book.definition,
 				phone: caller.definition,
 				seneschal: () => createSeneschalPlugin(times),
 			},
 			{ media: true },
 		),
-		widgetTypeName: (type) => TYPE_NAMES[type],
+		widgetTypeNames: (type) => TYPE_NAMES[type] ?? [],
 	});
 	core.start();
 	cleanup.push(() => core.stop());
@@ -158,7 +183,7 @@ async function start(
 		return r.value.widgetId;
 	};
 	const apps = () => core.widgets.openApps().map((w) => w.configured ?? w.type);
-	return { core, logged, health, open, apps, book, play: caller.play };
+	return { core, add, logged, health, open, apps, book, play: caller.play };
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -578,6 +603,68 @@ describe("asking the panel", () => {
 		);
 		// Before there is an answer.
 		expect(apps()).toEqual(["recipes"]);
+	});
+
+	it("searches the app that was named or that is in front, and opens what that shows", async () => {
+		const seneschal = await seneschalHere();
+		const { core, add, logged, apps } = await start(seneschal);
+		await connected(seneschal);
+		expect(listed(seneschal, "search_app")).toEqual({ recipes: ["Recipes"] });
+		add("music");
+		await until(() =>
+			expect(listed(seneschal, "search_app")).toEqual({
+				recipes: ["Recipes"],
+				music: ["Music"],
+			}),
+		);
+		// With none in front it has to ask, and shows nothing for that.
+		expect(await seneschal.ask("core.search", { query: "abba" })).toEqual({
+			status: "ask",
+			argument: "app",
+			choices: [
+				{ value: "recipes", names: ["Recipes"] },
+				{ value: "music", names: ["Music"] },
+			],
+			on_screen: false,
+			outcome: "core.search.where",
+			facts: { query: "abba" },
+		});
+		expect(apps()).toEqual([]);
+		expect(
+			await seneschal.ask("core.search", { query: "abba", app: "music" }),
+		).toEqual({
+			status: "done",
+			outcome: "core.search.shown",
+			facts: { app: "Music", query: "abba" },
+		});
+		expect(apps()).toEqual(["music"]);
+
+		// The screen says what it shows of it.
+		const [{ id: widgetId } = { id: "" }] = core.widgets.openApps();
+		const results = [{ id: "music/arrival", name: "Arrival" }];
+		await core.invoke("widget.results", { widgetId, results }, ui);
+		await until(() =>
+			expect(listed(seneschal, "item")).toEqual({
+				"music/arrival": ["Arrival"],
+			}),
+		);
+		expect(
+			await seneschal.ask("core.item.open", { item: "music/arrival" }),
+		).toEqual({
+			status: "done",
+			outcome: "core.item.opened",
+			facts: { item: "Arrival" },
+		});
+
+		expect(await seneschal.ask("core.search", { query: "zebras" })).toEqual({
+			status: "refused",
+			outcome: "core.search.nothing",
+			facts: { app: "Music", query: "zebras" },
+		});
+		expect(
+			await seneschal.ask("core.search", { query: "cats", kind: "video" }),
+		).toEqual({ status: "passed", outcome: "core.search.nowhere" });
+		expect(JSON.stringify(logged)).not.toMatch(/abba|arrival|zebras|cats/i);
 	});
 
 	it("knows nothing else, and says so", async () => {

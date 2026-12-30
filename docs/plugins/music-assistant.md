@@ -135,7 +135,8 @@ the hub when its id matches the configured [hub player](#plugin-instance).
   scroll; artwork loads as it comes into view. Touch targets follow the reach-zone sizes
   (ADR-015).
 - **Search:** one box across all categories, with the on-screen keyboard; results grouped by
-  kind.
+  kind. Words are found as people say them ([Searching](#searching)). Coming back to the app
+  shows the last search again.
 - **Item:** an album, artist, playlist or podcast opens to its tracks or episodes. Each playable
   item offers **Play**, **Play next** and **Add to queue** as visible buttons, never only through
   a long press. **Play** on a track in an album or playlist plays that collection from that
@@ -332,6 +333,18 @@ option inserts at the current position, which surprises people who expect the al
 - **Favourites:** the hub user's favourites. Favourites are per user in Music Assistant; the library
   is read with its `favorite` filter, which applies the connection's user.
 
+### Searching
+
+Music Assistant's library finds a text only as it is written in one place: "Dancing Queen by Abba", "abba dancing
+queen" and "bohemian rapsody" find nothing by themselves. So the words are looked for as they are, in the library
+and in the provider's sources. If that finds nothing:
+
+- **Up to three of the words,** of three letters or more, are looked for one by one, the longest first, in the
+  library only.
+- **What one of them finds counts** when its name, artists and album have all the words. Small words such as "by"
+  and "the" do not matter, nor whether it is one or several, and initials are one word: "J. J. Cale" is "JJ Cale".
+- **Words that are spelled much alike** count when nothing has the words themselves.
+
 ### Data flow
 
 Music Assistant → plugin (WebSocket, artwork cache) → SDK boundary → core (validation, commands,
@@ -424,8 +437,8 @@ against each new minimum version.
 - Favourite or unfavourite an item from the hub, as a plugin command under ADR-011 (needs
   `library.write`).
 - Grouping and ungrouping speakers from the hub.
-- Voice: "play the kitchen playlist" through the same commands. Searching by voice is
-  in the [Seneschal plugin](seneschal.md).
+- Voice: "play the kitchen playlist" through the same commands. Opening the app on a search by voice is built
+  ([Seneschal plugin](seneschal.md#searching-music-and-books)).
 - Music Assistant's announcements (`players/cmd/play_announcement`) for timer and doorbell sounds
   on a room speaker (v2, design 4.5).
 

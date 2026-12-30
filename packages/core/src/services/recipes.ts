@@ -19,6 +19,7 @@ import { CommandError } from "../commands/registry";
 import type { CapabilityStore } from "../plugins/capability-store";
 import { splitId, type QueryService } from "../plugins/queries";
 import type { Opening, OpenResolver } from "../widgets/model";
+import { soon } from "./search";
 
 /** Where someone is in a recipe. */
 export interface RecipeProgress {
@@ -111,9 +112,6 @@ const withoutGaps = <T extends object>(value: T): T =>
 /** How many recipes are looked at for a name, here and by the app that then lists them. */
 export const CALLED_LIMIT = 50;
 
-/** A search that takes longer than this opens at once, and the app shows what is found when it is. */
-export const SLOW_SEARCH_MS = 2500;
-
 export class RecipeOpener implements OpenResolver {
 	readonly takes = ["recipe", "meal", "search"] as const;
 
@@ -128,26 +126,25 @@ export class RecipeOpener implements OpenResolver {
 	) {}
 
 	resolve: OpenResolver["resolve"] = async (args, ctx) => {
-		const { recipe, meal, search } = args;
+		const { configured: app, recipe, meal, search } = args;
 		if (search !== undefined && (recipe ?? meal) !== undefined)
 			throw new CommandError(
 				"invalid-args",
 				"Give a search, or a recipe or meal, not both",
 			);
-		const sources = this.sourcesOf(args.configured)?.recipes;
 		// Someone who asks by voice is there to choose; an automation is not.
 		const chooses = ctx.channel === "voice";
-		if (search !== undefined) return this.search(search, sources);
+		if (search !== undefined) return this.search(search, app);
 		return meal === undefined
-			? this.recipe(recipe!, chooses, sources)
-			: this.meal(meal, recipe, chooses, sources);
+			? this.recipe(recipe!, chooses, app)
+			: this.meal(meal, recipe, chooses, app);
 	};
 
 	private meal(
 		meal: string,
 		recipe: string | undefined,
 		chooses: boolean,
-		sources: string[] | undefined,
+		app: string,
 	): Opening {
 		const match = /^today:([a-z]+)$/.exec(meal);
 		if (!match || !MEAL_TYPES.includes(match[1] as MealType))
@@ -155,11 +152,12 @@ export class RecipeOpener implements OpenResolver {
 				"invalid-args",
 				`meal must be today:<${MEAL_TYPES.join("|")}>`,
 			);
+		const sources = this.sourcesOf(app)?.recipes;
 		const from = sources
 			? sources[0]
 			: this.capabilities.selectedProvider("recipes");
 		const data = from && this.capabilities.publicEntry("recipes", from)?.data;
-		if (!data) throw unavailable();
+		if (!data) throw unavailable(app);
 		const planned = (data as RecipesState).today.filter(
 			(e) => e.meal === match[1],
 		);
@@ -193,18 +191,16 @@ export class RecipeOpener implements OpenResolver {
 	private async recipe(
 		nameOrId: string,
 		chooses: boolean,
-		sources: string[] | undefined,
+		app: string,
 	): Promise<Opening> {
 		const provider = splitId(nameOrId)?.instanceId;
 		if (provider && this.capabilities.publicEntry("recipes", provider))
-			return this.on(
-				await this.ask("recipes.get", { recipe: nameOrId }, sources),
-			);
+			return this.on(await this.ask("recipes.get", { recipe: nameOrId }, app));
 		const name = bareName(nameOrId).slice(0, 100);
 		const { items } = await this.ask(
 			"recipes.search",
 			{ name, limit: CALLED_LIMIT },
-			sources,
+			app,
 		);
 		const [recipe, ...others] = recipesCalled(name, items);
 		if (!recipe)
@@ -222,32 +218,21 @@ export class RecipeOpener implements OpenResolver {
 		return { name, choices, snapshot: this.list({ filter: { name }, name }) };
 	}
 
-	private async search(
-		words: string,
-		sources: string[] | undefined,
-	): Promise<Opening> {
+	private async search(words: string, app: string): Promise<Opening> {
 		const text = bareName(words).slice(0, 100);
-		const found = await this.soon(
-			this.ask("recipes.search", { text, limit: 1 }, sources),
+		const found = await soon(
+			this.clock,
+			this.ask("recipes.search", { text, limit: 1 }, app),
 		);
 		if (found && !found.items.length)
-			throw new CommandError("nothing-found", `No recipe has "${text}"`);
+			throw new CommandError("nothing-found", `No recipe has "${text}"`, {
+				app,
+			});
 		return {
 			name: text,
-			...(found ? {} : { searching: true as const }),
+			...(found ? {} : { search: "running" as const }),
 			snapshot: this.list({ filter: { text }, name: text }),
 		};
-	}
-
-	/** An answer, or nothing when it takes too long to wait for. */
-	private soon<T>(answer: Promise<T>): Promise<T | undefined> {
-		let late: unknown;
-		const slow = new Promise<undefined>((resolve) => {
-			late = this.clock.setTimeout(() => resolve(undefined), SLOW_SEARCH_MS);
-		});
-		return Promise.race([answer, slow]).finally(() =>
-			this.clock.clearTimeout(late),
-		);
 	}
 
 	private on(
@@ -276,24 +261,24 @@ export class RecipeOpener implements OpenResolver {
 	private async ask<Q extends "recipes.get" | "recipes.search">(
 		query: Q,
 		params: RecipesQueries[Q]["params"],
-		sources: string[] | undefined,
+		app: string,
 	): Promise<RecipesQueries[Q]["result"]> {
 		const got = await this.queries.query(
 			"recipes",
 			query,
 			params,
 			undefined,
-			sources,
+			this.sourcesOf(app)?.recipes,
 		);
 		if (got.ok) return got.result as RecipesQueries[Q]["result"];
 		throw got.error.reason === "not-found"
 			? new CommandError("no-recipe", "That recipe is not there any more")
-			: unavailable();
+			: unavailable(app);
 	}
 }
 
 const named = (recipes: readonly RecipeSummary[]) =>
 	recipes.map(({ id, name }) => ({ id, name }));
 
-const unavailable = () =>
-	new CommandError("unavailable", "Recipes cannot be read right now");
+const unavailable = (app: string) =>
+	new CommandError("unavailable", "Recipes cannot be read right now", { app });

@@ -7,6 +7,7 @@
 import type { VoiceNamed, VoiceState } from "@skyhold/sdk";
 import type { Action } from "./action";
 import { ACTIONS, secondsOf } from "./actions";
+import { mayBeSearched } from "./searching";
 import { OWN_REPLIES } from "./text";
 import { namesOf, valuesOf } from "./values";
 
@@ -15,8 +16,7 @@ const MAX_OFFERS = 16;
 
 /** Whether voice may use an action here, and has the app that it is about. */
 const isOffered = ({ uses, app }: Action, { commands, apps }: VoiceState) =>
-	uses.some((id) => commands.includes(id)) &&
-	(!app || !apps || apps.some(({ type }) => type === app));
+	uses.some((id) => commands.includes(id)) && (!app || !apps || apps.some(app));
 
 const named = (things: VoiceNamed[] = []) => ({
 	values: valuesOf(things.map(({ id, name }) => ({ id, names: [name] }))),
@@ -36,6 +36,7 @@ export function updatesFor(state: VoiceState): Record<string, object> {
 		"lists.update": {
 			lists: {
 				app: { values: valuesOf(state.apps ?? []) },
+				search_app: { values: valuesOf(mayBeSearched(state)) },
 				list: named(state.lists),
 				item: named(state.results),
 				// Any words: the hub looks a recipe up itself.

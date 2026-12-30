@@ -12,6 +12,7 @@ satellite. No release waits for them (design 12).
 - The hub with a web app such as YouTube, something to play music from, and a doorbell.
 - Mealie with a dozen recipes or more, of which some have words in common ("pie") and one has times in its steps.
   Something is planned for today's dinner.
+- Music Assistant with some music, and Audiobookshelf with several books, of which two or more are by one author.
 - A speaker in the room that Home Assistant controls, besides the hub.
 - A second person, for V2.3 and V4.2.
 
@@ -100,10 +101,22 @@ satellite. No release waits for them (design 12).
 - [ ] **V6.8** "Show me the shopping list" opens the Lists app on it.
 - [ ] **V6.9** Cook a whole recipe without touching the panel. Note what was misheard, and what you missed.
 
-## 7. A day of use
+## 7. Searching
 
-- [ ] **V7.1** After a day, **Health** has been good throughout, and the log names nothing that anyone said.
-- [ ] **V7.2** Note what people said that was not understood, or that did something else.
+- [ ] **V7.1** "Search the music for …", with an artist you have. The Music app is open on it within a second or so of the
+      end of the sentence, and what is found is there soon after. "Open the second one" opens what is second from the
+      top.
+- [ ] **V7.2** "Find books by …", with the author of several. The books are listed, and the author. Open one by its title.
+- [ ] **V7.3** Ask for a song or a book together with who it is by, the way you would say it to a person.
+- [ ] **V7.4** With the display showing the ambient view, "search for …" and a title. You are asked where to look. Name
+      the place.
+- [ ] **V7.5** Search for something that you do not have. The assistant says so, and the app shows it.
+- [ ] **V7.6** With the display off, a search wakes it.
+
+## 8. A day of use
+
+- [ ] **V8.1** After a day, **Health** has been good throughout, and the log names nothing that anyone said.
+- [ ] **V8.2** Note what people said that was not understood, or that did something else.
 
 ## Problems found
 

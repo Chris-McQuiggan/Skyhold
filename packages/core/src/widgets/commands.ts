@@ -95,7 +95,7 @@ export function registerWidgetCommands(
 		commandId: "widget.focus",
 		exposure: ["ui", "mqtt"],
 		args: objectArgs({ widgetId: widgetIdArg }, ["widgetId"]),
-		handler: ({ widgetId }) => widgets.focus(widgetId),
+		handler: ({ widgetId }, ctx) => widgets.focus(widgetId, ctx.source),
 	});
 	registry.register<
 		{ widgetId: string; expanded?: boolean },

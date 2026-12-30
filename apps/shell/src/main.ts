@@ -77,7 +77,7 @@ import { isAllowedUiNavigation, resolveUiAsset, UI_SCHEME } from "./security";
 import { mediaRequestOf, toWebResponse } from "./media";
 import { soundFileOf, watchSounds } from "./sounds";
 import { clearSiteData, startWebViews } from "./web-views";
-import { widgetTypeName } from "./widget-names";
+import { widgetTypeNames } from "./widget-names";
 import { idlePolicyFrom } from "./display-power";
 import {
 	alarmRingPolicyFrom,
@@ -372,7 +372,7 @@ async function main(): Promise<void> {
 		// First-time setup on a new appliance; SKYHOLD_SETUP=1 tries it in a window.
 		offerSetup: kiosk || process.env.SKYHOLD_SETUP === "1",
 		...(config.webViews ? { webViewCap: config.webViews } : {}),
-		widgetTypeName,
+		widgetTypeNames,
 	});
 	if (notice) core.health.report("store", "store", "degraded", [notice]);
 	// A daily rotating snapshot of the database (ADR-009): checked hourly, taken once a day,

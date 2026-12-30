@@ -319,9 +319,9 @@ describe("Music Assistant plugin: library", () => {
 		const found = await core.queries.query("media.library", "media.search", {
 			text: "blue",
 		});
-		expect(
-			(found as { result: { items: unknown[] } }).result.items,
-		).toHaveLength(2);
+		expect(found).toMatchObject({
+			result: { items: [{ id: "ma/library://album/12", name: "Blue" }] },
+		});
 		const queue = await core.queries.query("media.players", "media.queue", {
 			player: "ma/downstairs",
 		});
@@ -337,6 +337,32 @@ describe("Music Assistant plugin: library", () => {
 		expect(fetched).toEqual([
 			"http://music.test:8095/imageproxy/abc123?size=160&fmt=jpeg",
 		]);
+	});
+});
+
+describe("searching the library", () => {
+	it("finds a song by its name and who sings it, which are written in two places", async () => {
+		const { core, fake } = await start();
+		const found = async (text: string) => {
+			fake.commands.length = 0;
+			const r = await core.queries.query("media.library", "media.search", {
+				text,
+			});
+			return (r as { result: { items: { name: string }[] } }).result.items.map(
+				({ name }) => name,
+			);
+		};
+		const asked = () =>
+			fake.commands.map(({ args }) => [args.search_query, args.library_only]);
+		expect(await found("track 2 by Joni")).toEqual(["Track 2"]);
+		// Only the library is asked for single words: a streaming service understands them all.
+		expect(asked()).toEqual([
+			["track 2 by Joni", false],
+			["track", true],
+		]);
+		expect(await found("track 2")).toEqual(["Track 2"]);
+		expect(asked()).toEqual([["track 2", false]]);
+		expect(await found("something else")).toEqual([]);
 	});
 });
 

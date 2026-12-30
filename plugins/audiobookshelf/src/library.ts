@@ -3,6 +3,8 @@
  * libraries, an item with its books or episodes, and search.
  */
 import {
+	findAsSaid,
+	meantBy,
 	PluginError,
 	RestError,
 	type RestQuery,
@@ -12,7 +14,7 @@ import {
 	type SpokenShelf,
 	type SpokenShelfKind,
 } from "@skyhold/sdk";
-import { filter } from "./api";
+import { filter, type AbsApi } from "./api";
 import type { Connection } from "./connection";
 import {
 	authorItem,
@@ -52,6 +54,18 @@ interface SearchResult {
 	podcast?: Array<{ libraryItem?: AItem }>;
 	episodes?: Array<{ libraryItem?: AItem }>;
 }
+
+/** The most that a word is looked up for, when what was said found nothing. */
+const MAX_BY_WORD = 100;
+
+/** Everything that says which book, author or episode it is. */
+const textOf = ({ title, authors, series, podcast }: SpokenItem) =>
+	[
+		title,
+		...(authors ?? []),
+		...(series ?? []).map(({ name }) => name),
+		podcast?.title ?? "",
+	].join(" ");
 
 export function createLibrary(conn: Connection) {
 	async function home(
@@ -218,21 +232,7 @@ export function createLibrary(conn: Connection) {
 				const author = await a.get<AAuthor>(
 					`/api/authors/${encodeURIComponent(authorId)}`,
 				);
-				const children: SpokenItem[] = [];
-				for (const lib of conn.books()) {
-					const r = await a.get<Paged<AItem>>(
-						`/api/libraries/${lib.id}/items`,
-						{
-							minified: 1,
-							limit: 500,
-							sort: "media.metadata.title",
-							filter: filter("authors", authorId),
-						},
-					);
-					children.push(
-						...(r.results ?? []).map((i) => bookItem(i, conn.progress)),
-					);
-				}
+				const children = await booksBy(a, authorId, 500);
 				return {
 					item: { ...authorItem(author), count: children.length },
 					children: children.slice(0, 2000),
@@ -335,36 +335,78 @@ export function createLibrary(conn: Connection) {
 		});
 	}
 
+	/** An author's books, by title, over all of the person's libraries. */
+	async function booksBy(
+		a: AbsApi,
+		authorId: string,
+		limit: number,
+	): Promise<SpokenItem[]> {
+		const books: SpokenItem[] = [];
+		for (const lib of conn.books()) {
+			const r = await a.get<Paged<AItem>>(`/api/libraries/${lib.id}/items`, {
+				minified: 1,
+				limit,
+				sort: "media.metadata.title",
+				filter: filter("authors", authorId),
+			});
+			books.push(...(r.results ?? []).map((i) => bookItem(i, conn.progress)));
+		}
+		return books;
+	}
+
+	/** What Audiobookshelf finds: only a text as it is written, in a title or in a name. */
+	async function lookUp(
+		a: AbsApi,
+		q: string,
+		limit: number,
+	): Promise<SpokenItem[]> {
+		const out: SpokenItem[] = [];
+		for (const lib of conn.libraries) {
+			const r = await a.get<SearchResult>(`/api/libraries/${lib.id}/search`, {
+				q,
+				limit,
+			});
+			for (const m of r.book ?? [])
+				if (m.libraryItem) out.push(bookItem(m.libraryItem, conn.progress));
+			for (const m of r.authors ?? []) if (m?.id) out.push(authorItem(m));
+			for (const m of r.series ?? [])
+				if (m.series?.id)
+					out.push(seriesItem({ ...m.series, books: m.books ?? [] }));
+			for (const m of r.podcast ?? [])
+				if (m.libraryItem) out.push(podcastItem(m.libraryItem));
+			for (const m of r.episodes ?? [])
+				if (m.libraryItem?.recentEpisode)
+					out.push(
+						episodeItem(
+							m.libraryItem,
+							m.libraryItem.recentEpisode,
+							conn.progress,
+						),
+					);
+		}
+		return out;
+	}
+
 	async function search(
 		p: SpokenQueries["spoken.search"]["params"],
 	): Promise<SpokenQueries["spoken.search"]["result"]> {
 		const limit = p.limit ?? 25;
 		return conn.call("Searching", async (a) => {
-			const out: SpokenItem[] = [];
-			for (const lib of conn.libraries) {
-				const r = await a.get<SearchResult>(`/api/libraries/${lib.id}/search`, {
-					q: p.text.trim(),
-					limit,
-				});
-				for (const m of r.book ?? [])
-					if (m.libraryItem) out.push(bookItem(m.libraryItem, conn.progress));
-				for (const m of r.authors ?? []) if (m?.id) out.push(authorItem(m));
-				for (const m of r.series ?? [])
-					if (m.series?.id)
-						out.push(seriesItem({ ...m.series, books: m.books ?? [] }));
-				for (const m of r.podcast ?? [])
-					if (m.libraryItem) out.push(podcastItem(m.libraryItem));
-				for (const m of r.episodes ?? [])
-					if (m.libraryItem?.recentEpisode)
-						out.push(
-							episodeItem(
-								m.libraryItem,
-								m.libraryItem.recentEpisode,
-								conn.progress,
-							),
-						);
-			}
-			return { items: out.slice(0, 200) };
+			const found = await findAsSaid(
+				p.text,
+				(q, byWord) => lookUp(a, q, byWord ? MAX_BY_WORD : limit),
+				textOf,
+			);
+			// Whoever asks for an author wants the books, and is not told of them by the search.
+			const authors = found.filter(({ kind }) => kind === "author");
+			const [author, another] = meantBy(p.text, authors, ({ title }) => title);
+			const ids = new Set(found.map(({ id }) => id));
+			const books =
+				author && !another
+					? await booksBy(a, author.id.slice("author:".length), limit)
+					: [];
+			const items = [...found, ...books.filter(({ id }) => !ids.has(id))];
+			return { items: items.slice(0, 200) };
 		});
 	}
 

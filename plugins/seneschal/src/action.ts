@@ -1,8 +1,8 @@
 /**
- * What an action by voice is, and how one is answered: what `actions.ts` and `recipes.ts` have in
- * common.
+ * What an action by voice is, and how one is answered: what `actions.ts`, `recipes.ts` and
+ * `searching.ts` have in common.
  */
-import type { VoiceResult, VoiceState } from "@skyhold/sdk";
+import type { VoiceApp, VoiceResult, VoiceState } from "@skyhold/sdk";
 import { ownKey, type OwnReply } from "./text";
 import type { Value } from "./values";
 
@@ -20,7 +20,13 @@ export type Facts = Record<string, string | number | string[]>;
  */
 export type Answer =
 	| (Partial<Said> & { status: "done" | "shown" | "refused" | "passed" })
-	| { status: "ask"; argument: string; choices: Value[] };
+	| (Partial<Said> & {
+			status: "ask";
+			argument: string;
+			choices: Value[];
+			/** They are not on the screen: then all of them are read out. */
+			on_screen?: false;
+	  });
 
 /** The hub, as an action sees it. */
 export interface Panel {
@@ -36,8 +42,8 @@ export type Args = Record<string, unknown>;
 export interface Action {
 	/** The core commands it takes: it is offered while voice may use at least one of them. */
 	uses: readonly string[];
-	/** The type of app that it is about. It is offered only while there is one. */
-	app?: string;
+	/** Whether it is about an app. It is offered only while there is one such. */
+	app?(app: VoiceApp): boolean;
 	/** Why there is nothing for it to do now; nothing while there is. */
 	idle?(state: VoiceState): Said | undefined;
 	run(args: Args, panel: Panel): Promise<Answer>;
@@ -47,7 +53,7 @@ export interface Action {
 
 export const done = (said?: Said): Answer => ({ status: "done", ...said });
 export const refused = (said: Said): Answer => ({ status: "refused", ...said });
-export const passed = (said: Said): Answer => ({ status: "passed", ...said });
+export const passed = (said?: Said): Answer => ({ status: "passed", ...said });
 
 /** A reply that only Skyhold has to give. */
 export const own = (reply: OwnReply): Said => ({ outcome: ownKey(reply) });
@@ -77,9 +83,18 @@ export function failed(
 	return refused(own(forbidden ? "not_allowed" : "failed"));
 }
 
-/** The app of a type that a request is about: the first that is offered. */
-export function appFor({ state }: Panel, type: string) {
-	const app = state.apps?.find((one) => one.type === type);
+export const ofType = (type: string) => (app: VoiceApp) => app.type === type;
+
+/** An app that shows something of its own, not the same as another under the type's name. */
+export const isApart = ({ sameAs }: VoiceApp) => sameAs === undefined;
+
+/**
+ * The app of a type that a request is about: the first that is offered, or the household's own that
+ * shows the same.
+ */
+export function appFor({ state: { apps = [] } }: Panel, type: string) {
+	const first = apps.find(ofType(type));
+	const app = apps.find(({ id }) => id === first?.sameAs) ?? first;
 	return { id: app?.id ?? type, name: app?.names[0] ?? type };
 }
 
