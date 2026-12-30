@@ -194,6 +194,7 @@ enforces it):
 | `entities.call`                                                                                    | `ui`, `mqtt`           | Provider access policy applies; remote protected actions require local confirmation                                                                                                                                                                                   |
 | `photos.next`, `photos.previous`, `photos.pause`, `photos.resume`, `photos.show`, `photos.restore` | `ui`, `mqtt`           | Change only what is on screen; `photos.show` overrides are temporary and never change saved settings; MQTT state never includes photo contents, names or places ([Immich plugin](plugins/immich.md#commands))                                                         |
 | `lists.add`, `lists.check`, `lists.uncheck`, `lists.remove`                                        | `ui`                   | UI-only in v1 ([ADR-023](adr/ADR-023-list-commands.md))                                                                                                                                                                                                               |
+| `reminders.add`, `reminders.change`, `reminders.cancel`, `reminders.done`, `reminders.again`       | `ui`                   | By voice, the assistant that keeps them does the same itself ([ADR-051](adr/ADR-051-alarms-and-reminders-from-the-assistant.md))                                                                                                                                      |
 | `recipe.step`, `recipe.read`                                                                       | `voice`                | The recipe on screen: going to a step, and what a step or the ingredients say. By touch, the Recipe widget does this itself                                                                                                                                           |
 | `results.open`                                                                                     | `voice`                | Only something that an app on screen lists to choose from. It opens, and a web app's video plays                                                                                                                                                                      |
 | `plugin.restart`, `wipe.start`, `layout.edit`, touch calibration                                   | `ui`                   | UI-only; `layout.edit` requires the settings PIN when one is set                                                                                                                                                                                                      |
@@ -415,6 +416,11 @@ the ended ones. Those that ended without anyone dismissing or acting on them are
 badge on **Apps** and on the center's button until the center is opened. A configured Home Assistant
 doorbell source may raise an interrupt through either the Home Assistant WebSocket plugin path or
 an explicitly allowlisted MQTT client.
+
+**Reminders.** A reminder from the voice assistant that is due is a notice with **Done** and **In 10
+minutes** ([ADR-051](adr/ADR-051-alarms-and-reminders-from-the-assistant.md), section 8.6). It turns the
+display on, which other notices do not. When nobody answers it, it goes to the notification center like any
+notice.
 
 **Camera content is time-critical.** For a doorbell, seeing who is there quickly matters more
 than picture quality, so camera content loads progressively and never waits on a slower step:
@@ -885,6 +891,7 @@ Content, made of T1 widgets bound to capabilities:
 | Now playing | Artwork, title, position (drag to seek), previous, play/pause and next where the source accepts them, volume with a mute for the hub's own, for the media session, or for a speaker group or room player playing here (section 4.6)                                                                                                                    | Core media session, `media.players`                   |
 | Lights      | One switch per room, from the provider's room groups; opening a room shows its lights, with brightness, warmth and colour where they support it. Groups that span rooms are listed as multi-room, and open to their lights by room                                                                                                                     | `entities`                                            |
 | Lists       | The chosen shopping and to-do lists, one at a time (section 8.4)                                                                                                                                                                                                                                                                                       | `lists`                                               |
+| Reminders   | The next alarms and reminders (section 8.6)                                                                                                                                                                                                                                                                                                            | `reminders`                                           |
 | Photos      | A slow slideshow of family photos                                                                                                                                                                                                                                                                                                                      | `photos`                                              |
 | Assistant   | Who answers by voice, with their picture, and whether they listen, think or speak; then what was heard and what is said ([ADR-047](adr/ADR-047-voice-through-a-plugin.md))                                                                                                                                                                             | `assistant.presence`                                  |
 
@@ -1103,6 +1110,40 @@ is vx.
   says when it is from. A camera without a picture says it is unavailable.
 - **Display off:** nothing is fetched.
 
+### 8.6 Reminders
+
+Alarms and reminders, set by voice, on the panel or on a phone, in a place of their own beside the calendars
+([ADR-051](adr/ADR-051-alarms-and-reminders-from-the-assistant.md)). They bind to the provider-neutral
+`reminders` capability. The first provider is the voice assistant's plugin, and without one there is neither the app
+nor the element.
+
+```text
++--------------------------------------------+
+|  Reminders           [ Alarm ] [ Reminder ]|
+|                                            |
+|  Today                                     |
+|   19:00  Take the bins out                 |
+|          Every Monday · Whole home         |
+|   20:30  Feed the cat                      |
+|          For Sam · Whole home              |
+|                                            |
+|  Tomorrow                                  |
+|   07:00  Alarm                             |
+|          Every weekday · Bedroom           |
+|   08:15  School alarm                      |
+|          Every weekday · Kitchen           |
++--------------------------------------------+
+```
+
+- **What it shows:** every alarm and reminder once, at its next time, under today, tomorrow or its day. An alarm has a
+  bell beside it. Those of this room are marked.
+- **Adding one:** what it is, the time, the day or the days of the week, the room, and for whom. It starts with this
+  room, the next full hour, and nobody in particular.
+- **Changing and cancelling:** a tap opens it with the same fields. One that repeats asks whether only the next time is
+  meant, or every time.
+- **Element:** the next ones, as many as fit. A tap opens the app.
+- **The assistant away:** what is known stays, marked with its age, and cannot be changed.
+
 ## 9. Fail-soft and health
 
 | Layer       | Failure                      | Response                                                                            |
@@ -1173,7 +1214,8 @@ core.
   microphone and speaker, for any assistant in Home Assistant and with or without a plugin
   ([ADR-048](adr/ADR-048-voice-satellite-on-the-hub.md)). With voice, or after it: timers from one
   source the administrator chooses, this hub or Home Assistant
-  ([ADR-049](adr/ADR-049-one-timer-source.md)).
+  ([ADR-049](adr/ADR-049-one-timer-source.md)); and the assistant's alarms and reminders on the panel
+  ([ADR-051](adr/ADR-051-alarms-and-reminders-from-the-assistant.md)).
 - **v2:** alarm and
   notification sounds on remote speakers; UK Transit's National Rail part
   (built, inactive until configured); ad and tracker blocking for web widgets

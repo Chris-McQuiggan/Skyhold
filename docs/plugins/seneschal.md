@@ -27,7 +27,9 @@ in:
 - [ADR-048](../adr/ADR-048-voice-satellite-on-the-hub.md): the hub's own microphone, which works with
   or without this plugin;
 - [ADR-049](../adr/ADR-049-one-timer-source.md): where timers live;
-- [ADR-050](../adr/ADR-050-reading-web-app-results.md): choosing from a web app's results.
+- [ADR-050](../adr/ADR-050-reading-web-app-results.md): choosing from a web app's results;
+- [ADR-051](../adr/ADR-051-alarms-and-reminders-from-the-assistant.md): where alarms and
+  reminders come from.
 
 Seneschal has no release yet. The plugin was tried on 29 and 30 December 2026 with Seneschal's `dev` branch
 and a real Home Assistant, on a development machine, with typed requests and with a stand-in satellite that is
@@ -207,15 +209,16 @@ repeating what it said, and anything that needs no screen or concerns another ro
 answers for its own screen and sound, and for what only it knows, such as the step a recipe is at.
 Neither copies the other: where Seneschal has a skill, Skyhold adds only the panel's part.
 
-| About          | Seneschal's own skill                                                                                                            | Skyhold's part                                                                                        |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Recipes        | `core.skill.mealie`: what is for dinner, planning, "do we have a recipe for…", ingredients of a recipe that is **not on screen** | Everything about a recipe **on screen**: opening, searching, steps                                    |
-| Shopping       | Home Assistant and `core.skill.mealie`: adding to a list                                                                         | Opening a list                                                                                        |
-| Music          | `core.skill.music_assistant`: playing, queueing, moving between rooms, "carry on with my book"                                   | Opening the Music app on a search, and pausing, skipping, muting and carrying on with what plays here |
-| Audiobookshelf | A skill is planned: finding books, progress, carrying on. Until then, only books played through `core.skill.music_assistant`     | Opening the Listen app on a search, and later [playing on the hub what the skill found](#future-work) |
-| YouTube        | None                                                                                                                             | Opening YouTube on a search, and playing from it                                                      |
-| Timers         | Home Assistant and `core.skill.timers`: setting, stopping, other rooms                                                           | Showing and ringing them, and starting one the panel offers                                           |
-| Volume         | Home Assistant: speakers in the room                                                                                             | The hub's media, while the hub is what plays                                                          |
+| About                | Seneschal's own skill                                                                                                            | Skyhold's part                                                                                        |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Recipes              | `core.skill.mealie`: what is for dinner, planning, "do we have a recipe for…", ingredients of a recipe that is **not on screen** | Everything about a recipe **on screen**: opening, searching, steps                                    |
+| Shopping             | Home Assistant and `core.skill.mealie`: adding to a list                                                                         | Opening a list                                                                                        |
+| Music                | `core.skill.music_assistant`: playing, queueing, moving between rooms, "carry on with my book"                                   | Opening the Music app on a search, and pausing, skipping, muting and carrying on with what plays here |
+| Audiobookshelf       | A skill is planned: finding books, progress, carrying on. Until then, only books played through `core.skill.music_assistant`     | Opening the Listen app on a search, and later [playing on the hub what the skill found](#future-work) |
+| YouTube              | None                                                                                                                             | Opening YouTube on a search, and playing from it                                                      |
+| Timers               | Home Assistant and `core.skill.timers`: setting, stopping, other rooms                                                           | Showing and ringing them, and starting one the panel offers                                           |
+| Alarms and reminders | `core.skill.reminders` (not built): keeping, ringing and saying them                                                             | [Showing and changing them](#alarms-and-reminders)                                                    |
+| Volume               | Home Assistant: speakers in the room                                                                                             | The hub's media, while the hub is what plays                                                          |
 
 `core.skill.mealie` says itself that opening a recipe belongs to the display, and reads and searches
 through Home Assistant. The plugin does not talk to it: both end at the same Mealie, and use the
@@ -264,6 +267,32 @@ speaking, by their voice or because they said so.
   the display asleep.
 - After waking the display, the usual idle times apply. A voice request does not otherwise count as
   someone being at the panel.
+
+### Alarms and reminders
+
+Not built ([ADR-051](../adr/ADR-051-alarms-and-reminders-from-the-assistant.md)). Seneschal is to keep both in a
+Home Assistant calendar, ring the alarms and say the reminders
+([its document](https://github.com/Chris-McQuiggan/Seneschal/blob/dev/docs/modules/skill-reminders.md)).
+The plugin passes on what each side has to tell:
+
+| Seneschal says that                            | The panel                                                                                           |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| A reminder is due where the panel is           | Shows [the notice](../skyhold.md#44-notifications), with a chime only if no satellite says it there |
+| It was answered by voice or on another display | Takes the notice away                                                                               |
+| Nobody answered it                             | Leaves the notice, which goes to the notification center when it times out                          |
+| These are coming                               | Shows them in the **Reminders** app and element ([design 8.6](../skyhold.md#86-reminders))          |
+
+| Somebody touches     | Seneschal                                                      |
+| -------------------- | -------------------------------------------------------------- |
+| **Done**             | Does not say it again, and takes it from the other displays    |
+| **In 10 minutes**    | Says it again then                                             |
+| Something in the app | Adds, changes or cancels it as by voice, or says why it cannot |
+
+An alarm rings as a timer on the satellite's list, so the panel rings and stops it with nothing from here. The plugin
+says which timer is an alarm, so that the panel offers to snooze it.
+
+Seneschal's administrator can keep them off the panel, or let it only show them. The app then says that they are changed
+by voice or on a phone.
 
 ## Configuration
 
@@ -411,11 +440,12 @@ speaker that did the same. Going to the main screen needs none either, since the
 
 Seneschal is told what it needs to understand a request and answer it, and no more.
 
-| When                                              | What                                                                                                                                            |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Always, kept current                              | The names of the apps and lists, which of its commands can be used now, and the timers offered, each with its length and the name of its recipe |
-| While there are recipes or results to choose from | Their titles, in order, so that "the second one" works. YouTube's included                                                                      |
-| Only in answer to a request                       | The answer: a step's text, the ingredients, what was found                                                                                      |
+| When                                                  | What                                                                                                                                            |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Always, kept current                                  | The names of the apps and lists, which of its commands can be used now, and the timers offered, each with its length and the name of its recipe |
+| While there are recipes or results to choose from     | Their titles, in order, so that "the second one" works. YouTube's included                                                                      |
+| Only in answer to a request                           | The answer: a step's text, the ingredients, what was found                                                                                      |
+| When somebody touches a reminder or the Reminders app | What they answered, added, changed or cancelled                                                                                                 |
 
 It is not told which app is open, calendar entries, what is on a list, photos, messages, or what is playing. Of
 the open recipe it is told nothing until somebody asks, except for the timer that a step offers. A command added
@@ -433,8 +463,10 @@ person by name.
 ## What it needs of Seneschal
 
 Its `dev` branch has all that the phases below need, from the words for what any display may do to who asked,
-what was heard and said, and listening for more after a reply. One thing is missing:
+what was heard and said, and listening for more after a reply. Two things are missing:
 
+- **Alarms and reminders,** and the messages about them for displays, as decided in
+  [its ADR-034](https://github.com/Chris-McQuiggan/Seneschal/blob/dev/docs/adr/ADR-034-alarms-and-reminders-in-a-calendar.md).
 - **Words for a display's own timers,** with a length: "set a timer for ten minutes". Until it has them, timers
   set by voice are Home Assistant's.
 
@@ -482,6 +514,9 @@ has its own state in the admin remote, which never affects the connection's.
    playing a video and going on to the next, and the app of the person who asked.
 6. **The avatar:** a moving character in the same element. Seneschal has it as unscheduled work, so
    it waits for that, and for a test of how smoothly a Pi 5 can draw it.
+
+7. **Alarms and reminders:** [the reminder that is due, and what is coming](#alarms-and-reminders). It needs
+   Seneschal's part first.
 
 Each ends with qualification checks on the hub. None holds up v1.
 
@@ -556,6 +591,15 @@ The fifth phase:
       with tests
 - [x] The person who asked chooses only between apps voice may open, and is never logged, with tests
 - [ ] Checked on the hub: an album, a book and a video are found and opened by voice
+
+The seventh phase:
+
+- [ ] A reminder that is due shows once, chimes only where nothing says it, and goes when it is answered anywhere, with
+      tests
+- [ ] One that nobody answered is in the notification center and counted, with a test
+- [ ] What is coming is the same after a change on the panel, by voice and on a phone, with tests
+- [ ] With Seneschal away, the list stays and is marked out of date, and nothing can be changed, with a test
+- [ ] Checked on the hub: a reminder is seen from across the room, and set for tomorrow with a few touches
 
 The later ones:
 
