@@ -156,6 +156,11 @@ to run a development version.
   of these**. It counts for everyone a satellite hears: visitors, children and a television too. Settings,
   and anything behind the settings PIN, cannot be reached by voice. After an update, look here again: anything
   new stays off until you tick it.
+- **Whose apps:** if several people have a YouTube or books of their own here, "open YouTube" can open that of the
+  person who asks. In Seneschal, add them under **People**, and turn on **Tell this display who asked** for this panel
+  under **Display clients**. Then say here, under **Settings › Whose apps**, which app belongs to whom. Seneschal knows
+  people by their voice or because they say their name, and can be wrong, so this only chooses between apps that
+  anyone may open.
 - **What Seneschal is told:** the names of the panel's apps and lists, the recipes, songs, books or videos you are
   choosing from, the timers that a recipe offers, and whether something plays, is paused or rings. It gets a step
   or the ingredients only when someone asks for them. It is not told what plays, or what is on a list.

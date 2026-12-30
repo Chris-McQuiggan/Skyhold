@@ -9,6 +9,7 @@ import type { JsonSchema } from "@skyhold/sdk/schema";
 import { validate } from "@skyhold/sdk/schema";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
+import { provideChoices } from "../choices";
 import SchemaField from "./SchemaField.vue";
 
 const props = withDefaults(
@@ -25,6 +26,7 @@ const props = withDefaults(
 );
 const model = defineModel<string>({ required: true });
 const { t } = useI18n();
+provideChoices(() => props.instanceId);
 
 const parsed = computed<Record<string, unknown> | null>(() => {
 	try {

@@ -13,13 +13,15 @@
 		"not_allowed": "That is not open to voice here.",
 		"choose": "{app} is open. Please choose on the screen."
 	},
-	"test": {
+	"admin": {
 		"connected": "Connected to Seneschal {version}.",
 		"room": "This panel's room: {area}.",
 		"satellite": "Its satellite: {satellite}.",
 		"noPlace": "It has not been told where this panel is: say so on its Display clients page.",
 		"inUse": "This pairing is in use already, usually by this panel itself.",
 		"unreachable": "Seneschal could not be reached",
-		"timeout": "Seneschal did not answer in time"
+		"timeout": "Seneschal did not answer in time",
+		"nobody": "Seneschal knows nobody so far. Add people on its People page.",
+		"notTold": "Seneschal does not tell this panel who its people are. On its Display clients page, turn on “Tell this display who asked”."
 	}
 }

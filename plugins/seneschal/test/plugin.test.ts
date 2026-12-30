@@ -10,7 +10,8 @@ import { cookbook } from "../../../packages/core/test/cookbook";
 import manifest from "../package.json";
 import { ACTIONS } from "../src/actions";
 import { TIMES, type Times } from "../src/connection";
-import { createSeneschalPlugin, VERSION } from "../src/plugin";
+import { createSeneschalPlugin } from "../src/plugin";
+import { VERSION } from "../src/surface";
 import { fakeSeneschal, TOKEN, type FakeSeneschal } from "./fake-seneschal";
 
 const EVERY = manifest.skyhold.commandRequests;
@@ -171,6 +172,8 @@ async function start(
 	});
 	core.start();
 	cleanup.push(() => core.stop());
+	// All that is ever logged, for what must never be.
+	core.settings.update({ logLevel: "debug" });
 	const add = (pluginId: string, more: object = {}) =>
 		core.plugins.add({
 			instanceId: pluginId,
@@ -752,6 +755,58 @@ describe("asking the panel", () => {
 		});
 		expect(page().url).toBe(`${SITE}/watch?v=t3`);
 		expect(JSON.stringify(logged)).not.toMatch(/puncture|brakes|tyres/i);
+	});
+
+	it("opens the app of whoever asked, and writes nowhere who that was", async () => {
+		const seneschal = await seneschalHere();
+		seneschal.people = [
+			{ id: "p-4711", name: "Sam" },
+			{ id: "p-4712", name: "Alex" },
+			{ id: "p-4713", name: "Robin" },
+		];
+		const [sams, alexs] = ["web-sams-videos", "web-alexs-videos"];
+		const { core, add, logged, apps } = await start(seneschal, {
+			settings: {
+				...seneschal.settings,
+				people: [
+					{ app: sams, person: "p-4711" },
+					{ app: alexs, person: "p-4712" },
+				],
+			},
+		});
+		await connected(seneschal);
+		for (const instanceId of ["sams", "alexs"]) add("tube", { instanceId });
+		await until(() =>
+			expect(core.state.get("widgets.types")).toHaveProperty([alexs]),
+		);
+		core.settings.update({
+			widgets: [
+				{ id: sams, type: sams, name: "Sam's Tube" },
+				{ id: alexs, type: alexs, name: "Alex's Tube" },
+			],
+		});
+		await until(() =>
+			expect(listed(seneschal, "app")).toMatchObject({
+				[sams]: ["Sam's Tube"],
+				[alexs]: ["Alex's Tube"],
+				"any:Tube": ["Tube"],
+			}),
+		);
+		const opens = async (name?: string, app = "any:Tube") => {
+			const answer = await seneschal.ask("core.app.open", { app }, name);
+			return [apps(), answer.facts?.app];
+		};
+		expect(await opens("Alex")).toEqual([[alexs], "Alex's Tube"]);
+		expect(await opens("Sam")).toEqual([[sams], "Sam's Tube"]);
+		// Whoever has none, or is not known, gets the one last used; and what is named always opens.
+		expect(await opens("Robin")).toEqual([[sams], "Sam's Tube"]);
+		expect(await opens("Sam", alexs)).toEqual([[alexs], "Alex's Tube"]);
+		expect(await opens()).toEqual([[alexs], "Alex's Tube"]);
+		seneschal.people = null;
+		expect(await opens("Sam")).toEqual([[alexs], "Alex's Tube"]);
+		expect(await opens("Sam", "gone")).toEqual([[alexs], "gone"]);
+		expect(JSON.stringify(logged)).toContain("Not done by voice");
+		expect(JSON.stringify(logged)).not.toMatch(/p-47|Sam|Alex|Robin/);
 	});
 
 	it("knows nothing else, and says so", async () => {

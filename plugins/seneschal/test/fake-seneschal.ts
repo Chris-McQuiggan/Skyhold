@@ -55,6 +55,10 @@ interface Offer {
 	duration: number;
 }
 type List = { values?: Value[]; wildcard?: boolean };
+interface Person {
+	id: string;
+	name: string;
+}
 
 /** Updates taken at once, and a second after that. */
 const BURST = 20;
@@ -88,6 +92,8 @@ export async function fakeSeneschal() {
 		/** Its characters' pictures by their paths, and which it was asked for. */
 		pictures: {} as Record<string, Buffer>,
 		fetched,
+		/** The people it knows; null while its administrator does not let this panel be told who asked. */
+		people: null as null | Person[],
 		/** What it has been told, as it keeps it. */
 		commands: new Map<string, Command>(),
 		lists: {} as Record<string, List>,
@@ -111,13 +117,21 @@ export async function fakeSeneschal() {
 		connections: () => open.size,
 		/** It is connected and has been told all that the panel can do. */
 		ready: () => socket !== undefined && updates.length >= 4,
-		/** Ask the panel for something, even something that it has not offered. */
-		async ask(command: string, args: Record<string, unknown> = {}) {
-			const answer = await request("command.invoke", {
+		/** Ask the panel for something, even something that it has not offered, as somebody perhaps. */
+		async ask(
+			command: string,
+			args: Record<string, unknown> = {},
+			name?: string,
+		) {
+			const declared = seneschal.commands.get(command);
+			const known = seneschal.people?.find((one) => one.name === name);
+			const params = {
 				command,
 				arguments: args,
-			});
-			const declared = seneschal.commands.get(command);
+				person: (declared?.person && known) || null,
+			};
+			problems.push(...schemaProblems("Invoke", params));
+			const answer = await request("command.invoke", params);
 			if (declared) problems.push(...answerProblems(declared, answer));
 			return answer;
 		},
@@ -241,10 +255,15 @@ export async function fakeSeneschal() {
 	server.on("request", (request, response) => {
 		const path = String(request.url);
 		fetched.push(path);
-		const paired = request.headers.authorization === `Bearer ${TOKEN}`;
-		const picture = paired ? seneschal.pictures[path] : undefined;
-		response.writeHead(picture ? 200 : paired ? 404 : 401);
-		response.end(picture);
+		const { people, status } = seneschal;
+		const answer = (code: number, body?: string | Buffer) =>
+			response.writeHead(code).end(body);
+		if (request.headers.authorization !== `Bearer ${TOKEN}`) return answer(401);
+		if (status) return answer(Number.parseInt(status), status);
+		if (path === "/api/surface/people")
+			return people ? answer(200, JSON.stringify({ people })) : answer(403);
+		const picture = seneschal.pictures[path];
+		return answer(picture ? 200 : 404, picture);
 	});
 	server.on("upgrade", (request, end: Duplex) => {
 		asked.push(request.headers.authorization);

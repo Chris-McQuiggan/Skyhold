@@ -76,9 +76,9 @@ export interface PluginManifest {
 	 * JSON Schema of an instance's settings (an object with `additionalProperties: false`), in the
 	 * validator's subset with its annotations: `title` and `description` label the form,
 	 * `default` is what the plugin assumes when a setting is left out, `deprecated` marks one no
-	 * longer used, `x-lookup` offers choices from the plugin's `lookup` of that kind, and
-	 * `x-advanced` folds a setting away. The admin remote builds the form from it and refuses
-	 * settings it does not accept.
+	 * longer used, `x-lookup` offers choices from the plugin's `lookup` of that kind, `x-widget`
+	 * says what a text is chosen with (`FORM_WIDGETS`), and `x-advanced` folds a setting away. The
+	 * admin remote builds the form from it and refuses settings it does not accept.
 	 */
 	settings?: JsonSchema;
 	/**
@@ -122,6 +122,13 @@ export type ManifestResult =
 			messages?: Record<string, Record<string, unknown>>;
 	  }
 	| { ok: false; problems: string[]; incompatible?: true };
+
+/**
+ * What the settings form chooses a text with (`x-widget`) where it is not typed: a picker of icons,
+ * a list of the panel's apps, whose value is the app's id, or a list of what the plugin's `lookup`
+ * offers for the setting's `x-lookup`, whose value is the item's id.
+ */
+export const FORM_WIDGETS = ["icon", "app", "choice"] as const;
 
 const VERSION = /^\d{1,6}\.\d{1,6}\.\d{1,6}(-[0-9A-Za-z.-]{1,40})?$/;
 const API_VERSION: JsonSchema = MANIFEST_SCHEMA.properties!.apiVersion!;
@@ -292,6 +299,11 @@ function settingsSchemaProblems(m: PluginManifest): string[] {
 			(typeof lookup !== "string" || !/^[a-z][a-z0-9-]{0,31}$/.test(lookup))
 		)
 			problems.push(`${path}: x-lookup must be a lookup kind`);
+		const widget = s["x-widget"];
+		if (widget !== undefined && !FORM_WIDGETS.some((one) => one === widget))
+			problems.push(`${path}: x-widget must be ${FORM_WIDGETS.join(", ")}`);
+		if (widget === "choice" && lookup === undefined)
+			problems.push(`${path}: x-widget choice needs x-lookup`);
 		const advanced = s["x-advanced"];
 		if (advanced !== undefined && typeof advanced !== "boolean")
 			problems.push(`${path}: x-advanced must be true or false`);

@@ -106,6 +106,8 @@ export interface Outcome {
 export interface Command {
 	id: string;
 	outcomes?: Outcome[];
+	/** It is told who asked. */
+	person?: boolean;
 }
 export interface Said {
 	outcome?: string;
@@ -144,11 +146,16 @@ export const nameProblems = (values: Value[]) =>
 		)
 		.map(({ value }) => `${value} has a name that will not do`);
 
-/** One of Seneschal's own requests, by its id alone; and outcomes in the client's namespace. */
+/**
+ * One of Seneschal's own requests, by its id alone, and whether it needs to know who asked; and
+ * outcomes in the client's namespace.
+ */
 export function commandProblems({ id, outcomes = [], ...more }: Command) {
 	return [
 		...(ACTIONS.has(id) ? [] : [`${id} is none of Seneschal's`]),
-		...Object.keys(more).map((k) => `${id} says ${k} itself`),
+		...Object.keys(more)
+			.filter((k) => k !== "person")
+			.map((k) => `${id} says ${k} itself`),
 		...outcomes.flatMap(({ key, lines }) => [
 			...(key.startsWith("skyhold.") ? [] : [`${key} is not Skyhold's`]),
 			...(lines.en ? [] : [`${key} has no English`]),

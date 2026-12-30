@@ -20,7 +20,7 @@ import {
 	type Panel,
 	type Said,
 } from "./action";
-import { appFor, ofType, which } from "./apps";
+import { appFor, meant, ofType } from "./apps";
 import { openedOn, searched, searchIn } from "./searching";
 import { choicesOf } from "./values";
 
@@ -210,7 +210,10 @@ export const RECIPES: Record<string, Action> = {
 		run: ({ query }, panel) => {
 			const apps = (panel.state.apps ?? []).filter(isRecipes);
 			const place = {
-				which: which(apps.map(({ id }) => id)),
+				...meant(
+					apps.map(({ id }) => id),
+					panel,
+				),
 				name: appIn(panel).name,
 			};
 			return searchIn(place, String(query), panel);

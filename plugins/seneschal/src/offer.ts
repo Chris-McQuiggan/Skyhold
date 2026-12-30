@@ -32,7 +32,11 @@ export function updatesFor(state: VoiceState): Record<string, object> {
 		// The same commands whatever is on the screen: a change makes Seneschal compile them again.
 		"commands.update": {
 			replace: true,
-			commands: offered.map(([id]) => ({ id, outcomes: OWN_REPLIES })),
+			commands: offered.map(([id, { personal }]) => ({
+				id,
+				outcomes: OWN_REPLIES,
+				...(personal && { person: true }),
+			})),
 		},
 		"lists.update": {
 			lists: {

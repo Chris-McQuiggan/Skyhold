@@ -1,7 +1,9 @@
+import type { LookupParams } from "@skyhold/sdk";
 import { SecureSocketError } from "@skyhold/sdk/secure-socket";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { problemOf } from "../src/connection";
 import { createSeneschalPlugin } from "../src/plugin";
+import { parseSettings } from "../src/settings";
 import { SurfaceError } from "../src/surface";
 import { fakeSeneschal, TOKEN, type FakeSeneschal } from "./fake-seneschal";
 
@@ -146,6 +148,92 @@ describe("Seneschal connection test", () => {
 			code: "unreachable",
 			message: "Seneschal could not be reached",
 		});
+	});
+});
+
+describe("the people to choose from", () => {
+	const lookup = (more: Partial<LookupParams> = {}) =>
+		createSeneschalPlugin().lookup!({
+			kind: "people",
+			settings: seneschal!.settings,
+			credentials: { token: TOKEN },
+			dataDir: "",
+			...more,
+		});
+
+	it("are those whom Seneschal knows, while the panel itself is connected", async () => {
+		seneschal = await fakeSeneschal();
+		seneschal.people = [
+			{ id: "p1", name: "Alex" },
+			{ id: "p2", name: "Sam" },
+		];
+		// It does not connect: Seneschal would refuse a second one with this pairing.
+		seneschal.refuse = { code: -32002, message: "Connected already" };
+		expect(await lookup()).toEqual({ ok: true, items: seneschal.people });
+		expect(seneschal.fetched).toEqual(["/api/surface/people"]);
+		expect(seneschal.asked).toEqual([]);
+	});
+
+	it("are none until Seneschal may tell this panel, or while it knows nobody", async () => {
+		seneschal = await fakeSeneschal();
+		const none = async () => {
+			const answer = await lookup();
+			expect(answer).toMatchObject({ ok: true, items: [] });
+			return "notice" in answer && answer.notice;
+		};
+		expect(await none()).toMatch(/turn on “Tell this display who asked”/);
+		seneschal.people = [];
+		expect(await none()).toMatch(/^Seneschal knows nobody so far/);
+	});
+
+	it("says why it cannot be asked", async () => {
+		seneschal = await fakeSeneschal();
+		seneschal.people = [];
+		const { url } = seneschal.settings;
+		const why = async (more?: Partial<LookupParams>) => {
+			const answer = await lookup(more);
+			return answer.ok ? [] : [answer.code, answer.message];
+		};
+		const fingerprint = Array(32).fill("AB").join(":");
+		for (const [more, code, message] of [
+			[{ kind: "places" }, "invalid", "No choices of kind places"],
+			[{ settings: {} }, "invalid", /^Not paired: /],
+			[{ credentials: {} }, "invalid", /^Not paired: /],
+			[{ settings: { url } }, "invalid", /as in the pairing code$/],
+			[{ settings: { url, fingerprint } }, "certificate", /has another/],
+			[{ credentials: { token: "old" } }, "auth", /no longer accepts/],
+		] as const)
+			expect(await why(more)).toEqual([code, expect.stringMatching(message)]);
+		const unexpected = "Seneschal answered something unexpected: ";
+		seneschal.status = "502 Bad Gateway";
+		expect(await why()).toEqual(["error", `${unexpected}HTTP 502`]);
+		// Something that is no Seneschal, such as a proxy's own page.
+		seneschal.status = "200 OK";
+		expect(await why()).toEqual(["error", `${unexpected}no list of people`]);
+		await seneschal.close();
+		expect(await why()).toEqual([
+			"unreachable",
+			"Seneschal could not be reached",
+		]);
+	});
+});
+
+describe("whose apps they are", () => {
+	const { url, fingerprint } = {
+		url: "wss://seneschal.example:8765",
+		fingerprint: Array(32).fill("AB").join(":"),
+	};
+	const people = (given: unknown) =>
+		parseSettings({ url, fingerprint, people: given }).people;
+
+	it("is said by an app and a person each, or not at all", () => {
+		const sams = { app: "sams", person: "p1" };
+		expect(people([sams, { ...sams, note: "x" }])).toEqual([sams, sams]);
+		expect(people(undefined)).toEqual([]);
+		for (const wrong of [{ app: "sams" }, { person: "p1" }, null, "sams"])
+			expect(() => people([wrong]), JSON.stringify(wrong)).toThrow(
+				/must say an app and a person/,
+			);
 	});
 });
 

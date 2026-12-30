@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
  * One setting in a plugin's settings form (ADR-035), drawn from its JSON Schema: a text, number,
- * switch, choice or icon; a list or a map of further settings; an object's settings, with those
- * marked `x-advanced` folded away; or a choice between the shapes `anyOf` allows. Anything else
- * is edited as JSON. Emits the new value, or `undefined` to leave the setting out.
+ * switch, choice or icon; an app of the panel's or one of the plugin's own choices, by its name; a
+ * list or a map of further settings; an object's settings, with those marked `x-advanced` folded
+ * away; or a choice between the shapes `anyOf` allows. Anything else is edited as JSON. Emits the new
+ * value, or `undefined` to leave the setting out.
  *
  * Lists, maps and groups fold (native `details`), with a count in their summary; one holding a
  * problem starts open. Every control has a label; its description and problems are tied to it
@@ -16,6 +17,7 @@ import { SkyIconPicker } from "@skyhold/ui-kit";
 import { computed, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { ICONS, iconLabel } from "../icons";
+import ChoiceSelect from "./ChoiceSelect.vue";
 import LookupSearch from "./LookupSearch.vue";
 
 defineOptions({ name: "SchemaField" });
@@ -82,6 +84,7 @@ type Kind =
 	| "switch"
 	| "number"
 	| "icon"
+	| "named"
 	| "text"
 	| "list"
 	| "map"
@@ -97,8 +100,10 @@ const kind = computed<Kind>(() => {
 	if (ts.length === 1 && ts[0] === "boolean") return "switch";
 	if (ts.length === 1 && (ts[0] === "integer" || ts[0] === "number"))
 		return "number";
-	if (ts.length === 1 && ts[0] === "string" && x["x-widget"] === "icon")
-		return "icon";
+	if (ts.length === 1 && ts[0] === "string") {
+		if (x["x-widget"] === "icon") return "icon";
+		if (x["x-widget"] === "app" || x["x-widget"] === "choice") return "named";
+	}
 	if (
 		ts.includes("string") &&
 		ts.every((x) => x === "string" || x === "number")
@@ -290,6 +295,11 @@ const count = computed(() =>
 );
 
 // ---- Scalars -----------------------------------------------------------------------------
+/** The plugin's `lookup` that this one is chosen or found with. */
+const lookup = computed(() => {
+	const of = s.value["x-lookup"];
+	return typeof of === "string" ? of : undefined;
+});
 function setText(raw: string) {
 	if (raw === "") return emit("update", undefined);
 	emit("update", raw);
@@ -450,6 +460,20 @@ function setJson(raw: string) {
 			</button>
 		</div>
 
+		<template v-else-if="kind === 'named'">
+			<label :for="id">{{ label }}</label>
+			<ChoiceSelect
+				:id="id"
+				:value="value"
+				:lookup="s['x-widget'] === 'choice' ? lookup : undefined"
+				:saved="saved"
+				:required="required"
+				:invalid="problems.length > 0"
+				:described-by="describedBy"
+				@choose="emit('update', $event)"
+			/>
+		</template>
+
 		<template v-else-if="kind === 'text'">
 			<label :for="id">{{ label }}</label>
 			<input
@@ -464,9 +488,9 @@ function setJson(raw: string) {
 				@change="setText(($event.target as HTMLInputElement).value)"
 			/>
 			<LookupSearch
-				v-if="typeof s['x-lookup'] === 'string' && saved"
+				v-if="lookup && saved"
 				:instance-id="instanceId"
-				:kind="s['x-lookup'] as string"
+				:kind="lookup"
 				:label="t('settingsForm.find')"
 				@choose="emit('update', $event.id)"
 			/>
@@ -626,7 +650,15 @@ function setJson(raw: string) {
 		<p
 			v-if="
 				description &&
-				['choice', 'switch', 'number', 'text', 'icon', 'json'].includes(kind)
+				[
+					'choice',
+					'switch',
+					'number',
+					'text',
+					'icon',
+					'named',
+					'json',
+				].includes(kind)
 			"
 			:id="`${id}-desc`"
 			class="muted"

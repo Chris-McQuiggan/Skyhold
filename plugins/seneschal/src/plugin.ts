@@ -7,53 +7,33 @@
 import {
 	hubReasons,
 	imageType,
-	invalidSettings,
 	type MediaHandler,
 	type PluginContext,
 	type PluginDefinition,
-	type ProbeParams,
-	type ProbeResult,
 	type VoiceState,
 } from "@skyhold/sdk";
-import { getSecure } from "@skyhold/sdk/secure-socket";
 import { own, refused, type Answer, type Panel } from "./action";
 import { acceptOffer, ACTIONS } from "./actions";
+import { lookup, probe } from "./admin";
+import { ownedBy } from "./apps";
 import {
 	Connection,
-	problemOf,
 	TIMES,
 	type ConnectionOptions,
 	type Times,
 } from "./connection";
 import { Presence } from "./presence";
 import { parseSettings, type Settings } from "./settings";
-import {
-	openSurface,
-	PROTOCOLS,
-	REFUSED,
-	SurfaceError,
-	type Hello,
-	type Welcome,
-} from "./surface";
-import { NAMESPACE, reason, tested } from "./text";
-import packageJson from "../package.json";
+import { fetchFrom, helloFrom, VERSION } from "./surface";
+import { reason } from "./text";
 
 export const PLUGIN_ID = "seneschal";
-export const VERSION = packageJson.version;
 
 /** The most that a picture of Seneschal's may be. */
 const MAX_PICTURE_BYTES = 1024 * 1024;
 /** A picture never changes: another one has another path. */
 const PICTURE_MAX_AGE = 30 * 86_400;
 
-/** Who this display is. Seneschal keeps its settings for it by the instance name. */
-const helloFrom = (hubId: string, shows: string[]): Hello => ({
-	protocols: PROTOCOLS,
-	instance: hubId.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 64) || "skyhold",
-	namespace: NAMESPACE,
-	capabilities: ["display", ...shows],
-	software: `Skyhold, plugin ${VERSION}`,
-});
 /**
  * It shows who answers and makes way for them with its sound. The words it asks for only while the hub
  * shows them: Seneschal sends none otherwise.
@@ -99,7 +79,12 @@ export function createSeneschalPlugin(
 				hello: () => helloFrom(ctx.hubId, shownWith(state)),
 				times,
 				state: () => state,
-				...createRequests(ctx, () => state, times.answerWithinMs),
+				...createRequests(
+					ctx,
+					settings.people,
+					() => state,
+					times.answerWithinMs,
+				),
 				notice: (method, params) => presence.receive(method, params),
 				gone: () => presence.quiet(),
 			});
@@ -116,23 +101,20 @@ export function createSeneschalPlugin(
 		start,
 		stop: () => connection?.stop(),
 		probe,
+		lookup,
 	};
 }
 
 /** Fetches a character's pictures from Seneschal, as only this panel's pairing may. */
 function createPictures(
-	{ url, fingerprint }: Settings,
+	settings: Settings,
 	token: string,
 	pathOf: (ref: string) => string | undefined,
 ): MediaHandler {
 	return async ({ ref }) => {
 		const path = pathOf(ref);
 		if (!path) return null;
-		const body = await getSecure(`${url.replace(/^wss:/, "https:")}${path}`, {
-			fingerprint,
-			headers: { Authorization: `Bearer ${token}` },
-			maxBytes: MAX_PICTURE_BYTES,
-		});
+		const body = await fetchFrom(settings, token, path, MAX_PICTURE_BYTES);
 		const contentType = imageType(body);
 		return contentType && { contentType, body, maxAge: PICTURE_MAX_AGE };
 	};
@@ -141,6 +123,7 @@ function createPictures(
 /** Carries out Seneschal's requests with the hub's commands. */
 function createRequests(
 	ctx: PluginContext,
+	people: Settings["people"],
 	current: () => VoiceState,
 	answerWithinMs: number,
 ): Pick<ConnectionOptions, "invoke" | "accept"> {
@@ -158,11 +141,12 @@ function createRequests(
 			});
 		return result;
 	};
-	const panel = (): Panel => {
+	const panel = (person?: string): Panel => {
 		const state = current();
 		return {
 			state,
 			nameOf: (id) => state.apps?.find((app) => app.id === id)?.names[0],
+			theirs: ownedBy(people, person),
 			ask,
 		};
 	};
@@ -186,12 +170,12 @@ function createRequests(
 		return Promise.race([safe, slow]).finally(() => clearTimeout(timer));
 	};
 	return {
-		invoke: async (command, args) => {
+		invoke: async (command, args, person) => {
 			const action = Object.hasOwn(ACTIONS, command)
 				? ACTIONS[command]
 				: undefined;
 			if (!action) throw new Error(`No command ${command}`);
-			const at = panel();
+			const at = panel(person);
 			return inTime(
 				command,
 				action.run(args, at),
@@ -200,48 +184,4 @@ function createRequests(
 		},
 		accept: (offer) => inTime("offer.accept", acceptOffer(offer, panel())),
 	};
-}
-
-/** Test connection (ADR-031): connect with unsaved settings, say hello, and leave. */
-async function probe(params: ProbeParams): Promise<ProbeResult> {
-	const { token } = params.credentials;
-	if (!params.settings.url || !token)
-		return invalidSettings(reason("notPaired").text);
-	let settings: Settings;
-	try {
-		settings = parseSettings(params.settings);
-	} catch (error) {
-		return invalidSettings((error as Error).message);
-	}
-	try {
-		const surface = await openSurface({
-			settings,
-			token,
-			hello: helloFrom(params.hubId ?? "", []),
-		});
-		surface.close();
-		return { ok: true, message: describe(surface.welcome) };
-	} catch (error) {
-		if (error instanceof SurfaceError && error.code === REFUSED.connected)
-			return { ok: true, message: tested("inUse") };
-		const { code, why } = problemOf(error);
-		return {
-			ok: false,
-			code,
-			message:
-				code === "timeout" || code === "unreachable" ? tested(code) : why.text,
-		};
-	}
-}
-
-/** Seneschal's version, and where it has this panel. */
-function describe({ core, place }: Welcome): string {
-	const area = place?.area?.name;
-	const satellite = place?.satellite?.name;
-	return [
-		tested("connected", { version: core }),
-		...(area ? [tested("room", { area })] : []),
-		...(satellite ? [tested("satellite", { satellite })] : []),
-		...(area || satellite ? [] : [tested("noPlace")]),
-	].join(" ");
 }

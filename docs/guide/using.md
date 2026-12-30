@@ -139,8 +139,9 @@ to the satellite in the room, and then for example:
 - Steps are read out to you, and amounts are those on the screen, for the servings chosen there.
 - A search shows what there is and plays nothing. Open music or a book by its name or its place in the list, and
   tap **Play**. A video that you ask for plays at once. If you name no app, it searches the one that is open.
-- When several people have a YouTube of their own, say whose: "search Sam's YouTube for bread". "YouTube" alone is
-  the one last used.
+- When several people have a YouTube of their own, "YouTube" alone opens yours if the administrator has set that up
+  and the assistant knows who you are. Otherwise it is the one last used. You can always say whose: "search Sam's
+  YouTube for bread".
 - Open YouTube once by touch before you ask for videos, and sign in or answer its question about cookies. That
   question lies over the videos until someone has answered it.
 - From another room, say where: "open the calendar in the kitchen".

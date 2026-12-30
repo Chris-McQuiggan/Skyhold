@@ -33,6 +33,11 @@ export interface Panel {
 	state: VoiceState;
 	/** What an app is called on the screen, by its id. */
 	nameOf(id: string): string | undefined;
+	/**
+	 * Which of a few apps that fit are those of whoever asked. All of them, while nobody is known or
+	 * none of them is theirs. It says which app is meant, and never what somebody may do.
+	 */
+	theirs(apps: string[]): string[];
 	/** Ask the hub for a core command. */
 	ask(commandId: string, args: object): Promise<VoiceResult>;
 }
@@ -44,6 +49,8 @@ export interface Action {
 	uses: readonly string[];
 	/** Whether it is about an app. It is offered only while there is one such. */
 	app?(app: VoiceApp): boolean;
+	/** Several apps may fit, and whose they are tells which: Seneschal says who asked. */
+	personal?: true;
 	/** Why there is nothing for it to do now; nothing while there is. */
 	idle?(state: VoiceState): Said | undefined;
 	run(args: Args, panel: Panel): Promise<Answer>;

@@ -22,6 +22,7 @@ import {
 	REFUSED,
 	SurfaceError,
 	type Hello,
+	type Named,
 	type Surface,
 } from "./surface";
 import { reason } from "./text";
@@ -113,8 +114,12 @@ export interface ConnectionOptions {
 	times: Times;
 	/** What voice can do here now. */
 	state: () => VoiceState;
-	/** Carry out a request of Seneschal's. */
-	invoke: (command: string, args: Record<string, unknown>) => Promise<Answer>;
+	/** Carry out a request of Seneschal's, for the person who asked if it says who that was. */
+	invoke: (
+		command: string,
+		args: Record<string, unknown>,
+		person?: string,
+	) => Promise<Answer>;
 	/** Carry out what was offered. */
 	accept: (offer: string) => Promise<Answer>;
 	/** Seneschal says something that needs no answer. */
@@ -155,10 +160,11 @@ export class Connection {
 				token,
 				hello,
 				requests: {
-					"command.invoke": (params) =>
+					"command.invoke": ({ command, arguments: args, person }) =>
 						invoke(
-							String(params.command),
-							(params.arguments ?? {}) as Record<string, unknown>,
+							String(command),
+							(args ?? {}) as Record<string, unknown>,
+							(person as Named | null | undefined)?.id,
 						),
 					"offer.accept": ({ id }) => accept(String(id)),
 				},

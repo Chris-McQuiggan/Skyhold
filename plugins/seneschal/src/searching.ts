@@ -23,20 +23,16 @@ import {
 import {
 	finding,
 	isApart,
+	meant,
 	meantBy,
 	namedApps,
 	ofType,
-	which,
-	type Which,
+	type Meant,
 } from "./apps";
 import { choicesOf, valueOf } from "./values";
 
 /** Where to search: in the app that someone looks at, unless it says which. */
-export interface Place {
-	which?: Which;
-	/** What it is called, as far as that is known before it is open. */
-	name?: string;
-}
+export type Place = Partial<Meant>;
 
 /** What `widget.open` and `results.open` say of what they opened on. */
 export const openedOn = (value: unknown) =>
@@ -109,22 +105,18 @@ export async function searchIn(
 /** Where to search, from what was said; nothing when no app here finds such things. */
 function placeOf(
 	{ app, kind }: Args,
-	{ state, nameOf }: Panel,
+	panel: Panel,
 	may: (app: VoiceApp) => boolean = isSearched,
 ): Place | undefined {
-	if (app !== undefined) return meantBy(app, mayBeSearched(state));
-	const apps = mayBeSearched(state).filter(may);
+	const searched = mayBeSearched(panel.state);
+	if (app !== undefined) return meantBy(app, panel, searched);
+	const apps = searched.filter(may);
 	if (kind === undefined) {
 		const [only, another] = apps.filter(isApart);
 		return only && !another ? { name: only.names[0] } : {};
 	}
 	const found = finding(kind, apps);
-	if (!found.length) return undefined;
-	const [only, another] = found;
-	return {
-		which: which(found),
-		...(another ? {} : { name: nameOf(only!) }),
-	};
+	return found.length ? meant(found, panel) : undefined;
 }
 
 /** What is said when the app takes longer than Seneschal waits. */
@@ -145,6 +137,7 @@ export const SEARCHING: Record<string, Action> = {
 	"core.search": {
 		uses: ["widget.open"],
 		app: isSearched,
+		personal: true,
 		run: async (args, panel) => {
 			const place = placeOf(args, panel);
 			if (!place) return NOWHERE;
@@ -168,6 +161,7 @@ export const SEARCHING: Record<string, Action> = {
 	"core.search.play": {
 		uses: ["widget.open"],
 		app: isSearched,
+		personal: true,
 		run: async (args, panel) => {
 			const place = placeOf(args, panel, playsFound);
 			if (!place) return NOWHERE;

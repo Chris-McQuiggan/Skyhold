@@ -46,6 +46,14 @@ describe("what is offered", () => {
 			).toEqual([]);
 	});
 
+	it("asks who it is for only where that may tell which app", () => {
+		expect(offered().flatMap((c) => (c.person ? [c.id] : []))).toEqual([
+			"core.app.open",
+			"core.search",
+			"core.search.play",
+		]);
+	});
+
 	it("takes the commands that the manifest asks for, and no others", () => {
 		const uses = new Set(Object.values(ACTIONS).flatMap((a) => a.uses));
 		expect([...uses, ACCEPT_OFFER].sort()).toEqual([...EVERY].sort());
@@ -534,6 +542,19 @@ describe("some requests", () => {
 		).toMatchObject({
 			outcome: "core.app.not_open",
 			facts: { app: "YouTube" },
+		});
+	});
+
+	it("open the app of whoever asked, of several that go by the name", async () => {
+		const sams = ok({ configured: "sams" });
+		const [app, state] = ["any:YouTube", { apps: [...APPS, ...TUBES] }];
+		expect(
+			await run("core.app.open", { app }, { "widget.open": sams }, state, [
+				"sams",
+			]),
+		).toMatchObject({
+			asked: [["widget.open", { configured: "sams" }]],
+			answer: { outcome: "core.app.opened", facts: { app: "Sam's YouTube" } },
 		});
 	});
 
