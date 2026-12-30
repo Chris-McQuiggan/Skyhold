@@ -17,9 +17,9 @@ export const SDK_API_VERSION = 1;
  * what a cast's sender queued next (`cast.queued`, `cast.skip`), and a web widget's `nextKey`
  * (ADR-050). Minor 8: voice assistants (ADR-047), with the kind `voice`, `voice.invoke`,
  * `voice.state` and `voice.words`; a manifest's `pairing`; and `hubId`, with `hello` and `probe`.
- * Minor 9: a web widget's `search` (ADR-050) and other `names`.
+ * Minor 9: a web widget's `search` (ADR-050) and other `names`. Minor 10: `stale` in `health`.
  */
-export const SDK_API_MINOR = 9;
+export const SDK_API_MINOR = 10;
 
 export type JsonRpcId = string | number;
 
@@ -444,6 +444,11 @@ export interface HealthParams {
 	 * with `ok`: the host shows a degraded or down instance on the panel whatever this says.
 	 */
 	visibility?: "display" | "admin";
+	/**
+	 * With `degraded` (minor 10), the capabilities whose data is now only the last known: some, when a part of the
+	 * service fails, or none, for a warning about one that still works. All of them when this is left out.
+	 */
+	stale?: string[];
 }
 
 /** Plugin -> host notification. Data is redacted again by the host before it is stored. */

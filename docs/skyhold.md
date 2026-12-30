@@ -692,7 +692,9 @@ creates a user-facing suggestion and does not start a timer. The host mechanism 
 defined in [ADR-012](adr/ADR-012-plugin-hosting.md). An unavailable plugin restarts with exponential backoff (1 s to
 60 s); after repeated failures in a window a circuit breaker marks it `down` until the user taps
 retry. Each instance reports `health: ok | degraded | down` with a reason, and widgets show
-last-known data with its age when a provider is degraded. A reason is a key with params and its
+last-known data with its age when a provider is degraded. A degraded provider may name which of its data
+that is, such as the calendars when one cannot be read, or none, for a warning about what still works. The rest
+stays current and usable. A reason is a key with params and its
 English text, so it is shown in the reader's language; a raised error's message is shown where no
 key is given ([ADR-043](adr/ADR-043-health-text-in-locale-files.md)).
 

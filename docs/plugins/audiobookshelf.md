@@ -465,8 +465,8 @@ the server, the history, and marking as finished. The shell showed the libraries
 - **Warnings:** an administrator's key is reported with `ok` status and an admin-only reason, so it
   does not degrade an otherwise-working service or appear on the panel. A key expiring within
   30 days, read from the key's `exp`, remains `degraded` with the warning as its reason, shown on
-  the panel. When both apply, only the expiry is reported, so the admin note never hides it.
-  Connectivity failures and rejected keys also remain visible on the panel.
+  the panel, and nothing of it counts as out of date. When both apply, only the expiry is reported, so
+  the admin note never hides it. Connectivity failures and rejected keys also remain visible on the panel.
 - **Mark as finished** is the plugin's `set-finished` command. The Listen widget offers it when
   the item's provider declares a `plugin.<id>.set-finished` command, so it stays provider-neutral.
 - **Settings** as built: `url`, `widgetName` ("Audiobooks"), `child` (no web widget), `defaultRate`

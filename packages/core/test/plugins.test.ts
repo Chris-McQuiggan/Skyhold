@@ -1,4 +1,9 @@
-import { hubReasons, runPlugin, type PluginDefinition } from "@skyhold/sdk";
+import {
+	hubReasons,
+	runPlugin,
+	type CapabilityId,
+	type PluginDefinition,
+} from "@skyhold/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PluginInstanceConfig, SdkConnection } from "../src/plugins/host";
 import { makeCore, ui } from "./helpers";
@@ -185,6 +190,55 @@ describe("plugin host", () => {
 		expect(weather()).toMatchObject({ stale: false, data: { temperature: 9 } });
 		expect(weather()?.data).not.toHaveProperty("high");
 		expect(item()).toMatchObject({ status: "ok" });
+	});
+
+	it("takes only what a degraded plugin names as out of date, or everything", async () => {
+		let report: (
+			status: "ok" | "degraded" | "down",
+			stale?: CapabilityId[],
+		) => void = () => {};
+		const core = makeCore({
+			pluginLauncher: inProcess(
+				() => {
+					const plugin = weatherPlugin();
+					return {
+						...plugin,
+						start(ctx) {
+							void plugin.start?.(ctx);
+							report = (status, stale) =>
+								ctx.health(status, undefined, undefined, stale);
+						},
+					};
+				},
+				{ launches: 0 },
+			),
+		});
+		core.plugins.add(config());
+		await vi.advanceTimersByTimeAsync(0);
+		const stale = () =>
+			["weather.current", "presence"].filter(
+				(c) =>
+					(core.state.get(`plugins.byInstance.wx.${c}`) as { stale: boolean })
+						.stale,
+			);
+		const said = async (...args: Parameters<typeof report>) => {
+			report(...args);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(core.state.get("health.items")["plugin:wx"]).toMatchObject({
+				status: args[0],
+			});
+			return stale();
+		};
+		expect(stale()).toEqual([]);
+		expect(await said("degraded", ["presence"])).toEqual(["presence"]);
+		expect(core.state.get("presence.occupied")).toBeUndefined();
+		// A warning about what still works.
+		expect(await said("degraded", [])).toEqual([]);
+		expect(core.state.get("presence.occupied")).toBe(true);
+		expect(await said("degraded")).toEqual(["weather.current", "presence"]);
+		expect(await said("ok", ["presence"])).toEqual([]);
+		// Nothing of what is down is current.
+		expect(await said("down", [])).toEqual(["weather.current", "presence"]);
 	});
 
 	it("starts an instance, receives capability data and makes elements visible", async () => {

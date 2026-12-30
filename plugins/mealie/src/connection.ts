@@ -41,8 +41,8 @@ export class Connection {
 	groupSlug = "";
 	/** The token was refused, or Mealie is too old: nothing more is asked of it. */
 	down = false;
-	/** Said with health while Mealie answers, such as for a development build. */
-	warning: HealthReason | undefined;
+	/** For the administrator while Mealie answers, such as that it is a development build. */
+	note: HealthReason | undefined;
 	/** The token was refused: stop polling. */
 	onTokenRejected = (): void => {};
 	readonly now: () => number;
@@ -92,8 +92,7 @@ export class Connection {
 	}
 
 	ok(): void {
-		if (!this.down)
-			this.ctx?.health(this.warning ? "degraded" : "ok", this.warning);
+		if (!this.down) this.ctx?.health("ok", this.note, this.note && "admin");
 	}
 
 	async call<T>(what: string, run: (api: MealieApi) => Promise<T>): Promise<T> {

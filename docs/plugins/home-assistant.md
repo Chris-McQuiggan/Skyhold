@@ -386,6 +386,7 @@ Health states are the core's `ok | degraded | down` ([design section 5.4](../sky
 | State      | Examples                                            | Behaviour                                                                                          |
 | ---------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | `degraded` | Network interruption, one camera unavailable        | Keep reconnecting; continue serving last-known data with its age                                   |
+| `degraded` | A calendar cannot be read                           | Try again after 30 s. Only the calendars count as out of date                                      |
 | `down`     | Authentication failure, repeated connection failure | Report `down` with a reason; the core circuit breaker applies; nothing else in Skyhold is affected |
 
 An authentication failure should not retry in a tight loop; it needs user action to fix the token.

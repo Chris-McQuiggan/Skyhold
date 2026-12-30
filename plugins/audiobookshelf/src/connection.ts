@@ -105,6 +105,7 @@ export class Connection {
 				this.expiryWarning ? "degraded" : "ok",
 				this.warning,
 				this.adminWarning ? "admin" : "display",
+				[], // Nothing is out of date before the key has expired.
 			);
 		else ctx.health("ok");
 	}

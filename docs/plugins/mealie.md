@@ -302,9 +302,10 @@ Mealie REST API, authenticated with `Authorization: Bearer <token>`. Official re
 **Supported versions.** Minimum Mealie **3.31.0**. It includes step durations and whole-week meal plan entries (3.30.0) and the
 household check on shopping list writes and the `cookTime` change (3.31.0), so the plugin needs no
 paths for older behaviour. The plugin reads `GET /api/app/about` at startup and reports `down`
-with a reason below the minimum; a development build reporting `nightly` is accepted with a
-health warning. Tests record responses from 3.31.0. Endpoints and fields below were checked against the OpenAPI document of
-the Mealie demo server (a nightly build after 3.31.0); recheck them against the pinned version.
+with a reason below the minimum; a development build reporting `nightly` is accepted, with a
+health note for the administrator only. Tests record responses from 3.31.0. Endpoints and fields below were
+checked against the OpenAPI document of the Mealie demo server (a nightly build after 3.31.0); recheck them
+against the pinned version.
 
 Release notes that affect the plugin:
 

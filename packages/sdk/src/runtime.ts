@@ -3,6 +3,7 @@
  * `process.parentPort` (ADR-012). A plugin calls `runPlugin` with its handlers; the runtime
  * answers heartbeats and shutdown, and gives the plugin functions to publish data and health.
  */
+import type { CapabilityId } from "./capabilities";
 import { toHealthReasons, type HealthReason, type HealthWhy } from "./health";
 import { MediaServer, type MediaChannel, type MediaHandler } from "./media";
 import { installNetworkPolicy, type NetworkPolicy } from "./net";
@@ -99,6 +100,7 @@ export interface PluginContext {
 		status: PluginHealth,
 		reason?: HealthWhy,
 		visibility?: HealthParams["visibility"],
+		stale?: CapabilityId[],
 	): void;
 	log(level: LogParams["level"], message: string, data?: unknown): void;
 	/** Offer a timer (design 4.5): the UI shows it; only a person's tap starts it. */
@@ -297,13 +299,14 @@ export function runPlugin(
 						dataDir: params.dataDir,
 						publish: (capability, data) =>
 							notify("state.update", { capability, data }),
-						health: (status, reason, visibility) => {
+						health: (status, reason, visibility, stale) => {
 							const r = reason ? toHealthReasons(reason) : undefined;
 							notify("health", {
 								status,
 								...(r?.text ? { reason: r.text } : {}),
 								...(r?.reasons.length ? { messages: r.reasons } : {}),
 								...(visibility ? { visibility } : {}),
+								...(stale ? { stale } : {}),
 							} satisfies HealthParams);
 						},
 						log: (level, message, data) =>

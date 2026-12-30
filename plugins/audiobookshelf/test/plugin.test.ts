@@ -205,6 +205,11 @@ describe("Audiobookshelf plugin: connection and keys (D6)", () => {
 			visibility: "display",
 		});
 		expect(status(core, "later").status).toBe("ok");
+		// Until then it works: a panel for two people keeps showing the same one's books.
+		for (const id of ["admin", "soon", "later", "both"])
+			expect(
+				core.state.get(`plugins.byInstance.${id}.spoken.library`),
+			).toMatchObject({ stale: false });
 	});
 
 	it("reports a rejected key as down for that person only", async () => {

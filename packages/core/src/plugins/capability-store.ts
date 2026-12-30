@@ -20,7 +20,7 @@ export interface CapabilityEntry {
 	provider: string;
 	data: unknown;
 	updatedAt: number;
-	/** True while the provider is not healthy: the data is last-known. */
+	/** True while the provider, or this part of it, is not healthy: the data is last-known. */
 	stale: boolean;
 }
 
@@ -129,8 +129,8 @@ export class CapabilityStore {
 
 	/** Capabilities whose latest data from each instance was refused (ADR-041). */
 	private readonly refused = new Map<string, Set<string>>();
-	/** Instances whose provider is not healthy, so their data is last-known. */
-	private readonly unhealthy = new Set<string>();
+	/** What is last-known of each instance that is not healthy: everything, or these capabilities. */
+	private readonly unhealthy = new Map<string, true | ReadonlySet<string>>();
 
 	/**
 	 * Check and store a provider's capability data. Refused data leaves the last accepted data in
@@ -178,12 +178,13 @@ export class CapabilityStore {
 	}
 
 	/**
-	 * Mark a provider's data as last-known (provider degraded or down) or fresh again. Data of a
-	 * capability whose latest update was refused stays stale until an update is accepted.
+	 * Mark a provider's data as last-known (provider degraded or down) or fresh again: all of it, or
+	 * only some capabilities'. Data of a capability whose latest update was refused stays stale until
+	 * an update is accepted.
 	 */
-	setStale(instanceId: string, stale: boolean): void {
-		if (stale) this.unhealthy.add(instanceId);
-		else this.unhealthy.delete(instanceId);
+	setStale(instanceId: string, stale: boolean | readonly string[]): void {
+		if (stale === false) this.unhealthy.delete(instanceId);
+		else this.unhealthy.set(instanceId, stale === true ? true : new Set(stale));
 		for (const capability of this.entries.keys())
 			this.markStale(instanceId, capability);
 	}
@@ -192,8 +193,10 @@ export class CapabilityStore {
 		const byProvider = this.entries.get(capability);
 		const entry = byProvider?.get(instanceId);
 		if (!byProvider || !entry) return;
+		const unhealthy = this.unhealthy.get(instanceId);
 		const stale =
-			this.unhealthy.has(instanceId) ||
+			unhealthy === true ||
+			!!unhealthy?.has(capability) ||
 			!!this.refused.get(instanceId)?.has(capability);
 		if (entry.stale !== stale) {
 			byProvider.set(instanceId, { ...entry, stale });

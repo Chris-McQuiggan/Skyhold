@@ -1027,7 +1027,14 @@ class Supervisor {
 								? { reason }
 								: {}),
 					});
-					this.host.capabilities.setStale(id, status !== "ok");
+					// A degraded plugin may say what of its data is out of date; one that is down has none that
+					// is not.
+					this.host.capabilities.setStale(
+						id,
+						status === "degraded" && Array.isArray(params.stale)
+							? params.stale.map(String)
+							: status !== "ok",
+					);
 				}
 				return;
 			}
