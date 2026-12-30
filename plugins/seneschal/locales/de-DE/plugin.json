@@ -24,6 +24,7 @@
 	},
 	"replies": {
 		"failed": "Auf dem Panel ist etwas schiefgegangen.",
-		"not_allowed": "Das ist hier nicht für die Sprachsteuerung freigegeben."
+		"not_allowed": "Das ist hier nicht für die Sprachsteuerung freigegeben.",
+		"choose": "{app} ist geöffnet. Bitte auf dem Bildschirm auswählen."
 	}
 }

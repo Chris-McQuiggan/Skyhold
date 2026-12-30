@@ -44,6 +44,7 @@ export function addPlugin(
 	pluginId: string,
 	grants: string[] = [],
 	instanceId = pluginId,
+	restricted = false,
 ): void {
 	core.plugins.add({
 		instanceId,
@@ -53,6 +54,7 @@ export function addPlugin(
 		credentials: {},
 		grants,
 		dataDir: `/tmp/${instanceId}`,
+		...(restricted ? { restricted } : {}),
 	});
 }
 

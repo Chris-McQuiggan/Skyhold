@@ -1,17 +1,14 @@
 /**
- * Searching an app by voice, and choosing from what an app lists. People name the app ("search the
- * music for Abba"), or say what they look for ("find audiobooks by Jane Austen"), or neither: then it
- * is the app that they look at, which the hub knows.
+ * Searching an app by voice, choosing from what an app lists, and playing a video that was found. People
+ * name the app ("search the music for Abba"), or say what they look for ("find audiobooks by Jane
+ * Austen"), or neither: then it is the app that they look at, which the hub knows.
  */
-import type { VoiceOpened, VoiceState } from "@skyhold/sdk";
+import type { VoiceApp, VoiceOpened, VoiceState } from "@skyhold/sdk";
 import {
-	appFor,
 	done,
 	failed,
 	GONE,
-	isApart,
 	notOpened,
-	ofType,
 	own,
 	passed,
 	refused,
@@ -23,17 +20,23 @@ import {
 	type Panel,
 	type Said,
 } from "./action";
+import {
+	finding,
+	isApart,
+	meantBy,
+	namedApps,
+	ofType,
+	which,
+	type Which,
+} from "./apps";
 import { choicesOf, valueOf } from "./values";
 
-/** The types of app that find things of a kind, the best first. */
-const FINDS: Record<string, readonly string[]> = {
-	music: ["music"],
-	book: ["listen", "music"],
-	podcast: ["listen", "music"],
-};
-
-/** Where to search: one app, the one last used of a type, or the one that someone looks at. */
-export type Place = { configured: string } | { type: string } | object;
+/** Where to search: in the app that someone looks at, unless it says which. */
+export interface Place {
+	which?: Which;
+	/** What it is called, as far as that is known before it is open. */
+	name?: string;
+}
 
 /** What `widget.open` and `results.open` say of what they opened on. */
 export const openedOn = (value: unknown) =>
@@ -46,37 +49,38 @@ export const searched = (
 	query: string,
 ): Said => ({ outcome: `core.search.${how}`, facts: { app, query } });
 
+const NOWHERE = passed({ outcome: "core.search.nowhere" });
+const playing = (title: string) =>
+	done({ outcome: "core.video.playing", facts: { title } });
+
 const isRecipe = ofType("recipes");
-const isSearched = ({ search }: { search?: true }) => search === true;
+const isSearched = ({ search }: VoiceApp) => search === true;
+const playsFound = ({ plays }: VoiceApp) => plays === true;
 export const mayBeSearched = ({ apps = [] }: VoiceState) =>
 	apps.filter(isSearched);
-
-/** What the app of a place is called, as far as that is known before it is open. */
-function nameOf(place: Place, panel: Panel): string | undefined {
-	if ("configured" in place) return panel.nameOf(place.configured);
-	if ("type" in place) return appFor(panel, place.type).name;
-	const [only, another] = mayBeSearched(panel.state).filter(isApart);
-	return another ? undefined : only?.names[0];
-}
 
 /** An answer about an app, by its name. There is no answer about one without. */
 const about = (name: string | undefined, answer: (name: string) => Answer) =>
 	name === undefined ? refused(own("failed")) : answer(name);
 
 /**
- * Open an app on a search, and say what came of it. While nothing opened for it, someone else may
- * know: one of Seneschal's skills, or Home Assistant.
+ * Open an app on a search, or on the first thing that it finds to play, and say what came of it. While
+ * nothing opened for it, someone else may know: one of Seneschal's skills, or Home Assistant.
  */
 export async function searchIn(
-	place: Place,
+	{ which: app, name: named }: Place,
 	query: string,
 	panel: Panel,
 	known: Known = {},
+	how: { play?: true } = {},
 ): Promise<Answer> {
-	const result = await panel.ask("widget.open", { ...place, search: query });
-	const named = nameOf(place, panel);
+	const result = await panel.ask("widget.open", {
+		...app,
+		search: query,
+		...how,
+	});
 	/** The hub says which app it is, when it was left to choose. */
-	const called = (app: unknown) => panel.nameOf(String(app)) ?? named;
+	const called = (id: unknown) => panel.nameOf(String(id)) ?? named;
 	if (result.status !== "ok")
 		return failed(result, {
 			...(named === undefined ? {} : notOpened(named)),
@@ -86,26 +90,55 @@ export async function searchIn(
 				about(called(app), (name) => passed(unreachable(name))),
 			...known,
 		});
-	const { app, search } = openedOn(result.value);
-	return about(called(app), (name) => {
-		switch (search) {
+	const opened = openedOn(result.value);
+	if (opened.playing) return playing(opened.name);
+	return about(called(opened.app), (name) => {
+		switch (opened.search) {
 			case "nothing":
 				return refused(searched("nothing", name, query));
 			case "failed":
 				return refused(unreachable(name));
+			case "unread":
+				return done({ ...own("choose"), facts: { app: name } });
 			default:
-				return done(searched(search ?? "shown", name, query));
+				return done(searched(opened.search ?? "shown", name, query));
 		}
 	});
 }
 
 /** Where to search, from what was said; nothing when no app here finds such things. */
-function placeOf({ app, kind }: Args, { state }: Panel): Place | undefined {
-	if (app !== undefined) return { configured: String(app) };
-	if (kind === undefined) return {};
-	const may = mayBeSearched(state);
-	const type = FINDS[String(kind)]?.find((t) => may.some(ofType(t)));
-	return type === undefined ? undefined : { type };
+function placeOf(
+	{ app, kind }: Args,
+	{ state, nameOf }: Panel,
+	may: (app: VoiceApp) => boolean = isSearched,
+): Place | undefined {
+	if (app !== undefined) return meantBy(app, mayBeSearched(state));
+	const apps = mayBeSearched(state).filter(may);
+	if (kind === undefined) {
+		const [only, another] = apps.filter(isApart);
+		return only && !another ? { name: only.names[0] } : {};
+	}
+	const found = finding(kind, apps);
+	if (!found.length) return undefined;
+	const [only, another] = found;
+	return {
+		which: which(found),
+		...(another ? {} : { name: nameOf(only!) }),
+	};
+}
+
+/** What is said when the app takes longer than Seneschal waits. */
+const goesOn = (place: Place | undefined, query: unknown): Answer =>
+	place?.name === undefined
+		? { status: "shown" }
+		: done(searched("running", place.name, String(query)));
+
+/** The apps to ask about, when nothing tells which one to search. */
+function places(state: VoiceState) {
+	const apart = mayBeSearched(state).filter(isApart);
+	const alone = namedApps(apart).filter(({ apps }) => apps.length === 1);
+	// One that has no name of its own cannot be told from another.
+	return alone.length === apart.length ? choicesOf(alone) : undefined;
 }
 
 export const SEARCHING: Record<string, Action> = {
@@ -114,9 +147,9 @@ export const SEARCHING: Record<string, Action> = {
 		app: isSearched,
 		run: async (args, panel) => {
 			const place = placeOf(args, panel);
-			if (!place) return passed({ outcome: "core.search.nowhere" });
+			if (!place) return NOWHERE;
 			const query = String(args.query);
-			const choices = choicesOf(mayBeSearched(panel.state).filter(isApart));
+			const choices = places(panel.state);
 			return searchIn(place, query, panel, {
 				"which-app": choices
 					? {
@@ -130,12 +163,24 @@ export const SEARCHING: Record<string, Action> = {
 					: passed(),
 			});
 		},
-		late: (args, panel) => {
-			const app = nameOf(placeOf(args, panel) ?? {}, panel);
-			return app === undefined
-				? { status: "shown" }
-				: done(searched("running", app, String(args.query)));
+		late: (args, panel) => goesOn(placeOf(args, panel), args.query),
+	},
+	"core.search.play": {
+		uses: ["widget.open"],
+		app: isSearched,
+		run: async (args, panel) => {
+			const place = placeOf(args, panel, playsFound);
+			if (!place) return NOWHERE;
+			return searchIn(
+				place,
+				String(args.query),
+				panel,
+				// An app that only shows what it finds, or none was named: Seneschal plays music itself.
+				{ "unsupported-args": passed(), "which-app": passed() },
+				{ play: true },
+			);
 		},
+		late: (args, panel) => goesOn(placeOf(args, panel, playsFound), args.query),
 	},
 	"core.item.open": {
 		uses: ["results.open"],
@@ -156,10 +201,14 @@ export const SEARCHING: Record<string, Action> = {
 							refused(unreachable(name)),
 						),
 				});
-			const { app, name } = openedOn(result.value);
-			return apps.some((one) => one.id === app && isRecipe(one))
-				? done({ outcome: "core.recipe.opened", facts: { recipe: name } })
-				: done({ outcome: "core.item.opened", facts: { item: name } });
+			const opened = openedOn(result.value);
+			if (opened.playing) return playing(opened.name);
+			return apps.some((one) => one.id === opened.app && isRecipe(one))
+				? done({
+						outcome: "core.recipe.opened",
+						facts: { recipe: opened.name },
+					})
+				: done({ outcome: "core.item.opened", facts: { item: opened.name } });
 		},
 	},
 };

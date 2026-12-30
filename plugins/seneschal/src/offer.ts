@@ -7,6 +7,7 @@
 import type { VoiceNamed, VoiceState } from "@skyhold/sdk";
 import type { Action } from "./action";
 import { ACTIONS, secondsOf } from "./actions";
+import { namedApps } from "./apps";
 import { mayBeSearched } from "./searching";
 import { OWN_REPLIES } from "./text";
 import { namesOf, valuesOf } from "./values";
@@ -35,8 +36,8 @@ export function updatesFor(state: VoiceState): Record<string, object> {
 		},
 		"lists.update": {
 			lists: {
-				app: { values: valuesOf(state.apps ?? []) },
-				search_app: { values: valuesOf(mayBeSearched(state)) },
+				app: { values: valuesOf(namedApps(state.apps ?? [])) },
+				search_app: { values: valuesOf(namedApps(mayBeSearched(state))) },
 				list: named(state.lists),
 				item: named(state.results),
 				// Any words: the hub looks a recipe up itself.

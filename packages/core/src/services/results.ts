@@ -14,12 +14,9 @@ import type { StateTree } from "../state";
 import type { OpenArgs, OpenResult } from "../widgets/model";
 import type { WidgetService } from "../widgets/service";
 
-/** The types of app that list things, with what opens one of them on something that it lists. */
-const OPENS: Record<string, (item: VoiceNamed) => OpenArgs> = {
-	recipes: ({ id }) => ({ recipe: id }),
-	music: (item) => ({ item }),
-	listen: (item) => ({ item }),
-};
+/** What opens an app on something that it lists. */
+const openOn = (type: string, item: VoiceNamed): OpenArgs =>
+	type === "recipes" ? { recipe: item.id } : { item };
 
 /** The most that an app can list; a voice assistant takes no more. */
 export const MAX_RESULTS = 200;
@@ -61,14 +58,7 @@ export class ResultsService {
 					},
 				},
 			},
-			handler: ({ widgetId, results }) => {
-				// An app that closes says that it lists nothing, by when it is gone already.
-				if (!results.length) this.listed.delete(widgetId);
-				else if (this.widgets.instance(widgetId)?.status === "open")
-					this.listed.set(widgetId, results);
-				else throw new CommandError("unknown-widget", "No such widget is open");
-				this.publish();
-			},
+			handler: ({ widgetId, results }) => this.show(widgetId, results),
 		});
 		registry.register<{ item: string }, OpenResult>({
 			commandId: "results.open",
@@ -81,6 +71,15 @@ export class ResultsService {
 			},
 			handler: ({ item }, ctx) => this.open(item, ctx),
 		});
+	}
+
+	/** What an app lists now. One that closes says that it is nothing, by when it is gone already. */
+	show(widgetId: string, results: VoiceNamed[]): void {
+		if (!results.length) this.listed.delete(widgetId);
+		else if (this.widgets.instance(widgetId)?.status === "open")
+			this.listed.set(widgetId, results);
+		else throw new CommandError("unknown-widget", "No such widget is open");
+		this.publish();
 	}
 
 	/** What there is to choose from now: in the open app last touched or opened that lists anything. */
@@ -96,7 +95,7 @@ export class ResultsService {
 		return this.widgets.openWithArgs(
 			{
 				configured: this.widgets.configuredOf(front.app),
-				...OPENS[front.app.type]!(item),
+				...openOn(front.app.type, item),
 			},
 			ctx,
 		);
@@ -105,7 +104,7 @@ export class ResultsService {
 	/** Of the apps that voice may open (ADR-047). */
 	private front() {
 		for (const app of this.widgets.openApps()) {
-			const results = Object.hasOwn(OPENS, app.type) && this.listed.get(app.id);
+			const results = this.listed.get(app.id);
 			if (results && this.widgets.isOffered(this.widgets.configuredOf(app)))
 				return { app, results };
 		}

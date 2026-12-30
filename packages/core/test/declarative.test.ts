@@ -85,6 +85,8 @@ describe("declarative plugins (ADR-033)", () => {
 		expect(k).toMatchObject({
 			key: "tube-kids",
 			name: "Sam's films",
+			// People still call it what it is.
+			names: ["Kids TV"],
 			zoom: 1.25,
 			scope: {
 				kind: "locked",

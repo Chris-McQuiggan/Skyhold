@@ -10,7 +10,8 @@
 	},
 	"replies": {
 		"failed": "Something went wrong on the panel.",
-		"not_allowed": "That is not open to voice here."
+		"not_allowed": "That is not open to voice here.",
+		"choose": "{app} is open. Please choose on the screen."
 	},
 	"test": {
 		"connected": "Connected to Seneschal {version}.",

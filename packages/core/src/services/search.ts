@@ -5,11 +5,12 @@
  * Those two open at once and search their library themselves. The core asks it the same, to know
  * whether there is anything: one answer does for both (`QueryService`).
  */
+import type { PlayingKind } from "@skyhold/sdk";
 import type { Clock } from "../clock";
 import { CommandError } from "../commands/registry";
 import type { CapabilityStore } from "../plugins/capability-store";
 import type { QueryService } from "../plugins/queries";
-import type { Opening, OpenResolver } from "../widgets/model";
+import type { Opening, OpenResolver, SearchOffer } from "../widgets/model";
 
 /** Someone who asked by voice waits this long for what is found. After that it is for the app to show. */
 export const SLOW_SEARCH_MS = 2500;
@@ -54,6 +55,8 @@ export class LibraryOpener implements OpenResolver {
 
 	constructor(
 		private readonly library: SearchedLibrary,
+		/** What there is in it, what the app is most for first. */
+		private readonly finds: PlayingKind[],
 		private readonly capabilities: CapabilityStore,
 		private readonly queries: QueryService,
 		private readonly clock: Clock,
@@ -64,8 +67,10 @@ export class LibraryOpener implements OpenResolver {
 	) {}
 
 	/** Not every library has a search; one without says so. */
-	searchable(configured: string): boolean {
-		return this.features(configured)?.search ?? false;
+	searchOffer(configured: string): SearchOffer | undefined {
+		return this.features(configured)?.search
+			? { finds: this.finds }
+			: undefined;
 	}
 
 	resolve({

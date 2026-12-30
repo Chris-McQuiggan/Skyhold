@@ -22,13 +22,29 @@ const searched = (...of: Parameters<typeof app>): VoiceApp => ({
 	...app(...of),
 	search: true,
 });
-export const APPS = [
+const plays = (id: string, ...names: string[]): VoiceApp => ({
+	...searched(id, id, ...names),
+	finds: ["video"],
+	plays: true,
+});
+export const APPS: VoiceApp[] = [
 	app("agenda", "agenda", "Calendar"),
 	app("lists", "lists", "Lists"),
 	searched("cookery", "recipes", "Cookery"),
 	searched("recipes", "recipes", "Recipes"),
-	searched("tunes", "music", "Music", "songs"),
-	searched("spoken", "listen", "Sam's books"),
+	{
+		...searched("tunes", "music", "Music", "songs"),
+		finds: ["music", "book", "podcast"],
+	},
+	{
+		...searched("spoken", "listen", "Sam's books"),
+		finds: ["book", "podcast"],
+	},
+];
+/** Two people's apps, which go by one name as well. */
+export const TUBES = [
+	plays("sams", "Sam's YouTube", "YouTube"),
+	plays("alexs", "Alex's YouTube", "YouTube"),
 ];
 
 export const ok = (value?: unknown): VoiceResult => ({ status: "ok", value });

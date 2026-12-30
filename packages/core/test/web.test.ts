@@ -101,6 +101,76 @@ describe("web widget declarations (ADR-033)", () => {
 		// A page for phones has no keyboard shortcuts.
 		expect(key("N", { mobileSite: true, mobile: true })).toBeUndefined();
 	});
+
+	it("takes a search as two pages of the site itself, and nothing that leads elsewhere", () => {
+		const good = {
+			results: { path: "/results", param: "search_query" },
+			item: { path: "/watch/v1.2/", param: "v" },
+			finds: "video",
+		};
+		const search = (given: unknown, extra: object = {}) =>
+			sanitizeWebWidgets([{ ...decl, ...extra, search: given }])[0]!.search;
+		expect(search({ ...good, more: 1 })).toEqual(good);
+		expect(search({ ...good, item: { path: "/", param: "v" } })).toBeTruthy();
+		// Other pages of the same items, each the beginning of a path.
+		const paths = (itemPaths: unknown) =>
+			search({ ...good, itemPaths })!.itemPaths;
+		expect(
+			paths(["/shorts/", "/a", "/", "//b/", "/../", "/c/d/", 7, "/e?f/"]),
+		).toEqual(["/shorts/", "/c/d/"]);
+		expect(paths(["/a/", "/b/", "/c/", "/d/", "/e/"])).toHaveLength(4);
+		for (const none of ["/shorts/", [], ["shorts"]])
+			expect(paths(none)).toBeUndefined();
+		for (const path of [
+			"watch",
+			"//evil.example",
+			"https://evil.example/",
+			"/a/../b",
+			"/.hidden",
+			"/a//b",
+			"/watch?v=1",
+			"/watch#x",
+			"/wat ch",
+			`/${"a".repeat(100)}`,
+			good.results.path,
+			7,
+		])
+			expect(
+				search({ ...good, item: { path, param: "v" } }),
+				String(path),
+			).toBeUndefined();
+		for (const param of ["", "a=b", "a&b", "a".repeat(21), 7])
+			expect(
+				search({ ...good, item: { path: "/watch", param } }),
+				String(param),
+			).toBeUndefined();
+		for (const bad of [
+			undefined,
+			null,
+			"video",
+			{ ...good, results: undefined },
+			{ ...good, finds: "cats" },
+		])
+			expect(search(bad)).toBeUndefined();
+		// The hub has to see that it plays, and a page for phones is another page.
+		expect(search(good, { media: false })).toBeUndefined();
+		expect(search(good, { mobileSite: true, mobile: true })).toBeUndefined();
+	});
+
+	it("takes a few other names, each one line of text", () => {
+		const names = (given: unknown) =>
+			sanitizeWebWidgets([{ ...decl, names: given }])[0]!.names;
+		expect(names(["Films", " Movie\nnight ", 7, "", "x".repeat(70)])).toEqual([
+			"Films",
+			"Movie night",
+			"x".repeat(60),
+		]);
+		expect(names(Array.from({ length: 12 }, (_, i) => `n${i}`))).toHaveLength(
+			8,
+		);
+		for (const none of [undefined, [], "Films", [""]])
+			expect(names(none)).toBeUndefined();
+	});
 });
 
 describe("skipping and muting a page (ADR-050)", () => {

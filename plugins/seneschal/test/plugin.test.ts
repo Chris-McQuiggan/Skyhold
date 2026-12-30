@@ -74,6 +74,29 @@ const music = (): PluginDefinition => ({
 	},
 });
 
+const SITE = "https://www.tube.example";
+/** A site with videos, which can be searched. */
+const tube = (): PluginDefinition => ({
+	pluginId: "tube",
+	version: "1",
+	provides: [],
+	webWidgets: () => [
+		{
+			key: "videos",
+			name: "Tube",
+			startUrl: `${SITE}/`,
+			scope: { kind: "locked", origins: [SITE] },
+			media: true,
+			search: {
+				results: { path: "/results", param: "q" },
+				item: { path: "/watch", param: "v" },
+				finds: "video",
+			},
+		},
+	],
+	start() {},
+});
+
 /** A phone that plays a song on the hub. */
 function phone() {
 	let ctx: PluginContext | undefined;
@@ -137,6 +160,7 @@ async function start(
 			{
 				library,
 				music,
+				tube,
 				cookbook: book.definition,
 				phone: caller.definition,
 				seneschal: () => createSeneschalPlugin(times),
@@ -665,6 +689,69 @@ describe("asking the panel", () => {
 			await seneschal.ask("core.search", { query: "cats", kind: "video" }),
 		).toEqual({ status: "passed", outcome: "core.search.nowhere" });
 		expect(JSON.stringify(logged)).not.toMatch(/abba|arrival|zebras|cats/i);
+	});
+
+	it("searches a web app, and plays the video that someone chose or the first one found", async () => {
+		const seneschal = await seneschalHere();
+		const { core, add, logged } = await start(seneschal);
+		await connected(seneschal);
+		add("tube");
+		const app = "web-tube-videos";
+		await until(() =>
+			expect(listed(seneschal, "search_app")).toMatchObject({
+				[app]: ["Tube"],
+			}),
+		);
+		const page = () => Object.values(core.state.get("widgets.web"))[0]!;
+		/** The shell has the page there, and reads what it lists. */
+		const shows = async (path: string, links: object = {}) => {
+			await until(() => expect(page().url).toBe(SITE + path));
+			const { widgetId, url } = page();
+			core.web.report(widgetId, { url, loading: false });
+			const frame = { x: 0, y: 0, width: 9, height: 9, zoom: 1 };
+			await core.invoke("web.frame", { widgetId, frame }, ui);
+			core.web.read(
+				widgetId,
+				url,
+				Object.entries(links).map(([id, name]) => ({
+					url: `${SITE}/watch?v=${id}`,
+					name: String(name),
+				})),
+			);
+		};
+
+		const search = { query: "punctures", kind: "video" };
+		const searching = seneschal.ask("core.search", search);
+		await shows("/results?q=punctures", { p1: "Fix a puncture", b2: "Brakes" });
+		expect(await searching).toEqual({
+			status: "done",
+			outcome: "core.search.shown",
+			facts: { app: "Tube", query: "punctures" },
+		});
+		await until(() =>
+			expect(listed(seneschal, "item")).toEqual({
+				p1: ["Fix a puncture"],
+				b2: ["Brakes"],
+			}),
+		);
+		expect(await seneschal.ask("core.item.open", { item: "b2" })).toEqual({
+			status: "done",
+			outcome: "core.video.playing",
+			facts: { title: "Brakes" },
+		});
+		await shows("/watch?v=b2");
+		expect(page().start).toBeDefined();
+		await until(() => expect(listed(seneschal, "item")).toEqual({}));
+
+		const first = seneschal.ask("core.search.play", { query: "tyres", app });
+		await shows("/results?q=tyres", { t3: "New tyres", b2: "Brakes" });
+		expect(await first).toEqual({
+			status: "done",
+			outcome: "core.video.playing",
+			facts: { title: "New tyres" },
+		});
+		expect(page().url).toBe(`${SITE}/watch?v=t3`);
+		expect(JSON.stringify(logged)).not.toMatch(/puncture|brakes|tyres/i);
 	});
 
 	it("knows nothing else, and says so", async () => {

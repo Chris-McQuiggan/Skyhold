@@ -19,7 +19,7 @@ import { addPlugin, assistant, makeCore, mqtt, ui } from "./helpers";
 
 afterEach(() => vi.useRealTimers());
 
-const GRANTS = ["widget.open", "results.open"];
+const GRANTS = ["widget.open", "widget.close", "results.open"];
 const UPDATED = "2026-11-21T07:42:00Z";
 
 const album: MediaItem = {
@@ -88,7 +88,7 @@ const listensTo = (instance: string, name: string): StoredConfiguredWidget => ({
 	sources: { "spoken.library": { mode: "prefer", instances: [instance] } },
 });
 
-async function setup() {
+async function setup(restricted: string[] = []) {
 	const speaker = assistant();
 	const music = library("music", false);
 	const books = library("books");
@@ -108,7 +108,8 @@ async function setup() {
 		widgetTypeNames: (type) =>
 			type === "listen" ? ["Listen", "audiobooks"] : [],
 	});
-	for (const id of ["music", "books", "kids", "cookbook"]) addPlugin(core, id);
+	for (const id of ["music", "books", "kids", "cookbook"])
+		addPlugin(core, id, [], id, restricted.includes(id));
 	core.settings.update({
 		widgets: [
 			{
@@ -228,24 +229,31 @@ describe("searching Music and Listen by voice", () => {
 		core.stop();
 	});
 
-	it("takes the app last used of a kind, and the one in front when none is named", async () => {
-		const { core, search, touch, front, kids, books } = await setup();
+	it("takes the app last used of a few, and the one in front when none is named", async () => {
+		const { core, speaker, search, touch, front, kids, books } = await setup();
 		const of = async (args: object) => {
 			await vi.advanceTimersByTimeAsync(5);
 			const opened = await search({ search: "emma", ...args });
 			return typeof opened === "string" ? opened : opened?.app;
 		};
+		const audiobooks = { among: ["listen", "kids"] };
 		// None was used, and none is in front.
 		expect(await of({})).toBe("which-app");
 		expect(core.widgets.openApps()).toEqual([]);
-		expect(await of({ type: "listen" })).toBe("listen");
+		expect(await of(audiobooks)).toBe("listen");
 		await touch("kids");
-		expect(await of({ type: "listen" })).toBe("kids");
+		expect(await of(audiobooks)).toBe("kids");
 		expect(kids.searches).toEqual([searchFor("emma")]);
 		expect(books.searches).toHaveLength(1);
 		// Also once it is closed for now.
 		await core.invoke("widget.minimise", { widgetId: front()!.id }, ui);
-		expect(await of({ type: "listen" })).toBe("kids");
+		expect(await of(audiobooks)).toBe("kids");
+		// Which one it was, whoever asked is told.
+		expect(await speaker.ask("widget.open", audiobooks)).toMatchObject({
+			status: "ok",
+			value: { configured: "kids" },
+		});
+		expect(await of({ among: ["music", "listen"] })).toBe("listen");
 
 		await touch("music", "shared");
 		expect(await of({})).toBe("music");
@@ -257,12 +265,54 @@ describe("searching Music and Listen by voice", () => {
 			app: "recipes",
 			name: "leeks",
 		});
-		expect(await of({ type: "draw" })).toBe("unknown-widget");
+		expect(await of({ among: ["draw", "gone"] })).toBe("unknown-widget");
 		// By touch or over MQTT, an app is always named.
 		for (const ctx of [ui, mqtt])
-			expect(
-				(await core.invoke("widget.open", { search: "x" }, ctx)).status,
-			).toBe("failed");
+			for (const args of [{ search: "x" }, audiobooks])
+				expect(
+					(await core.invoke("widget.open", args, ctx)).status,
+					JSON.stringify(args),
+				).toBe("failed");
+		core.stop();
+	});
+
+	it("closes the one of a few that is open, the one last used first", async () => {
+		const { core, speaker, touch, front } = await setup();
+		const close = async (...among: string[]) => {
+			const r = await speaker.ask("widget.close", { among });
+			return r.status === "ok" ? r.value : r.status === "failed" && r.code;
+		};
+		expect(await close("listen", "kids")).toBe("none-open");
+		await touch("listen");
+		await touch("kids", "shared");
+		expect(await close("draw", "listen")).toEqual({ configured: "listen" });
+		await touch("listen");
+		await touch("draw", "shared");
+		expect(await close("listen", "kids")).toEqual({ configured: "listen" });
+		expect(await close("listen", "kids")).toBe("not-open");
+		expect(front()!.type).toBe("draw");
+		expect(
+			(await core.invoke("widget.close", { among: ["draw"] }, ui)).status,
+		).toBe("failed");
+		core.stop();
+	});
+
+	it("takes a children's app only when it is open or named, or there is no other", async () => {
+		const { core, search, touch, front } = await setup(["kids"]);
+		const which = async (args: object) => {
+			await vi.advanceTimersByTimeAsync(5);
+			return ((await search({ search: "emma", ...args })) as { app: string })
+				.app;
+		};
+		const audiobooks = { among: ["kids", "listen"] };
+		await touch("kids");
+		expect(await which(audiobooks)).toBe("kids");
+		// It was the one last used, and is not on the screen any more.
+		await core.invoke("widget.close", { widgetId: front()!.id }, ui);
+		expect(await which(audiobooks)).toBe("listen");
+		expect(await which({ configured: "kids" })).toBe("kids");
+		await core.invoke("widget.close", { widgetId: front()!.id }, ui);
+		expect(await which({ among: ["kids"] })).toBe("kids");
 		core.stop();
 	});
 
@@ -277,14 +327,14 @@ describe("searching Music and Listen by voice", () => {
 		await settle();
 		const spoken = () =>
 			speaker.now()!.apps!.filter(({ type }) => type === "listen");
-		const own = { type: "listen", search: true };
+		const own = { type: "listen", search: true, finds: ["book", "podcast"] };
 		expect(spoken()).toEqual([
 			{ ...own, id: "listen", names: ["Listen"], sameAs: "books" },
-			{ ...own, id: "kids", names: ["Kids' books"] },
-			// People may call it what they call that type of app.
+			// People may call each what they call that type of app.
+			{ ...own, id: "kids", names: ["Kids' books", "audiobooks"] },
 			{ ...own, id: "books", names: ["Sam's books", "audiobooks"] },
 		]);
-		const emma = { type: "listen", search: "Emma" };
+		const emma = { among: ["listen", "kids", "books"], search: "Emma" };
 		expect(await search(emma)).toMatchObject({ app: "books" });
 		// What someone uses stays: they look at that one.
 		await touch("listen", "shared");
@@ -312,6 +362,15 @@ describe("searching Music and Listen by voice", () => {
 		const searchable = () =>
 			speaker.now()!.apps!.flatMap((app) => (app.search ? [app.id] : []));
 		expect(searchable()).toEqual(["recipes", "music", "listen", "kids"]);
+		// What there is to find in each, what it is most for first. None plays what it finds.
+		const apps = Object.fromEntries(speaker.now()!.apps!.map((a) => [a.id, a]));
+		expect(apps.music!.finds).toEqual(["music", "book", "podcast"]);
+		expect(apps.kids!.finds).toEqual(["book", "podcast"]);
+		expect(apps.recipes).not.toHaveProperty("finds");
+		expect(speaker.now()!.apps!.some(({ plays }) => plays)).toBe(false);
+		expect(
+			await search({ configured: "music", search: "Abba", play: true }),
+		).toBe("unsupported-args");
 		kids.has(false);
 		await settle();
 		expect(searchable()).toEqual(["recipes", "music", "listen"]);
