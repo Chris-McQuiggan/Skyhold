@@ -1,5 +1,6 @@
 import type {
 	PluginDefinition,
+	RecipeFilter,
 	RecipeSummary,
 	RecipesState,
 } from "@skyhold/sdk";
@@ -48,11 +49,11 @@ function plugin(added: unknown[]): PluginDefinition {
 		provides: ["recipes"],
 		queries: {
 			"recipes.search": (params) => {
-				const text = String(
-					(params as { text?: string }).text ?? "",
-				).toLowerCase();
+				const { name = "" } = params as RecipeFilter;
 				return {
-					items: RECIPES.filter((r) => r.name.toLowerCase().includes(text)),
+					items: RECIPES.filter((r) =>
+						r.name.toLowerCase().includes(name.toLowerCase()),
+					),
 				};
 			},
 			"recipes.get": (params) => {
@@ -212,7 +213,7 @@ describe("timer suggestions (design 4.5)", () => {
 		core.stop();
 	});
 
-	it("is dismissed, and accepting is UI-only", async () => {
+	it("is dismissed, and never accepted over MQTT", async () => {
 		const { core } = await setup();
 		core.suggestions.suggest("mealie", {
 			durationMs: 60_000,
@@ -268,6 +269,17 @@ describe("widget.open recipe arguments (Mealie D6)", () => {
 				{ type: "recipes", meal: "today:lunch" },
 				mqtt,
 			),
+		).toMatchObject({
+			status: "failed",
+			code: "meal-without-recipe",
+			facts: { title: "Leftovers" },
+		});
+		expect(
+			await core.invoke(
+				"widget.open",
+				{ type: "recipes", meal: "today:breakfast" },
+				mqtt,
+			),
 		).toMatchObject({ status: "failed", code: "no-meal" });
 		expect(
 			await core.invoke(
@@ -308,6 +320,16 @@ describe("widget.open recipe arguments (Mealie D6)", () => {
 		expect(
 			await core.invoke("widget.open", { type: "agenda", recipe: "pie" }, ui),
 		).toMatchObject({ status: "failed", code: "unsupported-args" });
+		core.stop();
+	});
+
+	it("takes neither a search nor a list from MQTT", async () => {
+		const { core } = await setup();
+		for (const args of [{ search: "pie" }, { list: "mealie/shop" }])
+			expect(
+				await core.invoke("widget.open", { type: "recipes", ...args }, mqtt),
+			).toMatchObject({ status: "failed", code: "invalid-args" });
+		expect(core.widgets.openApps()).toEqual([]);
 		core.stop();
 	});
 });

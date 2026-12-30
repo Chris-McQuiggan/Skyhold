@@ -20,6 +20,9 @@
 		"commandRequests": [
 			"widget.open",
 			"widget.close",
+			"results.open",
+			"recipe.step",
+			"recipe.read",
 			"layout.apply",
 			"media.play",
 			"media.pause",
@@ -28,6 +31,7 @@
 			"media.previous",
 			"media.mute",
 			"audio.volume",
+			"timer.suggestion.accept",
 			"timer.dismiss",
 			"notify.silence"
 		],

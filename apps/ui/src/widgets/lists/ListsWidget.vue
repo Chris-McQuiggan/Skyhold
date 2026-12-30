@@ -4,8 +4,10 @@
  * by side. Items are ticked, added and removed with the `lists.*` commands. The provider stays
  * authoritative, so a change shows as pending until its next update confirms or contradicts it.
  *
- * As a layout element it is a glance (ListsGlance): chosen lists, one at a time.
+ * As a layout element it is a glance (ListsGlance): chosen lists, one at a time. As an app, the list
+ * it is on is in its snapshot, where the core puts the one that someone asks for by voice.
  */
+import type { ListsSnapshot } from "@skyhold/core";
 import type { ShoppingList } from "@skyhold/sdk";
 import { SkyButton, SkyIcon, SkyScrollArea, SkyTabs } from "@skyhold/ui-kit";
 import { computed, ref, watch } from "vue";
@@ -29,11 +31,14 @@ const settings = useSettings();
 const now = useNow();
 const lists = useLists();
 
-const { instance } = useWidget();
+const { instance, saveSnapshot } = useWidget();
 const sideNav = useSideNav();
 const openOnList = useOpenOnList();
 
-const selectedId = ref<string>("");
+const selectedId = computed(
+	() => (instance.value.snapshot as ListsSnapshot | undefined)?.list,
+);
+const select = (list: string) => saveSnapshot({ list } satisfies ListsSnapshot);
 // Opened by tapping the glance: start on the list it was showing.
 watch(
 	openOnList,
@@ -41,7 +46,7 @@ watch(
 		// The type's own app is what the tap opens, not another Lists app (ADR-029).
 		if (!id || instance.value.element) return;
 		if (configuredOf(instance.value) !== instance.value.type) return;
-		selectedId.value = id;
+		select(id);
 		openOnList.value = null;
 	},
 	{ immediate: true },
@@ -55,7 +60,7 @@ const tabs = computed(() =>
 );
 const tab = computed({
 	get: () => selected.value?.list.id ?? "",
-	set: (id: string) => (selectedId.value = id),
+	set: select,
 });
 
 const { sections, openCount, editable, change } = useListItems(selected);

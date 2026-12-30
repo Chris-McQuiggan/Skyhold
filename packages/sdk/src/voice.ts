@@ -28,8 +28,52 @@ export const AMBIENT_LAYOUT = "ambient";
 /** An app that `widget.open` opens with `configured`. */
 export interface VoiceApp {
 	id: string;
+	/** What kind of app it is, such as `recipes`: that tells which arguments it takes. */
+	type: string;
 	/** What people may call it. The first is its name on screen. */
 	names: string[];
+}
+
+/** Something that people call by its name, or by its place among the others. */
+export interface VoiceNamed {
+	id: string;
+	name: string;
+}
+
+/**
+ * What an app opened on: the `opened` of what `widget.open` and `results.open` answer with, when they
+ * were told what to show.
+ */
+export interface VoiceOpened {
+	/** What it is called: a recipe's name, a list's, or the words searched for. */
+	name: string;
+	/** When several fit: these are shown, in this order, to choose from. */
+	choices?: VoiceNamed[];
+	/** The search takes a while: the app is open, and shows what is found once that is there. */
+	searching?: true;
+}
+
+/** A timer that is offered with what is on the screen, for `timer.suggestion.accept`. */
+export interface VoiceOffer {
+	id: string;
+	durationMs: number;
+	/** What it is for: the name of the recipe. */
+	name?: string;
+}
+
+/**
+ * What to read aloud of the recipe on the screen: what `recipe.step` and `recipe.read` answer with.
+ * It is what the screen shows, in words for the ear only so far as Markdown and layout go.
+ */
+export interface RecipeReading {
+	/** The recipe's name. */
+	recipe: string;
+	/** One of its steps: its number from 1, how many there are, and what to do. */
+	step?: number;
+	steps?: number;
+	text?: string;
+	/** Some of its ingredients, or all of them, each with its amount. */
+	ingredients?: string[];
 }
 
 export interface VoiceState {
@@ -39,8 +83,16 @@ export interface VoiceState {
 	words: boolean;
 	/** With `widget.open`: the apps offered in Apps, in that order. */
 	apps?: VoiceApp[];
+	/** With `widget.open`: the lists that the first Lists app offered shows, for its `list`. */
+	lists?: VoiceNamed[];
 	/** With `widget.close`: an app is open that it would close. */
 	appOpen?: boolean;
+	/** With `recipe.step` or `recipe.read`: is a recipe on the screen, and at one of its steps? */
+	recipe?: "none" | "open" | "cooking";
+	/** With `results.open`: what is on the screen to choose from, in the order shown. */
+	results?: VoiceNamed[];
+	/** With `timer.suggestion.accept`: the timers offered on the screen, the oldest first. */
+	offers?: VoiceOffer[];
 	/** With a media command or `audio.volume`: what the hub itself plays. */
 	media?: {
 		playing: boolean;
@@ -80,5 +132,10 @@ export type VoiceResult =
 	| { status: "pending"; requestId: string }
 	/** Not open to voice, not granted, or not a valid request. */
 	| { status: "rejected"; reason: string; message: string }
-	/** `code` is the type of the failure, such as `zone-busy`. */
-	| { status: "failed"; code: string; message: string };
+	/** `code` is the type of the failure, such as `zone-busy`; `facts` are what to say of it. */
+	| {
+			status: "failed";
+			code: string;
+			message: string;
+			facts?: Record<string, string | number>;
+	  };

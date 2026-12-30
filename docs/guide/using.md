@@ -69,9 +69,16 @@ Timers keep running if Skyhold restarts. The alarm sound is chosen under
 ## Cooking from a recipe
 
 Open **Recipes**, choose a recipe and tap **Start**. Each step shows the ingredients it
-needs, and offers a timer for each time it mentions; only your tap starts one. **Back to recipe**
-leaves the steps at any point, and **Start** carries on where you were. The recipe keeps the
-screen from going back to the home screen while someone is in the room.
+needs, and offers a timer for each time it mentions, which starts only when you tap it or
+[ask for it](#by-voice). **Back to recipe** leaves the steps at any point, and **Start** carries on where you
+were. The recipe keeps the screen from going back to the home screen while someone is in the room.
+
+- **To find a recipe,** search for what it is called, what is in it or how it is tagged: "leek", "vegetarian
+  lasagne". Those with the words in their names come first.
+- **Back** goes from a recipe to the list you chose it from.
+- **Two at once:** if you open another recipe in the middle of one, the first is still at its step when you go
+  back to it, for three hours.
+- **Done,** after the last step, clears the ticks, and the recipe starts from the beginning the next time.
 
 ## Notifications
 
@@ -108,18 +115,23 @@ Now playing, on the home screen or in the dock, has the buttons for what plays:
 If the administrator has connected a [voice assistant](services.md#voice-with-seneschal), say its wake word
 to the satellite in the room, and then for example:
 
-| For                                 | Say                                                                                          |
-| ----------------------------------- | -------------------------------------------------------------------------------------------- |
-| An app                              | "Open the calendar", "close that", "go back to the main screen"                              |
-| What plays on the hub               | "Pause", "carry on", "carry on with my book", "next song", "go back to the last one", "stop" |
-| Its volume                          | "Turn it up", "set the volume to 40 percent", "mute", "turn the sound back on"               |
-| A timer or the doorbell that sounds | "Stop", "be quiet"                                                                           |
+| For                                 | Say                                                                                               |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------- |
+| An app                              | "Open the calendar", "close that", "go back to the main screen"                                   |
+| What plays on the hub               | "Pause", "carry on", "carry on with my book", "next song", "go back to the last one", "stop"      |
+| Its volume                          | "Turn it up", "set the volume to 40 percent", "mute", "turn the sound back on"                    |
+| A timer or the doorbell that sounds | "Stop", "be quiet"                                                                                |
+| A recipe                            | "Open the lasagne", "what's for dinner?", "what can I make with leeks?"                           |
+| Cooking from it                     | "Start cooking", "next step", "go to step three", "how much butter do I need?", "start the timer" |
+| A list                              | "Show me the shopping list"                                                                       |
 
 - An app opens beside one that someone is using, and never in its place. "Close that" closes the one that
   was last touched or opened.
 - "Stop" ends a timer that rings. The doorbell goes quiet and stays on the screen, with its picture.
 - The volume is only that of what plays. Timers and the doorbell keep theirs.
 - When nothing plays on the hub, "pause" and "turn it up" are for a speaker in the room.
+- When several recipes fit, they are on the screen, and you are asked which. Say its name, or "the second one".
+- Steps are read out to you, and amounts are those on the screen, for the servings chosen there.
 - From another room, say where: "open the calendar in the kitchen".
 
 The panel shows who is answering and what they are doing. A light along the dock comes on as soon as they

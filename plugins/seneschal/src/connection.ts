@@ -13,7 +13,7 @@ import {
 	type VoiceState,
 } from "@skyhold/sdk";
 import { SecureSocketError } from "@skyhold/sdk/secure-socket";
-import type { Answer } from "./actions";
+import type { Answer } from "./action";
 import { updatesFor } from "./offer";
 import type { Settings } from "./settings";
 import {
@@ -32,7 +32,7 @@ export interface Times {
 	/** The wait before connecting again, by attempt. */
 	backoff: (attempt: number) => number;
 	/**
-	 * The least time between two rounds of updates: up to three each, where Seneschal takes ten a
+	 * The least time between two rounds of updates: up to four each, where Seneschal takes ten a
 	 * second.
 	 */
 	betweenUpdatesMs: number;
@@ -42,7 +42,7 @@ export interface Times {
 
 export const TIMES: Times = {
 	backoff: (attempt) => Math.min(60_000, 1000 * 2 ** attempt),
-	betweenUpdatesMs: 400,
+	betweenUpdatesMs: 500,
 	answerWithinMs: 4000,
 };
 
@@ -115,6 +115,8 @@ export interface ConnectionOptions {
 	state: () => VoiceState;
 	/** Carry out a request of Seneschal's. */
 	invoke: (command: string, args: Record<string, unknown>) => Promise<Answer>;
+	/** Carry out what was offered. */
+	accept: (offer: string) => Promise<Answer>;
 	/** Seneschal says something that needs no answer. */
 	notice: (method: string, params: Record<string, unknown>) => void;
 	/** The connection is gone, and with it whatever was going on. */
@@ -144,7 +146,7 @@ export class Connection {
 
 	async connect(): Promise<void> {
 		if (this.stopped) return;
-		const { ctx, settings, token, invoke, notice } = this.o;
+		const { ctx, settings, token, invoke, accept, notice } = this.o;
 		const hello = this.o.hello();
 		let surface: Surface;
 		try {
@@ -158,6 +160,7 @@ export class Connection {
 							String(params.command),
 							(params.arguments ?? {}) as Record<string, unknown>,
 						),
+					"offer.accept": ({ id }) => accept(String(id)),
 				},
 				onNotice: notice,
 				onClose: (why) => this.lost(why),

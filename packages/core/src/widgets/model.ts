@@ -2,6 +2,7 @@
  * The widget service's data (design 4.2, 8.1, ADR-015, ADR-024): widget instances, the edit and
  * resume state, layout settings, and the arguments and results of opening a widget.
  */
+import type { VoiceOpened } from "@skyhold/sdk";
 import type { CallContext } from "../commands/registry";
 import type {
 	CurrentLayout,
@@ -85,26 +86,48 @@ export interface OpenArgs {
 	configured?: string;
 	target?: { targetId?: string; zone?: OpenableZone; bandId?: string };
 	fresh?: boolean;
-	/** Recipe widget: a `recipes` id or a recipe name (Mealie plugin D6). */
+	/** Recipes: a `recipes` id or a recipe name (Mealie plugin D6). */
 	recipe?: string;
-	/** Recipe widget: a meal of today's plan, `today:<meal>` (Mealie plugin D6). */
+	/**
+	 * Recipes: a meal of today's plan, `today:<meal>` (Mealie plugin D6). With `recipe`, that one of
+	 * the meal's recipes.
+	 */
 	meal?: string;
+	/** Recipes: words to search for; opens on what is found. */
+	search?: string;
+	/** Lists: the id of a list. */
+	list?: string;
+}
+
+/** `widget.open` arguments that belong to some types of app, rather than to placement. */
+export const TYPE_ARGS = ["recipe", "meal", "search", "list"] as const;
+export type TypeArg = (typeof TYPE_ARGS)[number];
+
+/** What an app opens on, worked out from the arguments of its type. */
+export interface Opening extends VoiceOpened {
+	/** The app's snapshot, given the one it has. */
+	snapshot(before: unknown): unknown;
 }
 
 /**
- * Turns a widget type's own `widget.open` arguments (for example `recipe`) into the snapshot
- * the new instance starts from. Throws a `CommandError` when they name nothing.
+ * How a type of app reads its own `widget.open` arguments. `configured` is always given. Throws a
+ * `CommandError` when they name nothing.
  */
-export type OpenResolver = (
-	args: OpenArgs,
-	ctx: CallContext,
-) => Promise<unknown>;
+export interface OpenResolver {
+	takes: readonly TypeArg[];
+	resolve(
+		args: OpenArgs & { configured: string },
+		ctx: CallContext,
+	): Promise<Opening> | Opening;
+}
 
 export interface OpenResult {
 	widgetId: string;
 	bandId: string;
 	resumed: boolean;
 	replaced: string[];
+	/** What it opened on, when it was told. */
+	opened?: VoiceOpened;
 }
 
 /** A layout the administrator set as the one Reset to default puts back, instead of the shipped one. */

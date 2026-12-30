@@ -36,9 +36,11 @@ import {
 	IdleService,
 	type IdlePolicy,
 } from "./services/idle";
-import { ListsService } from "./services/lists";
+import { ListsOpener, ListsService } from "./services/lists";
 import { TimerSuggestions } from "./services/timer-suggestions";
 import { RecipeOpener } from "./services/recipes";
+import { OpenRecipe } from "./services/open-recipe";
+import { ResultsService } from "./services/results";
 import {
 	AlarmRinger,
 	DEFAULT_ALARM_RING_POLICY,
@@ -499,10 +501,20 @@ export class Core {
 		this.suggestions.registerCommands(this.commands);
 		this.plugins.onTimerSuggestion = (instanceId, params) =>
 			this.suggestions.suggest(instanceId, params);
+		const sourcesOf = (configured: string) =>
+			this.configuredWidgets.resolve(configured);
 		this.widgets.setOpenResolver(
 			"recipes",
-			new RecipeOpener(this.capabilities, this.queries).resolve,
+			new RecipeOpener(this.capabilities, this.queries, this.clock, sourcesOf),
 		);
+		const lists = new ListsOpener(this.capabilities, sourcesOf);
+		this.widgets.setOpenResolver("lists", lists);
+		const recipe = new OpenRecipe(this.state, this.widgets, this.queries);
+		recipe.registerCommands(this.commands);
+		this.queries.onAnswer = (query, result) => recipe.learn(query, result);
+		this.suggestions.appShowing = (id) => recipe.showing(id);
+		const results = new ResultsService(this.state, this.widgets);
+		results.registerCommands(this.commands);
 		this.photos = new PhotosService(
 			this.state,
 			this.clock,
@@ -625,6 +637,9 @@ export class Core {
 			plugins: this.plugins,
 			widgets: this.widgets,
 			media,
+			recipe,
+			results: () => results.current(),
+			lists: (configured) => lists.shownBy(configured),
 			sounding: () => ({
 				timers: this.alarmRinger.ringingTimers(),
 				notifications: notificationSounds(),

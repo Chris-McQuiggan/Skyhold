@@ -67,6 +67,25 @@ describe("Lists widget", () => {
 		core.stop();
 	});
 
+	it("is on the list that is chosen, by touch or by voice", async () => {
+		const { frame, core } = await openLists();
+		const title = () => frame().get(".lists__title").text();
+		expect(title()).toBe("Shopping");
+		const tab = frame()
+			.findAll('[role="tab"]')
+			.find((b) => b.text() === "Jobs")!;
+		await tab.trigger("click");
+		await settle();
+		expect(title()).toBe("Jobs");
+		await core.widgets.openWithArgs(
+			{ type: "lists", list: "dev/shopping" },
+			{ channel: "voice", source: "voice:test" },
+		);
+		await settle();
+		expect(title()).toBe("Shopping");
+		core.stop();
+	});
+
 	it("shows a read-only list without editing controls", async () => {
 		const { frame, core } = await openLists(true);
 		await buttonByText(frame() as never, "Jobs").trigger("click");

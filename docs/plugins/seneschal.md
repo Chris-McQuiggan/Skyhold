@@ -17,9 +17,10 @@ rules. Each works without the other.
 
 ## Status
 
-Approved. The first two of its [phases](#phases) are built: pairing; by voice, apps, what plays on the hub,
-its volume, and "stop" for whatever sounds; and on the panel, who is answering, what was heard and what is
-said. Voice and the avatar may ship in any release and do not hold up v1 (design 12). The decisions are in:
+Approved. Three of its [phases](#phases) are built: pairing; by voice, apps, what plays on the hub, its
+volume, "stop" for whatever sounds, recipes, lists and the timers that the panel offers; and on the panel, who
+is answering, what was heard and what is said. Voice and the avatar may ship in any release and do not hold up
+v1 (design 12). The decisions are in:
 
 - [ADR-047](../adr/ADR-047-voice-through-a-plugin.md): how voice reaches the core;
 - [ADR-048](../adr/ADR-048-voice-satellite-on-the-hub.md): the hub's own microphone, which works with
@@ -27,10 +28,10 @@ said. Voice and the avatar may ship in any release and do not hold up v1 (design
 - [ADR-049](../adr/ADR-049-one-timer-source.md): where timers live;
 - [ADR-050](../adr/ADR-050-reading-web-app-results.md): choosing from a web app's results.
 
-Seneschal has no release yet. The plugin was tried on 29 December 2026 with Seneschal's `dev` branch and a
-real Home Assistant, on a development machine, with typed requests and with a stand-in satellite that is told
-what it heard. Real speech, a real satellite and the hub's hardware are
-[still to be checked](../qualification/voice.md).
+Seneschal has no release yet. The plugin was tried on 29 and 30 December 2026 with Seneschal's `dev` branch
+and a real Home Assistant, on a development machine, with typed requests and with a stand-in satellite that is
+told what it heard. Recipes and lists were tried with typed requests and a real Mealie. Real speech, a real
+satellite and the hub's hardware are [still to be checked](../qualification/voice.md).
 
 ## Manifest summary
 
@@ -48,8 +49,8 @@ what it heard. Real speech, a real satellite and the hub's hardware are
 ### What voice can do
 
 Each command needs opening to the `voice` channel, and an administrator's grant. The plugin offers
-Seneschal only those that have both. "New" marks what the core does not have yet. Apps, sound and alarms are
-built; timers, recipes, lists and searching follow in [later phases](#phases).
+Seneschal only those that have both. "New" marks what the core does not have yet: searching in other apps than
+Recipes, and playing what was found, which follow in [a later phase](#phases). The rest is built.
 
 The second column is Seneschal's name for the request. Its sentences, and many more ways of saying each,
 are [in its guide](https://github.com/Chris-McQuiggan/Seneschal/blob/dev/protocol/surface/README.md#what-any-display-may-do).
@@ -103,27 +104,44 @@ does, it stops what plays on the hub, and with nothing playing here either it go
 
 #### Recipes
 
-| Someone says                                 | Seneschal asks for                     | Command                           | Notes                                                                              |
-| -------------------------------------------- | -------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------- |
-| "Open the lasagne recipe"                    | `core.recipe.open`                     | `widget.open` with `recipe`       | Exists. If a few match, the assistant asks which. If many do, they are shown       |
-| "Open tonight's dinner"                      | `core.meal.open`                       | `widget.open` with `meal`         | Exists                                                                             |
-| "Show me lasagne recipes"                    | `core.recipe.search`                   | `widget.open` with `search` (new) | The Recipes app, with the results                                                  |
-| "Next step", "go back a step"                | `core.recipe.next`, `core.recipe.back` | `recipe.step` (new)               | Moves the panel and reads the step aloud. Starts cooking if it has not             |
-| "Next", "go back"                            | `core.screen.next`, `core.screen.back` | `recipe.step` (new)               | The same, while a recipe is open. Otherwise the request goes on to what plays here |
-| "Read that step again", "what do I do now?"  | `core.recipe.read`                     | `recipe.read` (new)               | The step on screen. "Say that again" repeats the assistant's last reply            |
-| "Read me the ingredients", "… for this step" | `core.recipe.ingredients`              | `recipe.read` (new)               | Of the open recipe, scaled as it is on screen. If another is named, passed on      |
-| "How much butter do I need?"                 | `core.recipe.amount`                   | `recipe.read` (new)               | The same, for one ingredient                                                       |
+| Someone says                                                 | Seneschal asks for                     | Command                      | Notes                                                                                                                           |
+| ------------------------------------------------------------ | -------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| "Open the lasagne recipe", "how do I make a fish pie?"       | `core.recipe.open`                     | `widget.open` with `recipe`  | If several match, they are on the screen, and up to ten are asked about. A recipe that is not there is passed on                |
+| "Open tonight's dinner", "what's for lunch?"                 | `core.meal.open`                       | `widget.open` with `meal`    | At the planned servings. With several dishes, it asks which                                                                     |
+| "Show me lasagne recipes", "what can I make with leeks?"     | `core.recipe.search`                   | `widget.open` with `search`  | The Recipes app, with [what is found](#finding-a-recipe)                                                                        |
+| "Open the second one", "the chicken one"                     | `core.item.open`                       | `results.open`               | Of the recipes listed, whether they were asked for by voice or by touch                                                         |
+| "Next step", "go back a step"                                | `core.recipe.next`, `core.recipe.back` | `recipe.step`                | Moves the panel and reads the step aloud. Starts cooking if it has not                                                          |
+| "Next", "go back"                                            | `core.screen.next`, `core.screen.back` | `recipe.step`                | The same, while a recipe is open. Otherwise the request goes on to what plays here                                              |
+| "Go to step three", "start the recipe again"                 | `core.recipe.go`                       | `recipe.step`                | The same, for a step by its number                                                                                              |
+| "Read that step again", "what do I do now?", "start cooking" | `core.recipe.read`                     | `recipe.read`, `recipe.step` | The step on screen, or the first one when nobody cooks from the recipe yet. "Say that again" repeats the assistant's last reply |
+| "Read me the ingredients", "… for this step"                 | `core.recipe.ingredients`              | `recipe.read`                | Of the open recipe, scaled as it is on screen. If another is named, passed on                                                   |
+| "How much butter do I need?"                                 | `core.recipe.amount`                   | `recipe.read`                | The same, for one ingredient. Used in several parts of the recipe, it is read for each                                          |
+
+"Open the lasagne" and "what's for dinner?" may be for the home. Seneschal asks the panel for these only when
+Home Assistant and its own skills do not understand them.
+
+##### Finding a recipe
+
+- **By name,** a recipe is the one called just that, else every one with all the words in its name: "pie" is
+  each of the pies. One and several of a thing are the same, and "lasagna" finds the lasagne.
+- **A search** also looks in the description, the tags and categories, and what goes into the dish. Those with the
+  words in their names come first ([how Mealie is asked](mealie.md#searching)).
+- **Mealie has 2.5 seconds** for a search. After that the app opens all the same, the assistant says that it is
+  still looking, and what is found appears when it is there.
+- **Back,** by touch, leads from a recipe to the list it was chosen from.
+- **A recipe that somebody was in the middle of** comes back at its step and with its ticks when it is opened
+  again within 3 hours, also when another one was opened in between.
 
 #### Lists and searching
 
-| Someone says                                   | Seneschal asks for | Command                                      | Notes                                                                                |
-| ---------------------------------------------- | ------------------ | -------------------------------------------- | ------------------------------------------------------------------------------------ |
-| "Show me the shopping list"                    | `core.list.open`   | `widget.open` with `list` (new)              | The Lists app on that list. "What's on it" is Home Assistant's, which reads it out   |
-| "Look for bike repairs on YouTube"             | `core.search`      | `widget.open` with `search` (new)            | YouTube's own results page, in the YouTube app of [the person who asked](#who-asked) |
-| "Search the music for Abba"                    | `core.search`      | `widget.open` with `search` (new)            | The Music app, with results from Music Assistant                                     |
-| "Search the audiobooks for Emma"               | `core.search`      | `widget.open` with `search` (new)            | The Listen app of [the person who asked](#who-asked)                                 |
-| "Play the second one", "play the Halfords one" | `core.item.open`   | `results.open` (new)                         | Of the results on screen: plays a YouTube video, opens anything else                 |
-| "Play a video about punctures"                 | `core.search.play` | `widget.open` with `search` and `play` (new) | Searches, then plays the first video. The reply names it                             |
+| Someone says                                                | Seneschal asks for | Command                                      | Notes                                                                                                  |
+| ----------------------------------------------------------- | ------------------ | -------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| "Show me the shopping list", "what's on the shopping list?" | `core.list.open`   | `widget.open` with `list`                    | The Lists app on that list. The second only when neither Home Assistant nor a skill reads the list out |
+| "Look for bike repairs on YouTube"                          | `core.search`      | `widget.open` with `search` (new)            | YouTube's own results page, in the YouTube app of [the person who asked](#who-asked)                   |
+| "Search the music for Abba"                                 | `core.search`      | `widget.open` with `search` (new)            | The Music app, with results from Music Assistant                                                       |
+| "Search the audiobooks for Emma"                            | `core.search`      | `widget.open` with `search` (new)            | The Listen app of [the person who asked](#who-asked)                                                   |
+| "Play the second one", "play the Halfords one"              | `core.item.open`   | `results.open`                               | Of the results on screen: plays a YouTube video (new), opens anything else                             |
+| "Play a video about punctures"                              | `core.search.play` | `widget.open` with `search` and `play` (new) | Searches, then plays the first video. The reply names it                                               |
 
 A search shows results and plays nothing unless asked to. YouTube's results are read from its page as a
 screen reader would ([ADR-050](../adr/ADR-050-reading-web-app-results.md)); if that fails, they are
@@ -269,43 +287,43 @@ in the same way, when the panel shows them.
 
 ### Names
 
-| List         | What is in it                                                                                                                                        |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app`        | Every app in **Apps**, by its name on screen. Skyhold's own apps also have their English name, since Seneschal understands only English so far       |
-| `search_app` | The apps that can be searched                                                                                                                        |
-| `list`       | The lists in the Lists app                                                                                                                           |
-| `recipe`     | Any words: Skyhold looks recipes up in Mealie itself                                                                                                 |
-| `item`       | What is on screen to choose from, in the order shown, with the word for what each is ("video", "recipe"). Empty when there is nothing to choose from |
+| List         | What is in it                                                                                                                                  |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app`        | Every app in **Apps**, by its name on screen. Skyhold's own apps also have their English name, since Seneschal understands only English so far |
+| `search_app` | The apps that can be searched (new)                                                                                                            |
+| `list`       | The lists in the Lists app                                                                                                                     |
+| `recipe`     | Any words: Skyhold looks recipes up in Mealie itself                                                                                           |
+| `item`       | What is on screen to choose from, by name, in the order shown. Empty when there is nothing to choose from                                      |
 
 ### Carrying out a request
 
 The plugin turns `command.invoke` into a Skyhold command request on the `voice` channel. The core
 checks the arguments, the exposure and the grant, exactly as for any other channel. Seneschal's own
-view of what is available is never relied on. An answer is due within 5 seconds, so a slow search
-opens the app first and says so.
+view of what is available is never relied on. An answer is due within 5 seconds, so a [slow
+search](#finding-a-recipe) opens the app first and says so.
 
-| What happened                                       | Answer                                                                                                                                              |
-| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| It was done                                         | `done`, with the [type](#replies) and its facts                                                                                                     |
-| The hub has nothing to do with it now               | `passed`: "pause" with nothing playing, "next" with no recipe open. Seneschal tries its other skills and Home Assistant                             |
-| Several things fit                                  | `ask`, naming up to ten. The assistant asks, and sends the request again with the one chosen                                                        |
-| The panel says no, or something it needs is missing | `refused`, with the type: someone is using the screen, no such recipe, nothing after this song, Mealie does not answer. The request goes no further |
+| What happened                                                     | Answer                                                                                                                                                                |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| It was done                                                       | `done`, with the [type](#replies) and its facts                                                                                                                       |
+| The hub has nothing to do with it now, or not with what was named | `passed`: "pause" with nothing playing, "next" with no recipe open, a recipe that Mealie does not have. Seneschal tries its other skills and Home Assistant           |
+| Several things fit                                                | `ask`, naming up to ten. The assistant asks, and sends the request again with the one chosen                                                                          |
+| The panel says no, or something it needs is missing               | `refused`, with the type: someone is using the screen, no such step, nothing after this song, Mealie does not answer for the open recipe. The request goes no further |
 
 ### Replies
 
 Seneschal's characters each word a reply in their own way. They have words for everything in the tables
 [above](#what-voice-can-do), so for those Skyhold names only the **type** and gives its **facts**.
 [Seneschal's guide](https://github.com/Chris-McQuiggan/Seneschal/blob/dev/protocol/surface/README.md#replies)
-lists every type and its facts, also with [#110](https://github.com/Chris-McQuiggan/Seneschal/pull/110).
+lists every type and its facts.
 
 | About     | Types                                                                                                                                                                                                                                                                                                                                                                                 |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Apps      | `core.app.opened`, `core.app.closed`, `core.app.none_open`, `core.app.not_open`, `core.app.unknown`, `core.list.opened`                                                                                                                                                                                                                                                               |
 | Searching | `core.search.shown`, `core.search.running`, `core.search.nothing`, `core.video.playing`                                                                                                                                                                                                                                                                                               |
-| Recipes   | `core.recipe.opened`, `core.recipe.unknown`, `core.recipe.none_open`, `core.recipe.step`, `core.recipe.first_step`, `core.recipe.last_step`, `core.recipe.ingredients`, `core.recipe.no_ingredient`, `core.meal.none`                                                                                                                                                                 |
+| Recipes   | `core.recipe.opened`, `core.recipe.unknown`, `core.recipe.none_open`, `core.recipe.another_open`, `core.recipe.step`, `core.recipe.first_step`, `core.recipe.last_step`, `core.recipe.no_such_step`, `core.recipe.no_steps`, `core.recipe.ingredients`, `core.recipe.no_ingredient`, `core.recipe.no_ingredients`, `core.meal.none`, `core.meal.no_recipe`                            |
 | Sound     | `core.media.stopped`, `core.media.nothing_playing`, `core.media.nothing_paused`, `core.media.cannot_skip` (what plays has no next or previous that the hub can reach), `core.screen.no_more` (nothing to skip to), `core.volume.not_muted`, `core.sound.stopped` (a timer, which is gone), `core.sound.silenced` (an alert, which stays on the screen), `core.sound.nothing_sounding` |
 | Timers    | `core.timer.started`                                                                                                                                                                                                                                                                                                                                                                  |
-| The panel | `core.screen.in_use`, `core.screen.confirm` (someone must agree on the panel), `core.service.unreachable`                                                                                                                                                                                                                                                                             |
+| The panel | `core.screen.in_use`, `core.screen.gone` (what was asked for was there a moment before), `core.screen.confirm` (someone must agree on the panel), `core.service.unreachable`                                                                                                                                                                                                          |
 
 Pausing, carrying on, skipping, muting and the volume need no type: the character says what it says of a
 speaker that did the same. Going to the main screen needs none either, since the panel shows it.
@@ -320,33 +338,36 @@ speaker that did the same. Going to the main screen needs none either, since the
   | `skyhold.not_allowed` | A grant was taken away a moment before |
 
 - A recipe's steps and ingredients are facts, to be read exactly. A character may add words around
-  them and must not reword a quantity, a time or a temperature.
+  them and must not reword a quantity, a time or a temperature. The panel sends them as it shows them, and
+  Seneschal says amounts in full: "1½ tbsp" as "one and a half tablespoons".
 - A reply names what was found ("Opening vegetable lasagne"), so that a mishearing is obvious.
 
 ### What leaves the panel
 
 Seneschal is told what it needs to understand a request and answer it, and no more.
 
-| When                                   | What                                                                                                    |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Always, kept current                   | The names of the apps and lists, which of its commands can be used now, and the timers offered, by name |
-| While there are results to choose from | Their titles, in order, so that "the second one" works. YouTube's included                              |
-| Only in answer to a request            | The answer: a step's text, the ingredients, what was found                                              |
+| When                                              | What                                                                                                                                            |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Always, kept current                              | The names of the apps and lists, which of its commands can be used now, and the timers offered, each with its length and the name of its recipe |
+| While there are recipes or results to choose from | Their titles, in order, so that "the second one" works. YouTube's included                                                                      |
+| Only in answer to a request                       | The answer: a step's text, the ingredients, what was found                                                                                      |
 
-It is not told which app or recipe is open, calendar entries, what is on a list, photos, messages, or what is
-playing. A command added later says here what it sends.
+It is not told which app is open, calendar entries, what is on a list, photos, messages, or what is playing. Of
+the open recipe it is told nothing until somebody asks, except for the timer that a step offers. A command added
+later says here what it sends.
 
 ## What it needs of Skyhold
 
-What the first two phases need is built: grants checked on the `voice` channel, what the hub tells a voice
+The phases that are built have what they need: grants checked on the `voice` channel, what the hub tells a voice
 assistant and what it shows of one ([core contracts](../../packages/core/README.md#voice-assistants)), a volume
 that can be raised and lowered, skipping and muting whatever plays, playing more quietly while someone is heard
-or answered, and a connection that pins a certificate and sends a token.
+or answered, going through the open recipe, choosing from what is listed, and a connection that pins a
+certificate and sends a token.
 
-| Need                                                                             | Phase | Today                                                             |
-| -------------------------------------------------------------------------------- | ----- | ----------------------------------------------------------------- |
-| Command results with facts and, when several things fit, the choices             | 4     | A command that fails gives a code and an English sentence         |
-| For the plugin: the lists, the offered timers, the open recipe and what is found | 4, 5  | It is told of apps, and of what plays, is paused, muted or sounds |
+| Need                                                                              | Phase | Today                                                                 |
+| --------------------------------------------------------------------------------- | ----- | --------------------------------------------------------------------- |
+| Searching in the Music, Listen and YouTube apps, and choosing from what they show | 5     | Only the Recipes app can be opened on a search and says what it lists |
+| For the plugin: the people Seneschal knows, and whose app each is                 | 5     | Apps have no person, and the plugin does not ask who there is         |
 
 ## What it needs of Seneschal
 
@@ -393,9 +414,10 @@ has its own state in the admin remote, which never affects the connection's.
    listens or speaks.
 3. **The hub's own microphone:** [ADR-048](../adr/ADR-048-voice-satellite-on-the-hub.md), a change of its own
    that needs no plugin and may come first. It uses the same element.
-4. **Recipes, lists and offered timers:** the recipe commands, the `list` argument, and accepting a timer.
+4. **Recipes, lists and offered timers** (built): opening a recipe by name, searching for some and choosing
+   from the list, cooking from the open one, the `list` argument, and accepting a timer.
    Where timers live follows [ADR-049](../adr/ADR-049-one-timer-source.md), also a change of its own.
-5. **Searching and people:** the `search` argument for Recipes, Music, Listen and YouTube, choosing from
+5. **Searching and people:** the `search` argument for Music, Listen and YouTube, choosing from
    the results, playing a video and going on to the next, and the app of the person who asked.
 6. **The avatar:** a moving character in the same element. Seneschal has it as unscheduled work, so
    it waits for that, and for a test of how smoothly a Pi 5 can draw it.
@@ -448,11 +470,18 @@ The second phase:
 - [x] With Seneschal gone, nothing is left standing as if someone still listened, with a test
 - [ ] Checked on the hub: what is said can be read from across the room, and nothing jerks
 
+The fourth phase:
+
+- [x] A step and the ingredients are read as the panel shows them, scaled, with tests
+- [x] A recipe is opened by what people call it, and asked about when several are called that, with tests
+- [x] What is listed is opened only if it is still on the screen, with a test
+- [x] A slow search opens the app and is said to go on, before Seneschal stops waiting, with tests
+- [x] Only a person starts an offered timer, and the timer keeps the recipe for resuming, with tests
+- [ ] Checked on the hub: a whole recipe is cooked by voice, with the hands never on the panel
+
 The later ones:
 
-- [ ] A step and the ingredients are read as the panel shows them, scaled, with tests
 - [ ] The person who asked chooses only between apps voice may open, and is never logged, with tests
-- [ ] A result is opened only if it is one of those on screen, with a test
 - [ ] With the display's speakers as the output, a reply after the display slept is heard in full
 - [ ] With the hub as its own satellite, a wait that nobody uses ends in time, and nobody who is speaking is
       cut off

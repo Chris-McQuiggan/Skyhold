@@ -20,7 +20,11 @@ const EVERY = [
 	"media.mute",
 	"audio.volume",
 	"timer.dismiss",
+	"timer.suggestion.accept",
 	"notify.silence",
+	"recipe.step",
+	"recipe.read",
+	"results.open",
 ];
 
 /** A source of photos, lists and calendars, so that their apps are set up. */
@@ -139,7 +143,11 @@ describe("what a voice assistant is told", () => {
 			"commands",
 			"words",
 			"apps",
+			"lists",
 			"appOpen",
+			"recipe",
+			"results",
+			"offers",
 			"media",
 			"sounding",
 		]);
@@ -156,8 +164,12 @@ describe("what a voice assistant is told", () => {
 			return rest;
 		};
 		expect(await some()).toEqual([]);
-		expect(await some("widget.open")).toEqual(["apps"]);
+		expect(await some("widget.open")).toEqual(["apps", "lists"]);
 		expect(await some("widget.close")).toEqual(["appOpen"]);
+		expect(await some("recipe.step")).toEqual(["recipe"]);
+		expect(await some("recipe.read")).toEqual(["recipe"]);
+		expect(await some("results.open")).toEqual(["results"]);
+		expect(await some("timer.suggestion.accept")).toEqual(["offers"]);
 		expect(await some("audio.volume")).toEqual(["media"]);
 		expect(await some("notify.silence")).toEqual(["sounding"]);
 		// Neither open to voice.
@@ -195,18 +207,22 @@ describe("what a voice assistant is told", () => {
 		});
 		// Hidden, glance only, or without a source: not offered.
 		expect(speaker.now()!.apps).toEqual([
-			{ id: "agenda", names: ["Diary", "Calendar"] },
-			{ id: "lists", names: ["Lists"] },
-			{ id: "draw", names: ["Draw"] },
-			{ id: "sam", names: ["Sam's photos"] },
+			{ id: "agenda", type: "agenda", names: ["Diary", "Calendar"] },
+			{ id: "lists", type: "lists", names: ["Lists"] },
+			{ id: "draw", type: "draw", names: ["Draw"] },
+			{ id: "sam", type: "photos", names: ["Sam's photos"] },
 		]);
 		core.settings.update({ locale: "de-DE" });
 		await settle();
 		expect(speaker.now()!.apps).toEqual([
-			{ id: "agenda", names: ["Diary", "Kalender", "Calendar"] },
-			{ id: "lists", names: ["Listen", "Lists"] },
-			{ id: "draw", names: ["Malen", "Draw"] },
-			{ id: "sam", names: ["Sam's photos"] },
+			{
+				id: "agenda",
+				type: "agenda",
+				names: ["Diary", "Kalender", "Calendar"],
+			},
+			{ id: "lists", type: "lists", names: ["Listen", "Lists"] },
+			{ id: "draw", type: "draw", names: ["Malen", "Draw"] },
+			{ id: "sam", type: "photos", names: ["Sam's photos"] },
 		]);
 		core.stop();
 	});

@@ -7,9 +7,7 @@ import {
 	PluginError,
 	type PlanEntry,
 	type Recipe,
-	type RecipeFilter,
 	type RecipesState,
-	type RestQuery,
 } from "@skyhold/sdk";
 import type { DiskCache } from "@skyhold/sdk/disk-cache";
 import type { Connection } from "./connection";
@@ -24,6 +22,7 @@ import {
 	type MRecipe,
 	type MRecipeSummary,
 } from "./mapping";
+import { searchRecipes, type Found, type SearchParams } from "./search";
 
 type Organiser = { id: string; name: string; recipeCount?: number };
 
@@ -146,55 +145,8 @@ export class Recipes {
 		return raw;
 	}
 
-	async search(
-		params: RecipeFilter & { cursor?: string; limit?: number },
-	): Promise<{
-		items: ReturnType<typeof recipeSummary>[];
-		next?: string;
-		total?: number;
-	}> {
-		const { conn } = this;
-		const page = Math.max(1, Number(params.cursor ?? 1) || 1);
-		const filters: string[] = [];
-		if (params.maxTotalMinutes)
-			filters.push(
-				`totalTimeSeconds > 0 AND totalTimeSeconds <= ${Math.round(params.maxTotalMinutes * 60)}`,
-			);
-		if (params.favourites) {
-			const favs = await conn.call("Reading favourites", (a) =>
-				a.get<{ ratings: Array<{ recipeId: string; isFavorite: boolean }> }>(
-					"/api/users/self/favorites",
-				),
-			);
-			const ids = favs.ratings
-				.filter((r) => r.isFavorite)
-				.map((r) => r.recipeId);
-			if (ids.length === 0) return { items: [], total: 0 };
-			filters.push(`id IN [${ids.map((id) => JSON.stringify(id)).join(", ")}]`);
-		}
-		const query: RestQuery = {
-			page,
-			perPage: params.limit ?? 24,
-			orderBy: "name",
-			orderDirection: "asc",
-			search: params.text?.trim() || undefined,
-			categories: params.category ? [params.category] : undefined,
-			tags: params.tag ? [params.tag] : undefined,
-			tools: params.tool ? [params.tool] : undefined,
-			cookbook: params.cookbook,
-			households: conn.households(),
-			queryFilter: filters.length ? filters.join(" AND ") : undefined,
-		};
-		const result = await conn.call("Searching recipes", (a) =>
-			a.get<MPage<MRecipeSummary>>("/api/recipes", query),
-		);
-		return {
-			items: result.items.map(recipeSummary),
-			total: result.total,
-			...(result.page < result.total_pages
-				? { next: String(result.page + 1) }
-				: {}),
-		};
+	search(params: SearchParams): Promise<Found> {
+		return searchRecipes(this.conn, params);
 	}
 
 	/** Recently made and recently added recipes. */

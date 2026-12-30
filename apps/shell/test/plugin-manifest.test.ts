@@ -51,6 +51,9 @@ const settingsParser = async (id: string) =>
 const VOICE_COMMANDS = [
 	"widget.open",
 	"widget.close",
+	"results.open",
+	"recipe.step",
+	"recipe.read",
 	"layout.apply",
 	"media.play",
 	"media.pause",
@@ -59,6 +62,7 @@ const VOICE_COMMANDS = [
 	"media.previous",
 	"media.mute",
 	"audio.volume",
+	"timer.suggestion.accept",
 	"timer.dismiss",
 	"notify.silence",
 ];
@@ -389,6 +393,15 @@ describe("bundled plugin manifests", () => {
 			table[id]!.includes("voice"),
 		);
 		expect([...VOICE_COMMANDS].sort()).toEqual(open.sort());
+	});
+
+	it("has plain words for what an administrator allows a voice assistant", () => {
+		const path = join(root, "apps/admin/locales/en-GB/admin.json");
+		const { config } = JSON.parse(readFileSync(path, "utf8")) as {
+			config: { grantWords: Record<string, string> };
+		};
+		for (const id of VOICE_COMMANDS)
+			expect(config.grantWords[id.replaceAll(".", "-")], id).toBeTruthy();
 	});
 
 	it("declares the hosts each plugin contacts (ADR-035)", () => {

@@ -69,12 +69,14 @@ import {
 import {
 	DEFAULT_LAYOUT_SETTINGS,
 	MAX_SLOTS_PER_BAND,
+	TYPE_ARGS,
 	type EditState,
 	type InsertArgs,
 	type LayoutDefault,
 	type LayoutDefaultView,
 	type LayoutSettings,
 	type OpenArgs,
+	type Opening,
 	type OpenResolver,
 	type OpenResult,
 	type ResumeSnapshot,
@@ -84,9 +86,6 @@ import {
 import { misfits, scrolls, slotInfo, type Misfit } from "./zone-fit";
 
 const SWEEP_MS = 60_000;
-
-/** `widget.open` arguments that belong to one widget type rather than to placement. */
-const TYPE_ARGS = ["recipe", "meal"] as const;
 
 /** The band of an app opened over an ambient layout (ADR-015). */
 const appBandId = (zone: OpenableZone) => `app-${zone}`;
@@ -351,25 +350,39 @@ export class WidgetService {
 		this.openResolvers.set(type, resolver);
 	}
 
-	/** `widget.open` with a type's own arguments: opens fresh on the resolved snapshot. */
+	/** `widget.open`, on what the arguments of the app's own type name, if there are any. */
 	async openWithArgs(args: OpenArgs, ctx: CallContext): Promise<OpenResult> {
-		if (ctx.channel === "voice") this.requireOffered(args);
-		if (!TYPE_ARGS.some((k) => args[k] !== undefined))
-			return (
-				(ctx.channel === "voice" && this.focusOpen(args)) ||
-				this.open(args, ctx)
-			);
-		const { type } = this.openTarget(args, false);
+		const voice = ctx.channel === "voice";
+		if (voice) this.requireOffered(args);
+		const opening = await this.openingFor(args, ctx);
+		const open = () => (voice && this.focusOpen(args)) || this.open(args, ctx);
+		if (!opening) return open();
+		// In one go, so that nobody sees what it had open before.
+		return this.state.batch(() => {
+			const result = open();
+			const { snapshot, ...opened } = opening;
+			const { widgetId } = result;
+			const before = this.instances.get(widgetId)?.snapshot;
+			this.setSnapshot(widgetId, snapshot(before));
+			return { ...result, opened };
+		});
+	}
+
+	private async openingFor(
+		args: OpenArgs,
+		ctx: CallContext,
+	): Promise<Opening | undefined> {
+		const given = TYPE_ARGS.filter((k) => args[k] !== undefined);
+		if (!given.length) return undefined;
+		const { configured, type } = this.openTarget(args, false);
 		const resolver = this.openResolvers.get(type);
-		if (!resolver)
+		const other = given.find((k) => !resolver?.takes.includes(k));
+		if (!resolver || other)
 			throw new CommandError(
 				"unsupported-args",
-				`The ${type} widget takes no recipe or meal`,
+				`The ${type} app takes no ${other}`,
 			);
-		const snapshot = await resolver(args, ctx);
-		const result = this.open({ ...args, fresh: true }, ctx);
-		this.setSnapshot(result.widgetId, snapshot);
-		return result;
+		return resolver.resolve({ ...args, configured }, ctx);
 	}
 
 	/** By voice, only what Apps offers (ADR-047): never an app that is hidden or not set up. */
@@ -1300,7 +1313,7 @@ export class WidgetService {
 	}
 
 	/** The configured widget an app instance belongs to (its type's default one before ADR-029). */
-	private configuredOf(w: WidgetInstance): string {
+	configuredOf(w: WidgetInstance): string {
 		return w.configured ?? w.type;
 	}
 

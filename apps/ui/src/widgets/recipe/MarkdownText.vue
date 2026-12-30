@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /** Step and note text as limited Markdown: paragraphs, emphasis and lists, never HTML. */
+import { parseMarkdown, type Inline } from "@skyhold/sdk";
 import { computed } from "vue";
-import { parseMarkdown, type Inline } from "./model";
+import { htmlToText } from "./model";
 
 const props = defineProps<{ source: string }>();
-const blocks = computed(() => parseMarkdown(props.source));
+const blocks = computed(() => parseMarkdown(props.source, htmlToText));
 const tag = (i: Inline) => (i.strong ? "strong" : i.em ? "em" : "span");
 </script>
 

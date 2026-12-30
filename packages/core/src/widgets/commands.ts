@@ -45,8 +45,18 @@ export function registerWidgetCommands(
 			fresh: { type: "boolean" },
 			recipe: { type: "string", minLength: 1, maxLength: 300 },
 			meal: { type: "string", minLength: 1, maxLength: 40 },
+			search: { type: "string", minLength: 1, maxLength: 200 },
+			list: { type: "string", minLength: 1, maxLength: 300 },
 		}),
-		handler: (args, ctx) => widgets.openWithArgs(args, ctx),
+		handler: (args, ctx) => {
+			// MQTT keeps what it was approved for (design 4.1): a recipe or a meal.
+			if (ctx.channel === "mqtt" && (args.search ?? args.list) !== undefined)
+				throw new CommandError(
+					"invalid-args",
+					"A search or a list opens from the hub or by voice only",
+				);
+			return widgets.openWithArgs(args, ctx);
+		},
 	});
 	registry.register<
 		{ widgetId?: string; configured?: string },

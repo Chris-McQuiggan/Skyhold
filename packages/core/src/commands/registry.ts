@@ -61,13 +61,22 @@ export type CommandResult<R = unknown> =
 			message: string;
 			errors?: SchemaError[];
 	  }
-	| { status: "failed"; code: string; message: string };
+	| {
+			status: "failed";
+			code: string;
+			message: string;
+			facts?: Record<string, string | number>;
+	  };
 
-/** Throw from a handler for an expected, explainable failure (for example "zone-busy"). */
+/**
+ * Throw from a handler for an expected, explainable failure (for example "zone-busy"). `facts` are
+ * what whoever asked can say of it, such as the name of the recipe that is at its last step.
+ */
 export class CommandError extends Error {
 	constructor(
 		readonly code: string,
 		message: string,
+		readonly facts?: Record<string, string | number>,
 	) {
 		super(message);
 		this.name = "CommandError";
@@ -271,7 +280,12 @@ export class CommandRegistry {
 			return { status: "ok", value };
 		} catch (error) {
 			if (error instanceof CommandError)
-				return { status: "failed", code: error.code, message: error.message };
+				return {
+					status: "failed",
+					code: error.code,
+					message: error.message,
+					...(error.facts ? { facts: error.facts } : {}),
+				};
 			this.log.error("Command handler failed", {
 				commandId: def.commandId,
 				error,

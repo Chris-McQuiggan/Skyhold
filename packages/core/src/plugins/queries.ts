@@ -14,7 +14,8 @@
  *
  * Widgets with a source mapping (ADR-029): a query made for a widget carries its widget id. When
  * the widget's configured widget maps the capability, the query goes only to the instances it
- * resolves to, and ids of any other instance are refused with `not-allowed`.
+ * resolves to, and ids of any other instance are refused with `not-allowed`. The core gives those
+ * instances itself when it asks for an app that is not open.
  */
 import { CAPABILITY_QUERIES, project, QUERY_LIMITS } from "@skyhold/sdk";
 import type { Logger } from "../log";
@@ -79,6 +80,8 @@ export type WidgetSources = (
 
 export class QueryService {
 	private widgetSources: WidgetSources = () => undefined;
+	/** Told each answer, as its consumer gets it. */
+	onAnswer: (query: string, result: unknown) => void = () => undefined;
 
 	/** Set by the core: where each widget's mapped capabilities come from (ADR-029). */
 	setWidgetSources(sources: WidgetSources): void {
@@ -93,15 +96,16 @@ export class QueryService {
 	) {}
 
 	/**
-	 * `signal` ends the query while it is still queued, when its consumer has gone away.
-	 * `widgetId` is the widget the query is made for, added by the renderer's widget host.
+	 * `signal` ends the query while it is still queued, when its consumer has gone away. `asker` is the
+	 * widget the query is made for, added by the renderer's widget host, or the instances that an app
+	 * takes the capability from.
 	 */
 	async query(
 		capability: string,
 		query: string,
 		params: unknown,
 		signal?: AbortSignal,
-		widgetId?: string,
+		asker?: string | readonly string[],
 	): Promise<QueryOutcome> {
 		const def = CAPABILITY_QUERIES[capability];
 		if (!def || !def.queries.includes(query))
@@ -131,9 +135,7 @@ export class QueryService {
 
 		const [target] = named;
 		const mapped =
-			widgetId === undefined
-				? undefined
-				: this.widgetSources(widgetId, capability);
+			typeof asker === "string" ? this.widgetSources(asker, capability) : asker;
 		let instanceId: string | undefined;
 		if (mapped) {
 			// The widget's mapping is the boundary: never another instance (ADR-029).
@@ -221,6 +223,7 @@ export class QueryService {
 			result = def.mapRefs(query, result, (ref) =>
 				this.media.url(instanceId, ref),
 			);
+		this.onAnswer(query, result);
 		return { ok: true, result };
 	}
 

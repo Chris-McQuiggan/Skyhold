@@ -49,6 +49,7 @@
 		"unavailable": "Recipes are unavailable right now. Showing what was last loaded.",
 		"back": "Back",
 		"noResults": "No recipes found",
+		"searching": "Searching…",
 		"more": "Show more",
 		"today": "Today",
 		"nothingPlanned": "Nothing planned",

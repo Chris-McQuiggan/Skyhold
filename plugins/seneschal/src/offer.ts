@@ -1,33 +1,31 @@
 /**
  * What Seneschal is told of the hub (docs/plugins/seneschal.md, What leaves the panel): what voice
- * may do here, the names of the apps, and what there is nothing to do for now. It is not told
- * which app is open, nor what plays.
+ * may do here, the names of the apps, the lists and what is there to choose from, the timers that are
+ * offered with their recipes' names, and what there is nothing to do for now. It is not told which app
+ * is open, nor what plays.
  */
-import type { VoiceState } from "@skyhold/sdk";
-import { ACTIONS } from "./actions";
+import type { VoiceNamed, VoiceState } from "@skyhold/sdk";
+import type { Action } from "./action";
+import { ACTIONS, secondsOf } from "./actions";
 import { OWN_REPLIES } from "./text";
+import { namesOf, valuesOf } from "./values";
 
-/** Seneschal's limits on a list. */
-const MAX_VALUES = 200;
-const MAX_NAMES = 8;
-const MAX_NAME_LENGTH = 100;
+/** The most offers that Seneschal takes. */
+const MAX_OFFERS = 16;
 
-const apps = ({ apps = [] }: VoiceState) =>
-	apps
-		.map(({ id, names }) => ({
-			value: id,
-			names: names
-				.map((name) => [...name.trim()].slice(0, MAX_NAME_LENGTH).join(""))
-				.filter(Boolean)
-				.slice(0, MAX_NAMES),
-		}))
-		.filter(({ names }) => names.length)
-		.slice(0, MAX_VALUES);
+/** Whether voice may use an action here, and has the app that it is about. */
+const isOffered = ({ uses, app }: Action, { commands, apps }: VoiceState) =>
+	uses.some((id) => commands.includes(id)) &&
+	(!app || !apps || apps.some(({ type }) => type === app));
+
+const named = (things: VoiceNamed[] = []) => ({
+	values: valuesOf(things.map(({ id, name }) => ({ id, names: [name] }))),
+});
 
 /** The updates that say how things are, by method, in the order to send them. */
 export function updatesFor(state: VoiceState): Record<string, object> {
-	const offered = Object.entries(ACTIONS).filter(([, { uses }]) =>
-		uses.some((id) => state.commands.includes(id)),
+	const offered = Object.entries(ACTIONS).filter(([, action]) =>
+		isOffered(action, state),
 	);
 	return {
 		// The same commands whatever is on the screen: a change makes Seneschal compile them again.
@@ -35,7 +33,23 @@ export function updatesFor(state: VoiceState): Record<string, object> {
 			replace: true,
 			commands: offered.map(([id]) => ({ id, outcomes: OWN_REPLIES })),
 		},
-		"lists.update": { lists: { app: { values: apps(state) } } },
+		"lists.update": {
+			lists: {
+				app: { values: valuesOf(state.apps ?? []) },
+				list: named(state.lists),
+				item: named(state.results),
+				// Any words: the hub looks a recipe up itself.
+				recipe: { wildcard: offered.some(([id]) => id === "core.recipe.open") },
+			},
+		},
+		"offers.update": {
+			offers: (state.offers ?? []).slice(-MAX_OFFERS).map((offer) => ({
+				id: offer.id,
+				kind: "timer",
+				names: namesOf(offer.name === undefined ? [] : [offer.name]),
+				duration: secondsOf(offer),
+			})),
+		},
 		"commands.availability": {
 			outcomes: Object.fromEntries(
 				offered.flatMap(([id, { idle }]) => {

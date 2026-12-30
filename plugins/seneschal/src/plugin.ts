@@ -16,8 +16,15 @@ import {
 	type VoiceState,
 } from "@skyhold/sdk";
 import { getSecure } from "@skyhold/sdk/secure-socket";
-import { ACTIONS, type Answer, type Panel } from "./actions";
-import { Connection, problemOf, TIMES, type Times } from "./connection";
+import { own, refused, type Answer, type Panel } from "./action";
+import { acceptOffer, ACTIONS } from "./actions";
+import {
+	Connection,
+	problemOf,
+	TIMES,
+	type ConnectionOptions,
+	type Times,
+} from "./connection";
 import { Presence } from "./presence";
 import { parseSettings, type Settings } from "./settings";
 import {
@@ -28,7 +35,7 @@ import {
 	type Hello,
 	type Welcome,
 } from "./surface";
-import { NAMESPACE, ownKey, reason, tested } from "./text";
+import { NAMESPACE, reason, tested } from "./text";
 import packageJson from "../package.json";
 
 export const PLUGIN_ID = "seneschal";
@@ -92,7 +99,7 @@ export function createSeneschalPlugin(
 				hello: () => helloFrom(ctx.hubId, shownWith(state)),
 				times,
 				state: () => state,
-				invoke: createInvoke(ctx, () => state, times.answerWithinMs),
+				...createRequests(ctx, () => state, times.answerWithinMs),
 				notice: (method, params) => presence.receive(method, params),
 				gone: () => presence.quiet(),
 			});
@@ -132,11 +139,11 @@ function createPictures(
 }
 
 /** Carries out Seneschal's requests with the hub's commands. */
-function createInvoke(
+function createRequests(
 	ctx: PluginContext,
 	current: () => VoiceState,
 	answerWithinMs: number,
-) {
+): Pick<ConnectionOptions, "invoke" | "accept"> {
 	const ask: Panel["ask"] = async (commandId, args) => {
 		const result = await ctx.voice.invoke(commandId, args);
 		if (result.status !== "ok")
@@ -151,32 +158,47 @@ function createInvoke(
 			});
 		return result;
 	};
-	return async (
-		command: string,
-		args: Record<string, unknown>,
-	): Promise<Answer> => {
+	const panel = (): Panel => {
 		const state = current();
-		const action = Object.hasOwn(ACTIONS, command)
-			? ACTIONS[command]
-			: undefined;
-		if (!action) throw new Error(`No command ${command}`);
-		const panel: Panel = {
+		return {
 			state,
 			nameOf: (id) => state.apps?.find((app) => app.id === id)?.names[0],
 			ask,
 		};
-		let late: ReturnType<typeof setTimeout> | undefined;
-		const answer = action.run(args, panel).catch((error: unknown): Answer => {
+	};
+	/** What comes of a request, or `late` when Seneschal can wait no longer for that. */
+	const inTime = (
+		request: string,
+		answer: Promise<Answer>,
+		late: () => Answer = () => ({ status: "shown" }),
+	): Promise<Answer> => {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const slow = new Promise<Answer>((resolve) => {
+			timer = setTimeout(() => resolve(late()), answerWithinMs);
+		});
+		const safe = answer.catch((error: unknown): Answer => {
 			ctx.log("warn", "A request by voice failed", {
-				command,
+				request,
 				error: (error as Error).message,
 			});
-			return { status: "refused", outcome: ownKey("failed") };
+			return refused(own("failed"));
 		});
-		const slow = new Promise<Answer>((resolve) => {
-			late = setTimeout(() => resolve({ status: "shown" }), answerWithinMs);
-		});
-		return Promise.race([answer, slow]).finally(() => clearTimeout(late));
+		return Promise.race([safe, slow]).finally(() => clearTimeout(timer));
+	};
+	return {
+		invoke: async (command, args) => {
+			const action = Object.hasOwn(ACTIONS, command)
+				? ACTIONS[command]
+				: undefined;
+			if (!action) throw new Error(`No command ${command}`);
+			const at = panel();
+			return inTime(
+				command,
+				action.run(args, at),
+				action.late && (() => action.late!(args, at)),
+			);
+		},
+		accept: (offer) => inTime("offer.accept", acceptOffer(offer, panel())),
 	};
 }
 

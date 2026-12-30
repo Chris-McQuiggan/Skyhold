@@ -9,6 +9,7 @@ import type {
 	MShoppingItem,
 	MShoppingList,
 } from "../src/mapping";
+import { meets } from "./fake-filter";
 
 export const TOKEN = "test-token-not-real";
 
@@ -247,12 +248,12 @@ const json = (body: unknown, status = 200) =>
 		status,
 		headers: { "content-type": "application/json" },
 	});
-const page = <T>(items: T[]) => ({
-	page: 1,
-	per_page: items.length,
+const page = <T>(items: T[], number = 1, perPage = items.length) => ({
+	page: number,
+	per_page: perPage,
 	total: items.length,
-	total_pages: 1,
-	items,
+	total_pages: Math.ceil(items.length / perPage) || 1,
+	items: items.slice((number - 1) * perPage, number * perPage),
 	next: null,
 	previous: null,
 });
@@ -308,14 +309,17 @@ export function fakeMealie(): FakeMealie {
 				);
 			if (path === "/api/households/mealplans") return json(page(plan));
 			if (path === "/api/recipes" && method === "GET") {
-				const text = url.searchParams.get("search")?.toLowerCase();
-				let found = recipes.filter(
-					(r) => !text || r.name.toLowerCase().includes(text),
+				const asked = (name: string) => url.searchParams.get(name) ?? "";
+				const text = asked("search").toLowerCase();
+				const filter = asked("queryFilter");
+				const found = recipes
+					.filter((r) => r.name.toLowerCase().includes(text))
+					.filter((r) => !filter || meets(r, filter));
+				if (asked("orderBy") === "name")
+					found.sort((a, b) => a.name.localeCompare(b.name));
+				return json(
+					page(found, Number(asked("page")), Number(asked("perPage"))),
 				);
-				const filter = url.searchParams.get("queryFilter") ?? "";
-				const ids = /id IN \[(.*)\]/.exec(filter)?.[1];
-				if (ids) found = found.filter((r) => ids.includes(r.id));
-				return json(page(found));
 			}
 			if ((m = /^\/api\/recipes\/([^/]+)$/.exec(path))) {
 				const r = recipes.find((x) => x.id === m![1] || x.slug === m![1]);

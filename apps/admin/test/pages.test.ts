@@ -832,7 +832,7 @@ describe("connection and keys on an instance's card (ADR-031, ADR-035)", () => {
 			expect(access.get("[data-voice]").text()).toContain("visitors");
 			expect(access.text()).toContain("Nothing is ticked");
 			expect(access.findAll(".grant label").map((l) => l.text())).toEqual([
-				"Open an app",
+				"Open an app, a recipe or a list",
 				"Pause what is playing",
 				"Mute what is playing, and turn its sound on again",
 			]);

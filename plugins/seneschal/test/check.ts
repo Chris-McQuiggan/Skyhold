@@ -111,9 +111,38 @@ export interface Said {
 	outcome?: string;
 	facts?: Record<string, unknown>;
 }
+export interface Value {
+	value: string;
+	names: string[];
+}
+/** The answer to a request, as it came. */
+export interface Answer extends Said {
+	status: string;
+	argument?: string;
+	choices?: Value[];
+}
 
-export const ACTIONS = new Map(common.actions.map((a) => [a.id, a]));
-const REPLIES = new Map(common.replies.map((r) => [r.key, r]));
+interface Reply {
+	key: string;
+	facts?: Record<string, { type: string; optional?: boolean }>;
+}
+interface Action {
+	id: string;
+	arguments?: Record<string, string>;
+}
+export const ACTIONS = new Map(
+	(common.actions as Action[]).map((a) => [a.id, a]),
+);
+const REPLIES = new Map((common.replies as Reply[]).map((r) => [r.key, r]));
+
+/** Names that the characters can say, and people too. */
+export const nameProblems = (values: Value[]) =>
+	values
+		.filter(
+			({ names }) =>
+				!names.length || names.some((n) => !n.trim() || n.length > 100),
+		)
+		.map(({ value }) => `${value} has a name that will not do`);
 
 /** One of Seneschal's own requests, by its id alone; and outcomes in the client's namespace. */
 export function commandProblems({ id, outcomes = [], ...more }: Command) {
@@ -133,22 +162,57 @@ export function commandProblems({ id, outcomes = [], ...more }: Command) {
 	];
 }
 
-/** An outcome that the characters can word, with exactly the facts it has. */
+const isWord = (value: unknown) => typeof value === "string" && value !== "";
+/** What each kind of fact may be. */
+const FACTS: Record<string, (value: unknown) => boolean> = {
+	text: isWord,
+	count: (v) => Number.isInteger(v) && Number(v) >= 0,
+	duration: (v) => typeof v === "number" && v > 0,
+	list: (v) =>
+		Array.isArray(v) && v.length > 0 && v.length <= 100 && v.every(isWord),
+};
+
+/** An outcome that the characters can word, with the facts it has. */
 export function saidProblems(command: Command, { outcome, facts = {} }: Said) {
 	if (outcome === undefined)
 		return Object.keys(facts).length ? [`${command.id}: facts of nothing`] : [];
-	const reply = REPLIES.get(outcome);
 	const own = command.outcomes?.find((o) => o.key === outcome);
-	const has = reply?.facts ?? own?.facts ?? (own || reply ? {} : undefined);
-	if (!has) return [`${command.id}: nobody has words for ${outcome}`];
-	const wanted = Object.keys(has).sort().join();
-	const given = Object.keys(facts).sort().join();
+	const has: NonNullable<Reply["facts"]> =
+		REPLIES.get(outcome)?.facts ??
+		Object.fromEntries(
+			Object.entries(own?.facts ?? {}).map(([name, type]) => [name, { type }]),
+		);
+	if (!own && !REPLIES.has(outcome))
+		return [`${command.id}: nobody has words for ${outcome}`];
 	return [
-		...(wanted === given
-			? []
-			: [`${outcome} has the facts "${given}", not "${wanted}"`]),
+		...Object.entries(has)
+			.filter(([name, { optional }]) => !optional && !(name in facts))
+			.map(([name]) => `${outcome} has no ${name}`),
 		...Object.entries(facts)
-			.filter(([, value]) => value === "" || value === undefined)
-			.map(([name]) => `${outcome} has an empty ${name}`),
+			.filter(([name, value]) => !FACTS[has[name]?.type ?? ""]?.(value))
+			.map(([name]) => `${outcome} has a bad ${name}`),
+	];
+}
+
+/** All that is wrong with the answer to a request: also a question that nobody can answer. */
+export function answerProblems(command: Command, answer: Answer) {
+	const { status, argument, choices = [] } = answer;
+	const problems = [
+		...schemaProblems("CommandResult", answer),
+		...saidProblems(command, answer),
+	];
+	if (status !== "ask")
+		return argument === undefined && !choices.length
+			? problems
+			: [...problems, `${command.id} asks without asking`];
+	const takes = ACTIONS.get(command.id)?.arguments?.[argument ?? ""];
+	return [
+		...problems,
+		...(takes?.startsWith("string") ? [] : [`It takes no ${argument}`]),
+		...(choices.length > 1 ? [] : [`${command.id} asks about one thing`]),
+		...(new Set(choices.map((c) => c.value)).size === choices.length
+			? []
+			: [`${command.id} asks about the same thing twice`]),
+		...nameProblems(choices),
 	];
 }
