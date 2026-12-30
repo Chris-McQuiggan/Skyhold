@@ -44,8 +44,10 @@ import {
 } from "./mapping";
 import { changedPublisher } from "./publish";
 import { transitStatus, type UnrecognisedTransitState } from "./transit";
+import { Registries, REGISTRY_KINDS } from "./registries";
 import { parseSettings, type HaSettings } from "./settings";
-import { actionFor, entityInfos, type RegistryEntry } from "./entities";
+import { actionFor, entityInfos } from "./entities";
+import { Following } from "./following";
 import type { EntityInfo } from "@skyhold/sdk";
 import {
 	cameraInfos,
@@ -60,7 +62,7 @@ import {
 	type HaTodoItem,
 	type TodoListInput,
 } from "./todo";
-import { TimerLists, type HaDevice, type HaTimerEvent } from "./timers";
+import { TimerLists, type HaTimerEvent } from "./timers";
 import packageJson from "../package.json";
 
 /** The plugin's version: its package.json `version` (ADR-035). */
@@ -121,44 +123,65 @@ async function fetchStill(
 
 /** Entities as last published, for checking routed calls. */
 let published = new Map<string, EntityInfo>();
-const registry = new Map<string, RegistryEntry>();
-const areas = new Map<string, string>();
 
 /** To-do lists by entity id, as last pushed by Home Assistant. */
 const todoLists = new Map<string, TodoListInput>();
 
 let context: PluginContext | null = null;
 
-/** The entity and device registries, which say what belongs together. Read-only. */
-async function readRegistries(): Promise<{
-	entries: RegistryEntry[];
-	devices: HaDevice[];
-}> {
-	const [entries, devices] = await Promise.all([
-		connected().sendMessagePromise<RegistryEntry[]>({
-			type: "config/entity_registry/list",
-		}),
-		connected().sendMessagePromise<HaDevice[]>({
-			type: "config/device_registry/list",
-		}),
-	]);
-	return { entries, devices };
-}
-
 function connected(): Connection {
 	if (!connection) throw new Error("not connected");
 	return connection;
 }
+const isConnected = () => connection?.connected === true;
 
+/** What an entity pushes. `Following` subscribes again itself: after a restart it may not be there yet. */
+const subscribe = <E>(
+	on: (event: E) => void,
+	entity: string,
+	type: string,
+	more: Record<string, unknown> = {},
+) =>
+	connected().subscribeMessage<E>(
+		on,
+		{ type, entity_id: entity, ...more },
+		{ resubscribe: false },
+	);
+
+/** A to-do list or a forecast that is followed. */
+interface Followed {
+	entity: string;
+	what: string;
+	/** The entity can give it when its `supported_features` have this. */
+	feature: number;
+	following: Pick<Following<never>, "is" | "follow" | "leave">;
+	state?: HaState;
+	/** The log says once why there is nothing to follow. */
+	told?: true;
+}
+const followed: Followed[] = [];
+
+/** `WeatherEntityFeature` flags (homeassistant/components/weather/const.py). */
+const FORECAST_FEATURES = { daily: 1, hourly: 2 } as const;
+
+/** Publish what there is, once Home Assistant has told every state. */
+let publishAgain: (() => void) | null = null;
+
+const registries = new Registries({
+	list: <T>(kind: string) =>
+		connected().sendMessagePromise<T[]>({
+			type: `config/${kind}_registry/list`,
+		}),
+	onRead: (entries, devices) => {
+		timerLists.know(entries, devices);
+		publishAgain?.();
+	},
+	log: (message, fields) => context?.log("warn", message, fields),
+});
 const timerLists = new TimerLists({
-	connected: () => connection?.connected === true,
-	// Not subscribed to again by itself: after a restart the list may not be there yet.
+	connected: isConnected,
 	subscribe: (entity, on) =>
-		connected().subscribeMessage<HaTimerEvent>(
-			on,
-			{ type: "timer_list/item/subscribe", entity_id: entity },
-			{ resubscribe: false },
-		),
+		subscribe<HaTimerEvent>(on, entity, "timer_list/item/subscribe"),
 	call: (domain, service, data, entity, answers) =>
 		callService(
 			connected(),
@@ -168,9 +191,8 @@ const timerLists = new TimerLists({
 			{ entity_id: entity },
 			answers,
 		),
-	registries: readRegistries,
 	publish: (state) => context?.publish("timers", state),
-	log: (level, message, fields) => context?.log(level, message, fields),
+	log: (message, fields) => context?.log("warn", message, fields),
 });
 
 async function start(ctx: PluginContext): Promise<void> {
@@ -219,12 +241,15 @@ async function start(ctx: PluginContext): Promise<void> {
 		version: connection.haVersion,
 	});
 	connection.addEventListener("disconnected", () => {
+		for (const { following } of followed) following.leave();
 		timerLists.disconnected();
 		ctx.health("degraded", hubReasons.reconnecting("Home Assistant"));
 	});
 	connection.addEventListener("ready", () => {
 		ctx.health("ok");
+		for (const { following } of followed) following.follow();
 		timerLists.reconnected();
+		registries.changed();
 		void refreshCalendars(ctx, settings, token);
 	});
 	connection.addEventListener("reconnect-error", (_c, err) => {
@@ -242,8 +267,6 @@ async function start(ctx: PluginContext): Promise<void> {
 			live.reconnect(true);
 		},
 	});
-
-	subscribeTodo(ctx, settings);
 
 	// Only what changed, or has grown old, reaches the core (see publish.ts).
 	const publishChanged = changedPublisher((capability, data) =>
@@ -285,57 +308,87 @@ async function start(ctx: PluginContext): Promise<void> {
 			});
 	};
 
+	const follow = <E>(
+		what: string,
+		entity: string,
+		on: (hear: (event: E) => void) => Promise<() => unknown>,
+		hear: (event: E) => void,
+		feature = 0,
+	) =>
+		followed.push({
+			entity,
+			what,
+			feature,
+			following: new Following<E>({
+				connected: isConnected,
+				subscribe: on,
+				hear,
+				refused: (error) =>
+					ctx.log("warn", `Cannot follow ${what}`, { entity, error }),
+			}),
+		});
+	for (const { entity } of settings.todo)
+		follow<{ items?: HaTodoItem[] }>(
+			"a to-do list",
+			entity,
+			// Pushes the whole list on subscribe and on every change.
+			(on) => subscribe(on, entity, "todo/item/subscribe"),
+			({ items }) => {
+				todoLists.set(entity, {
+					entity,
+					name: entity,
+					features: 0,
+					...todoLists.get(entity),
+					items: Array.isArray(items) ? items : [],
+				});
+				updateTodoMeta(settings, latest);
+				publishTodo(ctx);
+			},
+		);
+	const { weather } = settings;
+	if (weather)
+		for (const type of ["hourly", "daily"] as const)
+			follow<{ forecast?: HaForecastEntry[] | null }>(
+				`the ${type} forecast`,
+				weather,
+				(on) =>
+					subscribe(on, weather, "weather/subscribe_forecast", {
+						forecast_type: type,
+					}),
+				({ forecast }) => {
+					const entries = forecastEntries(
+						forecast ?? [],
+						latest[weather]?.attributes.temperature_unit,
+						type === "hourly" ? 24 : 14,
+					);
+					if (type === "hourly") hourly = entries;
+					else daily = entries;
+					publishWeather();
+				},
+				FORECAST_FEATURES[type],
+			);
+
 	const cameraEntities = [
 		...settings.cameras,
 		...settings.doorbells.flatMap((d) => d.cameras),
 	];
 	let lastCameras = "";
 	let lastEntities = "";
-	for (const kind of ["entity", "device"])
-		void connection
-			.subscribeEvents(() => timerLists.changed(), `${kind}_registry_updated`)
-			.catch((error) =>
-				ctx.log("warn", "Cannot follow what changes in a registry", {
-					kind,
-					error: String(error),
-				}),
-			);
-	// Registry metadata for visibility (hidden, disabled, diagnostic) and areas. Read-only.
-	try {
-		const [{ entries, devices }, areaList] = await Promise.all([
-			readRegistries(),
-			connection.sendMessagePromise<Array<{ area_id: string; name: string }>>({
-				type: "config/area_registry/list",
-			}),
-		]);
-		timerLists.know(entries, devices);
-		// An entity without its own area is in its device's area.
-		const deviceArea = new Map(devices.map((d) => [d.id, d.area_id]));
-		for (const e of entries)
-			registry.set(e.entity_id, {
-				...e,
-				area_id:
-					e.area_id ?? (e.device_id ? deviceArea.get(e.device_id) : null),
-			});
-		for (const a of areaList) areas.set(a.area_id, a.name);
-	} catch (error) {
-		ctx.log(
-			"warn",
-			"Entity registry unavailable; all included entities are shown",
-			{
-				error: String(error),
-			},
-		);
-	}
 	const rings = new RingWatch();
-	subscribeEntities(connection, (entities) => {
-		latest = entities;
+	const publishAll = () => {
+		const entities = latest;
+		for (const f of followed) see(ctx, f, entities[f.entity]);
 		for (const d of settings.doorbells) {
 			const now = entities[d.entity] as unknown as HaState | undefined;
 			if (rings.rang(d.entity, now)) void ring(ctx, d, now);
 		}
 		{
-			const infos = entityInfos(entities, settings.entities, registry, areas);
+			const infos = entityInfos(
+				entities,
+				settings.entities,
+				registries.entities,
+				registries.areas,
+			);
 			const json = JSON.stringify(infos);
 			if (json !== lastEntities) {
 				lastEntities = json;
@@ -400,36 +453,23 @@ async function start(ctx: PluginContext): Promise<void> {
 				),
 			);
 		}
-	});
+	};
 
-	if (settings.weather) {
-		const unit = () => latest[settings.weather!]?.attributes.temperature_unit;
-		for (const type of ["hourly", "daily"] as const) {
-			void connection
-				.subscribeMessage<{ forecast?: HaForecastEntry[] | null }>(
-					(event) => {
-						const entries = forecastEntries(
-							event.forecast ?? [],
-							unit(),
-							type === "hourly" ? 24 : 14,
-						);
-						if (type === "hourly") hourly = entries;
-						else daily = entries;
-						publishWeather();
-					},
-					{
-						type: "weather/subscribe_forecast",
-						entity_id: settings.weather,
-						forecast_type: type,
-					},
-				)
-				.catch((error) =>
-					ctx.log("warn", `No ${type} forecast from ${settings.weather}`, {
-						error: String(error),
-					}),
-				);
-		}
-	}
+	for (const kind of REGISTRY_KINDS)
+		void connection
+			.subscribeEvents(() => registries.changed(), `${kind}_registry_updated`)
+			.catch((error) =>
+				ctx.log("warn", "Cannot follow what changes in a registry", {
+					kind,
+					error: errorText(error),
+				}),
+			);
+	await registries.read();
+	subscribeEntities(connection, (entities) => {
+		latest = entities;
+		publishAgain = publishAll;
+		publishAll();
+	});
 
 	if (settings.calendars.length) {
 		await refreshCalendars(ctx, settings, token);
@@ -507,31 +547,29 @@ function publishTodo(ctx: PluginContext): void {
 	);
 }
 
-/** `todo/item/subscribe` pushes the whole list on subscribe and on every change. */
-function subscribeTodo(ctx: PluginContext, settings: HaSettings): void {
-	if (!connection) return;
-	for (const t of settings.todo) {
-		void connection
-			.subscribeMessage<{ items?: HaTodoItem[] }>(
-				(event) => {
-					const prev = todoLists.get(t.entity);
-					todoLists.set(t.entity, {
-						entity: t.entity,
-						name: prev?.name ?? t.name ?? t.entity,
-						features: prev?.features ?? 0,
-						items: Array.isArray(event.items) ? event.items : [],
-					});
-					publishTodo(ctx);
-				},
-				{ type: "todo/item/subscribe", entity_id: t.entity },
-			)
-			.catch((error) =>
-				ctx.log("warn", "Cannot subscribe to a to-do list", {
-					entity: t.entity,
-					error: String(error),
-				}),
-			);
+/** Follow a list or a forecast while Home Assistant has its entity, whose state is this now. */
+function see(
+	ctx: PluginContext,
+	f: Followed,
+	state: HaState | undefined,
+): void {
+	const isKnown = !!state && state.state !== "unavailable";
+	const canGive =
+		isKnown &&
+		(Number(state.attributes.supported_features ?? 0) & f.feature) ===
+			f.feature;
+	if (!canGive && (isKnown || !state) && !f.told) {
+		f.told = true;
+		ctx.log("warn", `Cannot follow ${f.what}`, {
+			entity: f.entity,
+			error: state
+				? "Its entity has none"
+				: "Home Assistant has no such entity",
+		});
 	}
+	if (state === f.state) return;
+	f.state = state;
+	f.following.is(canGive);
 }
 
 /** Calendar events over the REST API: GET /api/calendars/<entity>?start&end (read-only). */
@@ -677,6 +715,8 @@ export function createHomeAssistantPlugin(): PluginDefinition {
 		stop() {
 			if (calendarTimer) clearInterval(calendarTimer);
 			if (calendarRetry) clearTimeout(calendarRetry);
+			registries.stop();
+			for (const { following } of followed) following.leave();
 			timerLists.stop();
 			connection?.close();
 		},

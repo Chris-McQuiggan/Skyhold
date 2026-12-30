@@ -283,6 +283,7 @@ describe("Home Assistant plugin start", () => {
 				temperature: 68,
 				temperature_unit: "°F",
 				humidity: 50,
+				supported_features: 3,
 			}),
 		});
 		expect(c.latest("weather.current")).toMatchObject({ temperature: 20 });
@@ -308,16 +309,96 @@ describe("Home Assistant plugin start", () => {
 		expect(f.hourly).toEqual([]);
 	});
 
-	it("logs a forecast it cannot subscribe to", async () => {
-		conn.failSubscribe.add("weather/subscribe_forecast:weather.home:hourly");
+	it("asks only for a forecast that the entity has, and logs once that there is none", async () => {
 		const c = context({ weather: "weather.home" });
 		await plugin.start!(c.ctx);
+		const home = (s: string) => ({
+			"weather.home": state("weather.home", s, { supported_features: 1 }),
+		});
+		ws.onEntities!(home("unavailable"));
+		expect(c.logs.filter(([level]) => level === "warn")).toEqual([]);
+		ws.onEntities!(home("sunny"));
+		ws.onEntities!(home("cloudy"));
 		await settle();
-		expect(c.logs).toContainEqual([
-			"warn",
-			"No hourly forecast from weather.home",
-			{ error: "Error: not supported" },
+		expect([...conn.subscriptions.keys()]).toContain(
+			"weather/subscribe_forecast:weather.home:daily",
+		);
+		expect(conn.subscriptions.keys()).not.toContain(
+			"weather/subscribe_forecast:weather.home:hourly",
+		);
+		expect(c.logs.filter(([level]) => level === "warn")).toEqual([
+			[
+				"warn",
+				"Cannot follow the hourly forecast",
+				{ entity: "weather.home", error: "Its entity has none" },
+			],
 		]);
+	});
+
+	it("follows the forecasts anew when the weather was loaded again", async () => {
+		const c = context({ weather: "weather.home" });
+		await plugin.start!(c.ctx);
+		const key = "weather/subscribe_forecast:weather.home:daily";
+		const home = (s: string) =>
+			ws.onEntities!({
+				"weather.home": state("weather.home", s, { supported_features: 3 }),
+			});
+		const day = (temperature: number) => ({
+			datetime: "2026-12-12T00:00:00Z",
+			condition: "rainy",
+			temperature,
+		});
+		home("sunny");
+		await settle();
+		const before = conn.subscriptions.get(key)!;
+		before({ forecast: [day(5)] });
+		home("unavailable");
+		home("rainy");
+		await settle();
+		const after = conn.subscriptions.get(key)!;
+		expect(after).not.toBe(before);
+		after({ forecast: [day(9)] });
+		const daily = () =>
+			(
+				c.latest("weather.forecast") as {
+					daily: Array<{ temperature: number }>;
+				}
+			).daily[0]!.temperature;
+		expect(daily()).toBe(9);
+		before({ forecast: [day(1)] });
+		expect(daily()).toBe(9);
+	});
+
+	it("shows what is moved to another area, renamed or hidden", async () => {
+		const c = context({ entities: { include: ["light"] } });
+		await plugin.start!(c.ctx);
+		const read = () => conn.subscriptions.get("entity_registry_updated")!({});
+		// Nothing is told before Home Assistant has told what there is.
+		read();
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(c.published).toEqual([]);
+		ws.onEntities!({ "light.kitchen": state("light.kitchen", "on") });
+		const shown = () =>
+			(c.latest("entities") as { entities: Array<{ area?: string }> }).entities;
+		expect(shown()).toMatchObject([{ area: "Kitchen" }]);
+		conn.answers["config/area_registry/list"] = [
+			{ area_id: "kitchen", name: "Galley" },
+		];
+		conn.subscriptions.get("area_registry_updated")!({});
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(shown()).toMatchObject([{ area: "Galley" }]);
+		conn.answers["config/entity_registry/list"] = [
+			{ entity_id: "light.kitchen", device_id: "d1", hidden_by: "user" },
+		];
+		read();
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(shown()).toEqual([]);
+		// It may have changed while Home Assistant was away, which tells nobody.
+		conn.answers["config/entity_registry/list"] = [];
+		conn.listeners.get("disconnected")!(conn);
+		conn.listeners.get("ready")!(conn);
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(shown()).toHaveLength(1);
 	});
 
 	it("publishes presence, travel time and line status", async () => {
@@ -483,16 +564,22 @@ describe("Home Assistant to-do lists", () => {
 	it("publishes each list with its name and features, and changes it through todo actions", async () => {
 		const c = context({ todo: ["todo.shopping"] });
 		await plugin.start!(c.ctx);
+		const shopping = (friendly_name: string) =>
+			ws.onEntities!({
+				"todo.shopping": state("todo.shopping", "1", {
+					friendly_name,
+					supported_features: 7,
+				}),
+			});
+		shopping("Shopping");
 		conn.subscriptions.get("todo/item/subscribe:todo.shopping")!({ items });
-		expect(c.latest("lists")).toBeDefined();
-		ws.onEntities!({
-			"todo.shopping": state("todo.shopping", "1", {
-				friendly_name: "Shopping",
-				supported_features: 7,
-			}),
-		});
-		const lists = c.latest("lists") as { lists: Array<{ name: string }> };
-		expect(JSON.stringify(lists)).toContain("Shopping");
+		const names = () =>
+			(c.latest("lists") as { lists: Array<{ name: string }> }).lists.map(
+				(l) => l.name,
+			);
+		expect(names()).toEqual(["Shopping"]);
+		shopping("Food");
+		expect(names()).toEqual(["Food"]);
 		await plugin.commands!["lists.add"]!(
 			{ list: "todo.shopping", text: "Bread" },
 			{} as never,
@@ -520,15 +607,66 @@ describe("Home Assistant to-do lists", () => {
 		expect(JSON.stringify(c.latest("lists"))).not.toContain("Milk");
 	});
 
-	it("logs a list it cannot subscribe to", async () => {
-		conn.failSubscribe.add("todo/item/subscribe:todo.chores");
-		const c = context({ todo: [{ entity: "todo.chores", name: "Chores" }] });
+	const CHORES = "todo/item/subscribe:todo.chores";
+	const chores = (s: string) =>
+		ws.onEntities!({ "todo.chores": state("todo.chores", s) });
+	const texts = (c: ReturnType<typeof context>) =>
+		(
+			c.latest("lists") as { lists: Array<{ items: Array<{ text: string }> }> }
+		).lists[0]!.items.map((i) => i.text);
+
+	it("follows a list anew when what is behind it was loaded again", async () => {
+		const c = context({ todo: ["todo.chores"] });
 		await plugin.start!(c.ctx);
+		chores("2");
 		await settle();
-		expect(c.logs).toContainEqual([
-			"warn",
-			"Cannot subscribe to a to-do list",
-			{ entity: "todo.chores", error: "Error: not supported" },
+		conn.subscriptions.get(CHORES)!({ items });
+		conn.subscriptions.delete(CHORES);
+		chores("unavailable");
+		// It stays on the panel meanwhile.
+		expect(texts(c)).toEqual(["Milk", "Eggs"]);
+		chores("1");
+		await settle();
+		conn.subscriptions.get(CHORES)!({ items: items.slice(0, 1) });
+		expect(texts(c)).toEqual(["Milk"]);
+	});
+
+	it("follows a list anew after Home Assistant was restarted, once it is there", async () => {
+		const c = context({ todo: ["todo.chores"] });
+		await plugin.start!(c.ctx);
+		chores("2");
+		await settle();
+		conn.subscriptions.delete(CHORES);
+		conn.listeners.get("disconnected")!(conn);
+		conn.failSubscribe.add(CHORES);
+		conn.listeners.get("ready")!(conn);
+		await vi.advanceTimersByTimeAsync(5_000);
+		conn.failSubscribe.clear();
+		await vi.advanceTimersByTimeAsync(5_000);
+		conn.subscriptions.get(CHORES)!({ items });
+		expect(texts(c)).toEqual(["Milk", "Eggs"]);
+		expect(c.logs.filter(([level]) => level === "warn")).toEqual([]);
+	});
+
+	it("logs a list that Home Assistant does not have, and one that it keeps refusing", async () => {
+		const c = context({ todo: ["todo.chores", "todo.gone"] });
+		conn.failSubscribe.add(CHORES);
+		await plugin.start!(c.ctx);
+		chores("2");
+		chores("3");
+		await vi.advanceTimersByTimeAsync(60_000);
+		const message = "Cannot follow a to-do list";
+		expect(c.logs.filter(([level]) => level === "warn")).toEqual([
+			[
+				"warn",
+				message,
+				{ entity: "todo.gone", error: "Home Assistant has no such entity" },
+			],
+			[
+				"warn",
+				message,
+				{ entity: "todo.chores", error: "Error: not supported" },
+			],
 		]);
 	});
 });
