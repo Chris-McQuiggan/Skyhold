@@ -97,6 +97,16 @@ const days = computed(() =>
 		})),
 );
 
+/** Today's high and low: the provider's own, or those of the day that the forecast has for today. */
+const range = computed(() => {
+	const { high, low } = current.data.value ?? {};
+	if (high !== undefined && low !== undefined) return { high, low };
+	const day = days.value.find((d) => d.date.toString() === today.value);
+	return day?.low === undefined
+		? null
+		: { high: day.temperature, low: day.low };
+});
+
 // ---- Turning pages ---------------------------------------------------------------------------
 /** Back to the default page after this long without a touch. */
 const RETURN_MS = 3 * 60_000;
@@ -191,17 +201,11 @@ const { dragPx, dragging, down, move, end, click } = useSwipe(viewport, {
 						<div class="weather__condition">
 							{{ t(`data.conditions.${current.data.value.condition}`) }}
 						</div>
-						<div
-							v-if="
-								current.data.value.high !== undefined &&
-								current.data.value.low !== undefined
-							"
-							class="weather__range"
-						>
+						<div v-if="range" class="weather__range">
 							{{
 								t("data.highLow", {
-									high: n(Math.round(current.data.value.high)),
-									low: n(Math.round(current.data.value.low)),
+									high: n(Math.round(range.high)),
+									low: n(Math.round(range.low)),
 								})
 							}}
 						</div>

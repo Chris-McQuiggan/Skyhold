@@ -296,24 +296,61 @@ describe("Home Assistant plugin start", () => {
 			},
 		];
 		conn.subscriptions.get("weather/subscribe_forecast:weather.home:daily")!({
+			type: "daily",
 			forecast,
 		});
 		conn.subscriptions.get("weather/subscribe_forecast:weather.home:hourly")!({
+			type: "hourly",
 			forecast: null,
 		});
-		const f = c.latest("weather.forecast") as {
-			daily: Array<{ high?: number }>;
-			hourly: unknown[];
-		};
-		expect(f.daily).toHaveLength(1);
-		expect(f.hourly).toEqual([]);
+		expect(c.latest("weather.forecast")).toMatchObject({
+			daily: [{ time: "2026-12-12", temperature: 10, low: 5 }],
+			hourly: [],
+		});
+	});
+
+	it("follows the days and nights of weather without a daily forecast", async () => {
+		const c = context({ weather: "weather.home" });
+		await plugin.start!(c.ctx);
+		const home = (supported_features: number) =>
+			ws.onEntities!({
+				"weather.home": state("weather.home", "sunny", { supported_features }),
+			});
+		const followed = () =>
+			[...conn.subscriptions.keys()]
+				.filter((k) => k.startsWith("weather/"))
+				.map((k) => k.split(":").at(-1));
+		home(2 | 4);
+		await settle();
+		expect(followed()).toEqual(["hourly", "twice_daily"]);
+		conn.subscriptions.get(
+			"weather/subscribe_forecast:weather.home:twice_daily",
+		)!({
+			type: "twice_daily",
+			forecast: [
+				{
+					datetime: "2026-12-12T06:00:00-05:00",
+					is_daytime: true,
+					temperature: 7,
+				},
+				{
+					datetime: "2026-12-12T18:00:00-05:00",
+					is_daytime: false,
+					temperature: 2,
+				},
+			],
+		});
+		expect(c.latest("weather.forecast")).toMatchObject({
+			daily: [{ time: "2026-12-12T11:00:00Z", temperature: 7, low: 2 }],
+		});
+		expect(c.logs.filter(([level]) => level === "warn")).toEqual([]);
 	});
 
 	it("asks only for a forecast that the entity has, and logs once that there is none", async () => {
 		const c = context({ weather: "weather.home" });
 		await plugin.start!(c.ctx);
 		const home = (s: string) => ({
-			"weather.home": state("weather.home", s, { supported_features: 1 }),
+			"weather.home": state("weather.home", s, { supported_features: 1 | 4 }),
 		});
 		ws.onEntities!(home("unavailable"));
 		expect(c.logs.filter(([level]) => level === "warn")).toEqual([]);
@@ -323,9 +360,10 @@ describe("Home Assistant plugin start", () => {
 		expect([...conn.subscriptions.keys()]).toContain(
 			"weather/subscribe_forecast:weather.home:daily",
 		);
-		expect(conn.subscriptions.keys()).not.toContain(
-			"weather/subscribe_forecast:weather.home:hourly",
-		);
+		for (const other of ["hourly", "twice_daily"])
+			expect([...conn.subscriptions.keys()]).not.toContain(
+				`weather/subscribe_forecast:weather.home:${other}`,
+			);
 		expect(c.logs.filter(([level]) => level === "warn")).toEqual([
 			[
 				"warn",
@@ -351,13 +389,13 @@ describe("Home Assistant plugin start", () => {
 		home("sunny");
 		await settle();
 		const before = conn.subscriptions.get(key)!;
-		before({ forecast: [day(5)] });
+		before({ type: "daily", forecast: [day(5)] });
 		home("unavailable");
 		home("rainy");
 		await settle();
 		const after = conn.subscriptions.get(key)!;
 		expect(after).not.toBe(before);
-		after({ forecast: [day(9)] });
+		after({ type: "daily", forecast: [day(9)] });
 		const daily = () =>
 			(
 				c.latest("weather.forecast") as {
@@ -365,7 +403,7 @@ describe("Home Assistant plugin start", () => {
 				}
 			).daily[0]!.temperature;
 		expect(daily()).toBe(9);
-		before({ forecast: [day(1)] });
+		before({ type: "daily", forecast: [day(1)] });
 		expect(daily()).toBe(9);
 	});
 

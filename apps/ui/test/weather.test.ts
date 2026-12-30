@@ -13,6 +13,7 @@ function mountWeather(
 	daily: unknown[] = [],
 	options = ref<Record<string, string | boolean>>({ defaultPage: "now" }),
 	stale = false,
+	range: { high?: number; low?: number } = { high: 11, low: 7 },
 ) {
 	const entry = (data: unknown) => ({
 		provider: "test",
@@ -24,8 +25,7 @@ function mountWeather(
 		"plugins.capabilities.weather.current": entry({
 			condition: "rain",
 			temperature: 11,
-			high: 11,
-			low: 7,
+			...range,
 		}),
 		"plugins.capabilities.weather.forecast": entry({
 			hourly: Array.from({ length: hourCount }, (_, i) => ({
@@ -118,6 +118,29 @@ describe("weather widget", () => {
 			expect(days[0]!.text()).toContain("Today");
 			expect(days[0]!.text()).toContain("21°");
 			expect(days[0]!.text()).toContain("40%");
+		});
+
+		it("takes today's high and low from today, or says none", () => {
+			const day = (by: number, temperature: number) => ({
+				time: Temporal.Now.plainDateISO().add({ days: by }).toString(),
+				condition: "rain",
+				temperature,
+				low: temperature - 6,
+			});
+			const said = (days: unknown[], range = {}) => {
+				const w = mountWeather(4, days, undefined, false, range);
+				return w.find(".weather__range").exists()
+					? w.get(".weather__range").text()
+					: null;
+			};
+			expect(said([day(-1, 20), day(0, 21), day(1, 22)])).toBe(
+				"High 21° · Low 15°",
+			);
+			expect(said([day(1, 22)])).toBeNull();
+			expect(said([{ ...day(0, 21), low: undefined }])).toBeNull();
+			expect(said([day(0, 21)], { high: 11, low: 7 })).toBe(
+				"High 11° · Low 7°",
+			);
 		});
 
 		it("has no second page or dots without days to show", () => {

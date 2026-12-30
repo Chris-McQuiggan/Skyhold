@@ -62,13 +62,14 @@ export interface WeatherCurrent {
 	condition: WeatherCondition;
 	/** °C */
 	temperature: number;
-	/** Today's high and low, °C, when known. */
+	/** Today's high and low, °C, from a provider that says them apart from its forecast. */
 	high?: number;
 	low?: number;
 	updatedAt: string;
 }
 
 export interface WeatherForecastEntry {
+	/** An instant; for a day also its date. */
 	time: string;
 	condition: WeatherCondition;
 	temperature: number;

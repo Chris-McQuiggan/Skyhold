@@ -9,6 +9,7 @@ import {
 	toCelsius,
 	travel,
 	weatherCurrent,
+	type HaForecast,
 } from "../src/mapping";
 import { parseSettings } from "../src/settings";
 import {
@@ -36,43 +37,167 @@ describe("weather", () => {
 		expect(mapCondition("nonsense")).toBe("unknown");
 		expect(toCelsius(50, "°F")).toBe(10);
 		expect(toCelsius("12.34", "°C")).toBe(12.3);
+		expect(toCelsius(0, "°C")).toBe(0);
+		for (const unknown of [null, undefined, "", " ", "unknown", true])
+			expect(toCelsius(unknown, "°C")).toBeUndefined();
 	});
 
-	it("builds current weather with today's high and low", () => {
-		const daily = forecastEntries(
-			[
-				{
-					datetime: "2026-11-22T00:00:00Z",
-					condition: "rainy",
-					temperature: 14,
-					templow: 8,
-				},
-			],
-			"°C",
-			7,
-		);
-		const current = weatherCurrent(
-			state("weather.home", "rainy", {
-				temperature: 12,
-				temperature_unit: "°C",
-			}),
-			daily[0],
-			"now",
-		);
-		expect(current).toEqual({
-			condition: "rain",
-			temperature: 12,
-			high: 14,
-			low: 8,
-			updatedAt: "now",
-		});
+	it("builds current weather", () => {
 		expect(
 			weatherCurrent(
-				state("weather.home", "unavailable", {}),
-				undefined,
+				state("weather.home", "rainy", {
+					temperature: 12,
+					temperature_unit: "°C",
+				}),
 				"now",
 			),
+		).toEqual({ condition: "rain", temperature: 12, updatedAt: "now" });
+		expect(
+			weatherCurrent(state("weather.home", "unavailable", {}), "now"),
 		).toBeNull();
+	});
+});
+
+describe("forecast", () => {
+	const times = (type: HaForecast["type"], ...datetimes: string[]) =>
+		forecastEntries(
+			{
+				type,
+				forecast: datetimes.map((datetime) => ({ datetime, temperature: 9 })),
+			},
+			"°C",
+		).map((e) => e.time);
+
+	it("takes a day that starts at midnight UTC, or has no offset, for that date", () => {
+		expect(
+			times(
+				"daily",
+				"2026-12-30T00:00:00+00:00", // Open-Meteo, IPMA, the Met Office, Météo-France
+				"2026-12-31T00:00:00Z",
+				"2027-01-01T00:00:00", // A template, perhaps
+				"2027-01-02T12:00:00",
+				"2027-01-03", // IRM KMI
+			),
+		).toEqual([
+			"2026-12-30",
+			"2026-12-31",
+			"2027-01-01",
+			"2027-01-02",
+			"2027-01-03",
+		]);
+	});
+
+	it("keeps the instant of any other day, which is on that date at home", () => {
+		expect(
+			times(
+				"daily",
+				"2026-12-30T12:00:00+00:00", // AccuWeather, at seven in New York
+				"2026-12-31T06:00:00-05:00",
+				"2027-01-01T00:00:00+08:00", // The Hong Kong Observatory
+			),
+		).toEqual([
+			"2026-12-30T12:00:00Z",
+			"2026-12-31T11:00:00Z",
+			"2026-12-31T16:00:00Z",
+		]);
+	});
+
+	it("keeps every hour as an instant, without an offset the time at home", () => {
+		const [midnight, noon] = times(
+			"hourly",
+			"2026-12-30T00:00:00+00:00",
+			"2026-12-30T12:00:00",
+		);
+		expect(midnight).toBe("2026-12-30T00:00:00Z");
+		expect(Date.parse(noon!)).toBe(new Date(2026, 11, 30, 12).getTime());
+	});
+
+	it("leaves out only what has no time or temperature", () => {
+		const entries = forecastEntries(
+			{
+				type: "daily",
+				forecast: [
+					// Environment Canada's today in the evening.
+					{ datetime: "2026-12-30T00:00:00Z", temperature: null, templow: -4 },
+					{ datetime: "2026-02-31T00:00:00Z", temperature: 1 },
+					{ datetime: "soon", temperature: 1 },
+					{
+						datetime: "2026-12-31T00:00:00Z",
+						temperature: 3,
+						templow: null,
+						condition: null,
+						precipitation_probability: null,
+					},
+					{
+						datetime: "2027-01-01T00:00:00Z",
+						temperature: 4,
+						precipitation_probability: -99, // IPMA's for not knowing
+					},
+				],
+			},
+			"°C",
+		);
+		expect(entries).toEqual([
+			{ time: "2026-12-31", temperature: 3, condition: "unknown" },
+			{ time: "2027-01-01", temperature: 4, condition: "unknown" },
+		]);
+		expect(forecastEntries({ type: "hourly", forecast: null }, "°C")).toEqual(
+			[],
+		);
+	});
+
+	it("makes days of daytimes and nights, each with the night after it", () => {
+		const half = (
+			datetime: string,
+			is_daytime: boolean,
+			temperature: number,
+		) => ({
+			datetime,
+			is_daytime,
+			temperature,
+			condition: is_daytime ? "sunny" : "clear-night",
+			precipitation_probability: is_daytime ? 10 : 80,
+		});
+		const entries = forecastEntries(
+			{
+				type: "twice_daily",
+				forecast: [
+					half("2026-12-29T18:00:00-05:00", false, 28),
+					half("2026-12-30T06:00:00-05:00", true, 41),
+					half("2026-12-30T18:00:00-05:00", false, 32),
+					half("2026-12-31T06:00:00-05:00", true, 50),
+				],
+			},
+			"°F",
+		);
+		expect(entries).toEqual([
+			{
+				time: "2026-12-30T11:00:00Z",
+				condition: "clear",
+				temperature: 5,
+				low: 0,
+				precipitationProbability: 10,
+			},
+			{
+				time: "2026-12-31T11:00:00Z",
+				condition: "clear",
+				temperature: 10,
+				precipitationProbability: 10,
+			},
+		]);
+	});
+
+	it("keeps the next 24 hours and 14 days", () => {
+		const days = Array.from({ length: 20 }, (_, i) =>
+			Temporal.PlainDate.from("2026-12-30").add({ days: i }).toString(),
+		);
+		expect(times("daily", "soon", ...days)).toEqual(days.slice(0, 14));
+		const hours = Array.from({ length: 30 }, (_, i) =>
+			Temporal.Instant.from("2026-12-30T00:00:00Z")
+				.add({ hours: i })
+				.toString(),
+		);
+		expect(times("hourly", ...hours)).toEqual(hours.slice(0, 24));
 	});
 });
 

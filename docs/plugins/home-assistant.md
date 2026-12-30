@@ -21,8 +21,8 @@ voice satellites; see [Implementation notes](#implementation-notes).
 - **Reading data.** It uses:
   - WebSocket `subscribe_entities` (through `home-assistant-js-websocket`) for presence, travel
     times and current weather;
-  - WebSocket `weather/subscribe_forecast` (hourly and daily) for `weather.forecast` and today's
-    high and low;
+  - WebSocket `weather/subscribe_forecast` for `weather.forecast`: hourly, and daily or, from a weather
+    service without a daily one, twice daily;
   - REST `GET /api/calendars/<entity>?start=…&end=…` for `calendar.events`, refreshed every 10
     minutes and on reconnect, from 35 days before today to 62 days after by default
     (`calendarPastDays`, `calendarDays`), so the week and month views have data.
@@ -30,6 +30,15 @@ voice satellites; see [Implementation notes](#implementation-notes).
   loaded then. When Home Assistant restarts, or loads the integration behind the entity again, that subscription
   stays silent for ever. The plugin therefore subscribes anew whenever the entity is back. If it is refused, it
   asks again every 10 s, and logs why when that goes on.
+- **The days of a forecast** are dated differently by each weather service:
+  - Some start every day at midnight UTC, wherever the home is (Open-Meteo, the Met Office, Météo-France,
+    IPMA). Such a day is published as a date. As an instant it would be the evening before in America.
+  - The US National Weather Service has only days and nights. A day then has its daytime's weather and high,
+    and the low of the night after it. In the evening, when only tonight is left, today is left out.
+  - What has no temperature, or no time that can be read, is left out by itself, and so is a chance of rain
+    that is none, such as -99%.
+- **Today's high and low** are those of the day that the weather element calls today, in the hub's time zone.
+  A service that has no more of today leaves them out.
 - **Hidden entities, areas and devices** come from Home Assistant's registries, which the plugin reads when it
   starts, after a break in the connection, and a second after something in them has changed.
 - Settings: `url`, `weather` (a `weather.*` entity), `calendars` (entities, optionally with a
@@ -401,6 +410,8 @@ An authentication failure should not retry in a tight loop; it needs user action
 - [x] Receives real-time state changes.
 - [x] Provides weather, calendar and presence data through their capabilities (checked against
       a real instance).
+- [x] Shows each day of a forecast on its own date, with its low, from every kind of weather service, with tests
+      (tried with six real ones).
 - [x] Goes on showing changes to to-do lists, forecasts, areas and hidden entities after Home Assistant restarted or
       loaded what is behind them again, with tests (tried with a real Home Assistant).
 - [x] Keeps the timers of a voice satellite's list and the panel the same, through a restart of Home Assistant and
