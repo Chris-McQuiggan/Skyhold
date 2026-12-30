@@ -60,18 +60,19 @@ declarations, their scopes, their resume and hold behaviour and their instance s
 
 ### Declarations
 
-| Field                 | `youtube`                                                                     | `youtube-kids`                                                |
-| --------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Default name and icon | YouTube                                                                       | Kids TV                                                       |
-| Start URL             | `https://www.youtube.com/`                                                    | `https://www.youtubekids.com/`                                |
-| Scope                 | `locked`, [YouTube origins](#scopes)                                          | `locked`, [YouTube Kids origins](#scopes)                     |
-| Resume window         | 24 hours, page and playback position (design 4.2)                             | 24 hours, page and playback position                          |
-| Hold                  | While playing (the shell's T3 default); not merely while open                 | While playing                                                 |
-| Media position        | URL parameter `t` (seconds) on `/watch` pages                                 | `t` on `/watch`; whether YouTube Kids honours it is unchecked |
-| Next video            | Its own key, `Shift+N` ([ADR-050](../adr/ADR-050-reading-web-app-results.md)) | None: it cannot be skipped from outside the page              |
-| Pop-ups, downloads    | Denied (ADR-010 default)                                                      | Denied                                                        |
-| Device permissions    | None requested; all denied by default                                         | None requested                                                |
-| Fullscreen            | Scoped to the widget's bounds (design 4.2, spike S3)                          | Scoped to the widget's bounds                                 |
+| Field                 | `youtube`                                                                           | `youtube-kids`                                                   |
+| --------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Default name and icon | YouTube                                                                             | Kids TV                                                          |
+| Start URL             | `https://www.youtube.com/`                                                          | `https://www.youtubekids.com/`                                   |
+| Scope                 | `locked`, [YouTube origins](#scopes)                                                | `locked`, [YouTube Kids origins](#scopes)                        |
+| Resume window         | 24 hours, page and playback position (design 4.2)                                   | 24 hours, page and playback position                             |
+| Hold                  | While playing (the shell's T3 default); not merely while open                       | While playing                                                    |
+| Media position        | URL parameter `t` (seconds) on `/watch` pages                                       | `t` on `/watch`; whether YouTube Kids honours it is unchecked    |
+| Next video            | Its own key, `Shift+N` ([ADR-050](../adr/ADR-050-reading-web-app-results.md))       | None: it cannot be skipped from outside the page                 |
+| Searching by voice    | Opens on what is searched for, and plays what is found ([how](#searching-by-voice)) | None: see [the Seneschal plugin](seneschal.md#searching-youtube) |
+| Pop-ups, downloads    | Denied (ADR-010 default)                                                            | Denied                                                           |
+| Device permissions    | None requested; all denied by default                                               | None requested                                                   |
+| Fullscreen            | Scoped to the widget's bounds (design 4.2, spike S3)                                | Scoped to the widget's bounds                                    |
 
 ### Scopes
 
@@ -100,7 +101,8 @@ that is YouTube's account setting, not the hub's.
 - Each adult's instance appears in **Apps** and can be pinned to the launcher under its instance
   name (for example "Sam's YouTube"). Opening it follows the normal placement rules (design 4.2).
 - The page is YouTube's own desktop site, signed in to that adult's account. Search uses the
-  frame's on-screen keyboard, injected into the view (design 4.2, spike S1).
+  frame's on-screen keyboard, injected into the view (design 4.2, spike S1), or
+  [a voice assistant](seneschal.md#searching-youtube).
 - Fullscreen in the player fills the widget, not the panel; **Expand** grows the widget itself.
 - **Start over** returns to the start URL; the frame's controls stay at the bottom of the widget.
 - A per-instance zoom setting suits the page to the portrait panel and the widget's band height.
@@ -217,10 +219,9 @@ A web widget has no plugin process, so the shell reports health from the view.
 
 ## Implementation notes
 
-Checked with unit tests in the core and the shell, and the
-resolution cap in Electron 45.2.3. **Not yet checked against youtube.com or youtubekids.com, or on
-the panel**: sign-in through the scope, fullscreen, the media bridge's readings, the cap's effect on
-YouTube's player, and touch and layout are unverified.
+Checked with unit tests in the core and the shell, in Electron 45.2.3, and on the hub with the real
+sites ([v1 checklist](../qualification/v1.md#youtube-and-kids-tv)). What was tried only on a
+development machine says so below.
 
 - **No code:** [`plugins/youtube/package.json`](../../plugins/youtube/package.json) is the whole
   plugin. Its `skyhold.webWidgets` holds the two declarations, and the shell's declarative
@@ -250,6 +251,7 @@ YouTube's player, and touch and layout are unverified.
   Previous is offered only when the page has just come from another video, and goes back to that one.
   Tried in Electron 45.2.3 while signed out, with the page on screen; not on the hub, and not in the
   background.
+- **Searching by voice** has [a section of its own](#searching-by-voice).
 - **Hold:** a video the bridge sees playing holds the view, with sound or muted. A paused one, or
   YouTube's home page, does not.
 - **D8, 1080p:** the declarations set `maxVideoHeight: 1080`. The shell's fixed preload declines
@@ -290,14 +292,41 @@ Not built yet:
 - The other ADR-010 overrides (pop-ups, downloads, device permissions) are not settings yet. All
   stay denied.
 
+### Searching by voice
+
+What people can say, and which of several YouTube apps it is for, is in
+[the Seneschal plugin](seneschal.md#searching-youtube). For it, the `youtube` declaration names three kinds of
+page ([ADR-050](../adr/ADR-050-reading-web-app-results.md)):
+
+| Page    | Address                        | Used for                                                     |
+| ------- | ------------------------------ | ------------------------------------------------------------ |
+| Results | `/results` with `search_query` | Opening the app on a search. The list is read only from here |
+| A video | `/watch` with `v`              | Telling videos from other links, and playing one             |
+| A Short | `/shorts/`                     | The same. It is played on a video's page                     |
+
+A result is a heading with a link to a video or a Short. Adverts, channels, a playlist's own page, chapters and
+quoted moments of a video are not.
+
+This was tried with youtube.com on 30 December 2026, on a development machine and signed out:
+
+- The first results are there 1 to 2.5 seconds after the page starts to load. Reading them takes about 50 ms.
+- **Shorts** stand among the videos, sometimes first. On a video's page a Short plays once and has its title; on its
+  own page another would follow.
+- **A mix** is a link to its first video, which may be listed by itself too. Both count, and each is followed as
+  YouTube has it, so that the mix goes on.
+- **What was chosen** began within about a second, at the first try. While an advert plays, the page gives the
+  advert's title for its own, so until the video plays, Now playing has the title from the list.
+- **YouTube's question about cookies** lies over the page until it is answered, once for each instance. The results
+  can be read behind it, but a video stops after a moment.
+
 ## Future work
 
-- `widget.open` arguments to open a given video or search, for MQTT and voice ("put on
-  the dinosaur video"), through the existing command and its exposure.
+- `widget.open` with the address of a video, and a search from Home Assistant, through the existing command and its
+  exposure.
 - Casting from a phone's YouTube app to the hub. A real receiver is not possible (Google Cast
   needs certified hardware; DIAL needs user-agent spoofing, ruled out by D3). The
   [DLNA plugin document](dlna.md#share-to-the-hub-d7) proposes **Share to the hub** instead, which
-  needs the `url` argument above.
+  needs the address above.
 - Ad and tracker blocking in v2 (D7), on by default with a per-instance switch.
 - A native T1 video browser over the YouTube Data API, only if the web site proves unsuitable on
   the panel.
@@ -319,6 +348,9 @@ Not built yet:
 - [ ] Kids TV cannot reach youtube.com or any other site by link, redirect or pop-up; tested
       against the scope with recorded navigations.
 - [ ] (Keyboard built, not checked on YouTube) Search works with the on-screen keyboard in two instances used at once.
+- [x] A search by voice opens the results, and a video, a Short and a mix chosen from them play. Tried signed out,
+      on a development machine.
+- [ ] The same on the hub, signed in.
 - [ ] A playing video holds the view; a paused one does not.
 - [ ] An instance resumes its video and position within 24 hours, including after a restart;
       no snapshot contains cookies or account data.

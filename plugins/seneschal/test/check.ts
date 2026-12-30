@@ -2,8 +2,8 @@
  * What Seneschal checks of a message: its JSON Schemas (`surface/schema.json`), and what they
  * cannot say. The files in `surface/` are copies from its repository, under its licence there.
  */
-import common from "./surface/common.json";
-import schema from "./surface/schema.json";
+import common from "./surface/common.json" with { type: "json" };
+import schema from "./surface/schema.json" with { type: "json" };
 
 type Schema = Record<string, unknown>;
 type Fields = Record<string, unknown>;

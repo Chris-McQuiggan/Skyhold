@@ -12,6 +12,7 @@ import {
 	type CommandDecl,
 	MediaClient,
 	QUERY_LIMITS,
+	PLAYING_KINDS,
 	SDK_API_VERSION,
 	type HelloResult,
 	type WidgetTemplate,
@@ -23,6 +24,7 @@ import {
 	type ProbeResult,
 	type SignInParams,
 	type SignInResult,
+	type WebAddress,
 	type WebWidgetDecl,
 	helloProblems,
 	isSafeId,
@@ -276,9 +278,11 @@ export function sanitizeWebWidgets(value: unknown): WebWidgetDecl[] {
 		} else continue;
 		if (!webInScope(start.toString(), decl)) continue;
 		const mobile = raw.mobileSite === true && raw.mobile === true;
+		const names = otherNames(raw.names);
 		out.push({
 			key: raw.key,
 			name: raw.name,
+			...(names.length ? { names } : {}),
 			...(typeof raw.icon === "string" && raw.icon.length <= 40
 				? { icon: raw.icon }
 				: {}),
@@ -309,6 +313,7 @@ export function sanitizeWebWidgets(value: unknown): WebWidgetDecl[] {
 			/^(Shift\+)?[A-Z]$/.test(raw.nextKey)
 				? { nextKey: raw.nextKey }
 				: {}),
+			...(raw.media === true && !mobile ? searchOf(raw.search) : {}),
 			...(typeof raw.maxVideoHeight === "number" &&
 			raw.maxVideoHeight >= 144 &&
 			raw.maxVideoHeight <= 4320
@@ -320,6 +325,55 @@ export function sanitizeWebWidgets(value: unknown): WebWidgetDecl[] {
 	return out;
 }
 
+/** What else a web widget is called, as text of one line each. */
+const otherNames = (value: unknown): string[] =>
+	(Array.isArray(value) ? value : [])
+		.flatMap((v) => text(v, 60) ?? [])
+		.slice(0, 8);
+
+/** A page of the site, as `WebAddress` has it: whole names in the path, so that it leads nowhere else. */
+const PATH = /^(\/|(\/[\w~-][\w.~-]*)+\/?)$/;
+const PARAM = /^[A-Za-z0-9_-]{1,20}$/;
+
+function addressOf(value: unknown): WebAddress | undefined {
+	const { path, param } = (value ?? {}) as Partial<
+		Record<keyof WebAddress, unknown>
+	>;
+	return typeof path === "string" &&
+		path.length <= 100 &&
+		PATH.test(path) &&
+		typeof param === "string" &&
+		PARAM.test(param)
+		? { path, param }
+		: undefined;
+}
+
+/** A well-formed `search` declaration: two different pages of the site, and what is found there. */
+function searchOf(value: unknown): Pick<WebWidgetDecl, "search"> {
+	const s = (value ?? {}) as Record<string, unknown>;
+	const results = addressOf(s.results);
+	const item = addressOf(s.item);
+	const finds = PLAYING_KINDS.find((kind) => kind === s.finds);
+	if (!results || !item || !finds || results.path === item.path) return {};
+	const itemPaths = (Array.isArray(s.itemPaths) ? s.itemPaths : [])
+		.filter(
+			(v): v is string =>
+				typeof v === "string" &&
+				v.length <= 100 &&
+				PATH.test(v) &&
+				/[^/]\/$/.test(v),
+		)
+		.slice(0, 4);
+	return {
+		search: {
+			results,
+			item,
+			...(itemPaths.length ? { itemPaths } : {}),
+			finds,
+		},
+	};
+}
+
 /** A well-formed `position` declaration; only with the media bridge, which reads it. */
 function positionOf(
 	value: unknown,
@@ -327,8 +381,7 @@ function positionOf(
 ): { position?: NonNullable<WebWidgetDecl["position"]> } {
 	const p = value as { param?: unknown; paths?: unknown } | null;
 	if (!media || !p || typeof p !== "object") return {};
-	if (typeof p.param !== "string" || !/^[A-Za-z0-9_-]{1,20}$/.test(p.param))
-		return {};
+	if (typeof p.param !== "string" || !PARAM.test(p.param)) return {};
 	if (p.paths === undefined) return { position: { param: p.param } };
 	if (!Array.isArray(p.paths)) return {};
 	const paths = p.paths

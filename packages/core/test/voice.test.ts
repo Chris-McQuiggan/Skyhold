@@ -35,12 +35,13 @@ const library = (): PluginDefinition => ({
 	start() {},
 });
 
+const PHOTOS = ["Photos", "pictures"];
 const TYPE_NAMES: Record<string, Record<string, string[]>> = {
 	"en-GB": {
 		agenda: ["Calendar", "diary"],
 		draw: ["Draw"],
 		lists: ["Lists", "list"],
-		photos: ["Photos", "pictures"],
+		photos: PHOTOS,
 	},
 	"de-DE": {
 		agenda: ["Kalender"],
@@ -210,7 +211,8 @@ describe("what a voice assistant is told", () => {
 			{ id: "agenda", type: "agenda", names: ["Diary", "Calendar"] },
 			{ id: "lists", type: "lists", names: ["Lists", "list"] },
 			{ id: "draw", type: "draw", names: ["Draw"] },
-			{ id: "sam", type: "photos", names: ["Sam's photos"] },
+			// The other one is hidden, so "the pictures" are these.
+			{ id: "sam", type: "photos", names: ["Sam's photos", ...PHOTOS] },
 		]);
 		core.settings.update({ locale: "de-DE" });
 		await settle();
@@ -226,12 +228,16 @@ describe("what a voice assistant is told", () => {
 				names: ["Listen", "Liste", "Lists", "list"],
 			},
 			{ id: "draw", type: "draw", names: ["Malen", "Draw"] },
-			{ id: "sam", type: "photos", names: ["Sam's photos"] },
+			{
+				id: "sam",
+				type: "photos",
+				names: ["Sam's photos", "Fotos", ...PHOTOS],
+			},
 		]);
 		core.stop();
 	});
 
-	it("gives a name to the app that shows it, not to a renamed one that had it", async () => {
+	it("gives a name to the app that shows it alone, and any other to each that has it", async () => {
 		const { core, speaker } = await setup(EVERY, {
 			widgets: [
 				{ id: "photos", type: "photos", name: "Frames" },
@@ -243,7 +249,7 @@ describe("what a voice assistant is told", () => {
 			{ id: "agenda" },
 			{ id: "lists" },
 			{ id: "draw" },
-			{ id: "sam", names: ["photos"] },
+			{ id: "sam", names: ["photos", "pictures"] },
 		]);
 		core.stop();
 	});

@@ -8,14 +8,12 @@
  */
 import { AMBIENT_LAYOUT, type VoiceOffer, type VoiceState } from "@skyhold/sdk";
 import {
-	appFor,
 	done,
 	failed,
 	GONE,
 	NO_MORE,
 	NOTHING_PLAYING,
 	notOpened,
-	ofType,
 	passed,
 	refused,
 	type Action,
@@ -25,6 +23,7 @@ import {
 	type Panel,
 	type Said,
 } from "./action";
+import { appFor, meantBy, ofType } from "./apps";
 import { RECIPES } from "./recipes";
 import { openedOn, SEARCHING } from "./searching";
 
@@ -76,6 +75,12 @@ const skip = (commandId: string) => {
 	});
 };
 
+/** What the app is called that the hub says it was, when it was left to choose. */
+function appIn(value: unknown, { nameOf }: Panel): string | undefined {
+	const { configured } = (value ?? {}) as { configured?: string };
+	return configured === undefined ? undefined : nameOf(configured);
+}
+
 const percent = (value: unknown, otherwise: number) =>
 	Math.min(100, Math.max(0, Math.round(Number(value ?? otherwise))));
 const louder = (direction: 1 | -1) =>
@@ -88,12 +93,11 @@ export const ACTIONS: Record<string, Action> = {
 	"core.app.open": {
 		uses: ["widget.open"],
 		run: async ({ app }, panel) => {
-			const id = String(app);
-			const facts = { app: panel.nameOf(id) ?? id };
-			const result = await panel.ask("widget.open", { configured: id });
-			return result.status === "ok"
-				? done({ outcome: "core.app.opened", facts })
-				: failed(result, notOpened(facts.app));
+			const { which, name = String(app) } = meantBy(app, panel.state.apps);
+			const result = await panel.ask("widget.open", which);
+			if (result.status !== "ok") return failed(result, notOpened(name));
+			const opened = appIn(result.value, panel) ?? name;
+			return done({ outcome: "core.app.opened", facts: { app: opened } });
 		},
 	},
 	"core.app.close": {
@@ -101,15 +105,12 @@ export const ACTIONS: Record<string, Action> = {
 		idle: ({ appOpen }) =>
 			appOpen ? undefined : { outcome: "core.app.none_open" },
 		run: async ({ app }, panel) => {
-			const named = app === undefined ? undefined : String(app);
-			const result = await panel.ask(
-				"widget.close",
-				named === undefined ? {} : { configured: named },
-			);
+			const named =
+				app === undefined ? undefined : meantBy(app, panel.state.apps);
+			const result = await panel.ask("widget.close", { ...named?.which });
 			if (result.status === "ok") {
-				const { configured } = (result.value ?? {}) as { configured?: string };
 				// A cast is no app of its own, so it has no name here.
-				const closed = configured && panel.nameOf(configured);
+				const closed = appIn(result.value, panel);
 				return closed
 					? done({ outcome: "core.app.closed", facts: { app: closed } })
 					: done();
@@ -118,7 +119,7 @@ export const ACTIONS: Record<string, Action> = {
 				"none-open": passed({ outcome: "core.app.none_open" }),
 				"not-open": passed({
 					outcome: "core.app.not_open",
-					facts: { app: panel.nameOf(named ?? "") ?? named ?? "" },
+					facts: { app: named?.name ?? String(app) },
 				}),
 			});
 		},
@@ -127,7 +128,7 @@ export const ACTIONS: Record<string, Action> = {
 		uses: ["widget.open"],
 		app: ofType("lists"),
 		run: async ({ list }, panel) => {
-			const { id, name } = appFor(panel, "lists");
+			const { id, name } = appFor(panel.state.apps, "lists");
 			const result = await panel.ask("widget.open", { configured: id, list });
 			if (result.status !== "ok")
 				return failed(result, { ...notOpened(name), "unknown-list": GONE });

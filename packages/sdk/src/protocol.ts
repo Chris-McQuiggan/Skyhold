@@ -5,6 +5,7 @@
 
 import type { HealthReason } from "./health";
 import type { NetworkPolicy } from "./net";
+import type { PlayingKind } from "./voice";
 
 export const SDK_API_VERSION = 1;
 /**
@@ -16,8 +17,9 @@ export const SDK_API_VERSION = 1;
  * what a cast's sender queued next (`cast.queued`, `cast.skip`), and a web widget's `nextKey`
  * (ADR-050). Minor 8: voice assistants (ADR-047), with the kind `voice`, `voice.invoke`,
  * `voice.state` and `voice.words`; a manifest's `pairing`; and `hubId`, with `hello` and `probe`.
+ * Minor 9: a web widget's `search` (ADR-050) and other `names`.
  */
-export const SDK_API_MINOR = 8;
+export const SDK_API_MINOR = 9;
 
 export type JsonRpcId = string | number;
 
@@ -156,6 +158,13 @@ export interface WebPage {
 	url: string;
 }
 
+/** The pages of a site that differ in one parameter: what each is about. */
+export interface WebAddress {
+	/** Without the parameter, such as `/watch`. */
+	path: string;
+	param: string;
+}
+
 /**
  * A T3 web widget a plugin instance offers (design 4.2, ADR-033): a page in its own view and
  * session partition, locked to a navigation scope (ADR-010). The plugin works the start URL and
@@ -166,6 +175,11 @@ export interface WebWidgetDecl {
 	key: string;
 	/** The app's name. */
 	name: string;
+	/**
+	 * What else people may call it by voice, up to 8. An instance with a name of its own keeps the
+	 * declaration's here.
+	 */
+	names?: string[];
 	/** Icon name from the ui-kit icon set. */
 	icon?: string;
 	/** An absolute `https:` or `http:` URL inside the scope. */
@@ -210,6 +224,27 @@ export interface WebWidgetDecl {
 	 * `position`. Without it the page cannot be skipped from the hub. Not used on a mobile site.
 	 */
 	nextKey?: string;
+	/**
+	 * The hub can open the page on a search, read what is found and play one of those (ADR-050, needs
+	 * `media`). Both addresses are at the start page's origin. Not used on a mobile site.
+	 */
+	search?: {
+		/** The page that lists what is found; its parameter holds the words. */
+		results: WebAddress;
+		/**
+		 * One of the things found; its parameter tells it from the others. The hub lists those that the
+		 * page has a heading with a link to, in the order that a screen reader goes through them.
+		 */
+		item: WebAddress;
+		/**
+		 * Other pages of such things, up to 4: the beginnings of their paths, such as `/shorts/`, which
+		 * what is `item`'s parameter comes after. They are listed too, and are opened as an `item`.
+		 * What is played unseen is one of these only when nothing else is found.
+		 */
+		itemPaths?: string[];
+		/** What those are. */
+		finds: PlayingKind;
+	};
 	/**
 	 * The highest video resolution the page is offered, as the short edge in pixels (144 to
 	 * 4320). The shell's fixed preload declines larger formats when the page asks what it can

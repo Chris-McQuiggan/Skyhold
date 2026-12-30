@@ -58,6 +58,36 @@ class FakeContents extends EventEmitter {
 	}
 	isDestroyed = () => this.destroyed;
 	isCrashed = () => this.crashed;
+	/** Where it is, and what it lists there: links in headings, each with its place in a tree. */
+	url = "";
+	links: string[] = [];
+	getURL = () => this.url;
+	debugger = {
+		attach: vi.fn(),
+		detach: vi.fn(),
+		isAttached: () => true,
+		sendCommand: async (method: string) =>
+			method === "Page.getLayoutMetrics"
+				? { cssLayoutViewport: { clientWidth: 100 } }
+				: method === "DOM.getContentQuads"
+					? { quads: [[0, 0, 9, 0, 9, 9, 0, 9]] }
+					: {
+							nodes: this.links.flatMap((url, i) => [
+								{
+									nodeId: `h${i}`,
+									role: { value: "heading" },
+									childIds: [`l${i}`],
+								},
+								{
+									nodeId: `l${i}`,
+									parentId: `h${i}`,
+									role: { value: "link" },
+									name: { value: `Link ${i}` },
+									properties: [{ name: "url", value: { value: url } }],
+								},
+							]),
+						},
+	};
 	loadURL = vi.fn(async (_url: string) => {});
 	reload = vi.fn();
 	close = vi.fn(() => {
@@ -139,6 +169,7 @@ function harness() {
 		onType: (() => {}) as Core["web"]["onType"],
 		report: (id: string, patch: Record<string, unknown>) =>
 			reports.push([id, patch]),
+		read: vi.fn(),
 		startOver: vi.fn(),
 	};
 	const idle = { touch: vi.fn(async () => {}) };
@@ -706,6 +737,106 @@ describe("web widget views", () => {
 			wc().crashed = true;
 			await vi.advanceTimersByTimeAsync(3000);
 			expect(h.reports.length).toBe(before);
+		});
+	});
+
+	describe("what a search finds in a page (ADR-050)", () => {
+		const list = { item: { path: "/watch", param: "v" } };
+
+		it("reads what the page lists, while the core wants to know", async () => {
+			h.setViews(spec({ list }));
+			start();
+			const [first, other] = ["/watch?v=1", "/about"].map(
+				(path) => `https://tv.example${path}`,
+			);
+			wc().url = "https://tv.example/results?q=x";
+			wc().links = [first!, other!];
+			await vi.advanceTimersByTimeAsync(500);
+			expect(h.web.read.mock.calls).toEqual([
+				["w1", wc().url, [{ url: first, name: "Link 0" }]],
+			]);
+			// Left alone, it is read no more; a page that is touched may have more to show.
+			await vi.advanceTimersByTimeAsync(60_000);
+			h.web.read.mockClear();
+			await vi.advanceTimersByTimeAsync(60_000);
+			expect(h.web.read).not.toHaveBeenCalled();
+			const events: Array<[string, ...unknown[]]> = [
+				["input-event", {}, { type: "mouseWheel" }],
+				["did-navigate-in-page", {}, "https://tv.example/results?q=y", true],
+				["did-stop-loading"],
+			];
+			for (const [event, ...args] of events) {
+				h.web.read.mockClear();
+				wc().emit(event, ...args);
+				await vi.advanceTimersByTimeAsync(500);
+				expect(h.web.read, event).toHaveBeenCalledOnce();
+			}
+			// Not of interest for a while, such as behind a dialog.
+			h.setViews(spec());
+			h.web.read.mockClear();
+			wc().emit("input-event", {}, { type: "touchStart" });
+			await vi.advanceTimersByTimeAsync(5000);
+			expect(h.web.read).not.toHaveBeenCalled();
+			h.setViews(spec({ list }));
+			await vi.advanceTimersByTimeAsync(500);
+			expect(h.web.read).toHaveBeenCalledOnce();
+			h.setViews();
+			h.web.read.mockClear();
+			await vi.advanceTimersByTimeAsync(5000);
+			expect(h.web.read).not.toHaveBeenCalled();
+		});
+
+		it("plays what was chosen as if someone pressed play, until it does", async () => {
+			const { PLAY_SCRIPT, STATE_SCRIPT } = await import("../src/web-views");
+			h.setViews(spec());
+			start();
+			let ready = false;
+			wc().answer = (code) =>
+				code === STATE_SCRIPT ? { media: ready ? "playing" : "none" } : ready;
+			const tries = () => {
+				const calls = wc().executeJavaScriptInIsolatedWorld.mock.calls;
+				const played = calls.filter((c) => c[1][0]!.code === PLAY_SCRIPT);
+				expect(played.every(([, , gesture]) => gesture)).toBe(true);
+				wc().executeJavaScriptInIsolatedWorld.mockClear();
+				return played.length;
+			};
+			h.setViews(spec({ start: 1 }));
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(tries()).toBe(4);
+			ready = true;
+			await vi.advanceTimersByTimeAsync(300);
+			// The core is told with that, and then drops it.
+			expect(h.patches().at(-1)).toEqual({ media: "playing" });
+			h.setViews(spec());
+			tries();
+			await vi.advanceTimersByTimeAsync(5000);
+			expect(tries()).toBe(0);
+
+			// Another one takes its place, and a page that is going from one to the next is no end of it.
+			h.setViews(spec({ start: 2 }));
+			await vi.advanceTimersByTimeAsync(0);
+			wc().answer = () => {
+				throw new Error("between documents");
+			};
+			h.setViews(spec({ start: 3 }));
+			tries();
+			await vi.advanceTimersByTimeAsync(900);
+			expect(tries()).toBe(3);
+			h.setViews();
+			await vi.advanceTimersByTimeAsync(5000);
+			expect(tries()).toBe(0);
+		});
+
+		it("lets what was chosen be heard, on a page it had to mute", async () => {
+			h.setViews(spec());
+			start();
+			wc().answer = () => false;
+			h.setViews(spec({ control: { seq: 1, action: "pause" } }));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(wc().setAudioMuted).toHaveBeenLastCalledWith(true);
+			h.setViews(spec({ control: { seq: 1, action: "pause" }, start: 2 }));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(wc().setAudioMuted).toHaveBeenLastCalledWith(false);
 		});
 	});
 

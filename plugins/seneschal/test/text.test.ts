@@ -22,11 +22,19 @@ describe("the plugin's own words", () => {
 		},
 	);
 
-	it("gives its own replies as whole sentences, which need no facts", () => {
-		for (const { key, lines } of OWN_REPLIES) {
+	it("gives its own replies as whole sentences, with the facts that their answers have", () => {
+		for (const { key, facts, lines } of OWN_REPLIES) {
 			expect(key).toMatch(/^skyhold\.[a-z_]+$/);
-			expect(placeholders(lines.en), key).toEqual([]);
+			expect(placeholders(lines.en), key).toEqual(Object.keys(facts));
 		}
+		expect(OWN_REPLIES.find(({ key }) => key === "skyhold.choose")).toEqual({
+			key: "skyhold.choose",
+			facts: { app: "text" },
+			lines: {
+				en: "{app} is open. Please choose on the screen.",
+				de: "{app} ist geöffnet. Bitte auf dem Bildschirm auswählen.",
+			},
+		});
 	});
 
 	it("gives the hub a reason that it can show in its own language", () => {

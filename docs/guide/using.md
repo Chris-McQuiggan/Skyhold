@@ -127,6 +127,7 @@ to the satellite in the room, and then for example:
 | A recipe                            | "Open the lasagne", "what's for dinner?", "what can I make with leeks?"                           |
 | Cooking from it                     | "Start cooking", "next step", "go to step three", "how much butter do I need?", "start the timer" |
 | Music and books                     | "Search the music for Abba", "find books by Jane Austen", "open the second one"                   |
+| Videos                              | "Search YouTube for bike repairs", "play the second one", "play a video about punctures"          |
 | A list                              | "Show me the shopping list"                                                                       |
 
 - An app opens beside one that someone is using, and never in its place. "Close that" closes the one that
@@ -136,8 +137,12 @@ to the satellite in the room, and then for example:
 - When nothing plays on the hub, "pause" and "turn it up" are for a speaker in the room.
 - When several recipes fit, they are on the screen, and you are asked which. Say its name, or "the second one".
 - Steps are read out to you, and amounts are those on the screen, for the servings chosen there.
-- A search shows what there is and plays nothing. Open what you want by its name or its place in the list, and
-  tap **Play**. If you name no app, it searches the one that is open.
+- A search shows what there is and plays nothing. Open music or a book by its name or its place in the list, and
+  tap **Play**. A video that you ask for plays at once. If you name no app, it searches the one that is open.
+- When several people have a YouTube of their own, say whose: "search Sam's YouTube for bread". "YouTube" alone is
+  the one last used.
+- Open YouTube once by touch before you ask for videos, and sign in or answer its question about cookies. That
+  question lies over the videos until someone has answered it.
 - From another room, say where: "open the calendar in the kitchen".
 
 The panel shows who is answering and what they are doing. A light along the dock comes on as soon as they

@@ -35,6 +35,9 @@
  *   would take the key as text, and works in a hidden view as well; going to the one before it goes
  *   back in the page's history (ADR-050). Neither counts as touch. A page muted from the hub gets its
  *   sound back only once it has been paused, where that is why the mute ended.
+ * - What a page lists that a search found is read (`page-list.ts`, ADR-050) while the core asks for it, which
+ *   is only while it is on screen. What someone then chooses is played as if they had pressed play: that
+ *   is tried until it plays or the core gives up, for a page may be there before its player is.
  * - A minimised web widget whose media plays keeps its view, hidden, until the core drops it from
  *   `widgets.web` (ADR-033); a media page is not throttled while hidden.
  * - Text (design 4.2, spike S1): while a text field in a shown page has focus after a person's
@@ -59,6 +62,7 @@ import {
 	type Session,
 	type WebContents,
 } from "electron";
+import { ListReader } from "./page-list";
 
 /**
  * The user agent for a page's mobile site: the hub's own, with an Android platform and "Mobile",
@@ -269,6 +273,9 @@ export function volumeGuardScript(ceiling: number): string {
 })(${c})`;
 }
 
+/** What someone chose is tried this often, until it plays. */
+const START_MS = 300;
+
 /** While a page plays sound, the volume bridge runs this often, for elements it adds later. */
 const VOLUME_CHECK_MS = 3_000;
 
@@ -335,6 +342,11 @@ interface Live {
 	acting: Promise<void>;
 	/** The shell itself presses a key in the page. */
 	pressing: boolean;
+	/** Reads what the page lists; it does so only while the core wants that. */
+	list: ListReader;
+	listed: boolean;
+	/** The core's number for what is being started, once it was tried. */
+	start: number | undefined;
 	instanceId: string;
 	/** It has played sound, so the volume bridge holds it. */
 	heard: boolean;
@@ -448,6 +460,7 @@ export function startWebViews(o: WebViewsOptions): { stop(): void } {
 		});
 		const seen = (url: string) => {
 			if (!webInScope(url, spec.scope)) return;
+			live.get(widgetId)?.list.stir();
 			// The frame's Back and Forward follow the page's own history.
 			const history = wc.navigationHistory;
 			const from = history.getEntryAtIndex(history.getActiveIndex() - 1)?.url;
@@ -474,6 +487,7 @@ export function startWebViews(o: WebViewsOptions): { stop(): void } {
 		});
 		wc.on("input-event", (_e, input) => {
 			const l = live.get(widgetId);
+			l?.list.stir();
 			if (l?.pressing || !TOUCH_INPUT.has(input.type)) return;
 			touched(widgetId);
 			if (l) l.pressedAt = Date.now();
@@ -482,7 +496,10 @@ export function startWebViews(o: WebViewsOptions): { stop(): void } {
 			report(widgetId, { title: title.slice(0, 200) }),
 		);
 		wc.on("did-start-loading", () => report(widgetId, { loading: true }));
-		wc.on("did-stop-loading", () => report(widgetId, { loading: false }));
+		wc.on("did-stop-loading", () => {
+			live.get(widgetId)?.list.stir();
+			report(widgetId, { loading: false });
+		});
 		wc.on("audio-state-changed", (event) => {
 			report(widgetId, { audible: event.audible });
 			const l = live.get(widgetId);
@@ -578,6 +595,13 @@ export function startWebViews(o: WebViewsOptions): { stop(): void } {
 			muted: false,
 			acting: Promise.resolve(),
 			pressing: false,
+			list: new ListReader({
+				wc: view.webContents,
+				wanted: () => core.state.get("widgets.web")?.[spec.widgetId]?.list,
+				onRead: (page, links) => core.web.read(spec.widgetId, page, links),
+			}),
+			listed: false,
+			start: undefined,
 			instanceId: spec.instanceId,
 			heard: false,
 			volumeCheck: null,
@@ -767,6 +791,33 @@ export function startWebViews(o: WebViewsOptions): { stop(): void } {
 		wc.sendInputEvent({ type: "keyUp", keyCode: typed.key });
 	};
 
+	/** Play what someone chose. The page shows it already, and may not have its player ready. */
+	async function start(widgetId: string, l: Live, seq: number): Promise<void> {
+		const wc = l.view.webContents;
+		if (l.mutedByShell) {
+			l.mutedByShell = false;
+			setMuted(l);
+		}
+		while (
+			live.get(widgetId) === l &&
+			!wc.isDestroyed() &&
+			core.state.get("widgets.web")?.[widgetId]?.start === seq
+		) {
+			await wc
+				.executeJavaScriptInIsolatedWorld(
+					BRIDGE_WORLD,
+					[{ code: PLAY_SCRIPT }],
+					// Someone asked for just this: it counts as their pressing play.
+					true,
+				)
+				.catch(() => {
+					// The page is between documents.
+				});
+			await readState(widgetId, l);
+			await new Promise((done) => setTimeout(done, START_MS));
+		}
+	}
+
 	/** Press a letter in a page, with Shift or without: "Shift+N". */
 	async function pressKey(l: Live, key: string): Promise<void> {
 		const wc = l.view.webContents;
@@ -848,6 +899,7 @@ export function startWebViews(o: WebViewsOptions): { stop(): void } {
 		if (l.poll) clearInterval(l.poll);
 		if (l.volumeCheck) clearInterval(l.volumeCheck);
 		if (l.typingCheck) clearInterval(l.typingCheck);
+		l.list.stop();
 		window.contentView.removeChildView(l.view);
 		if (!l.view.webContents.isDestroyed()) l.view.webContents.close();
 	}
@@ -893,6 +945,14 @@ export function startWebViews(o: WebViewsOptions): { stop(): void } {
 					if (live.get(widgetId) !== l) return;
 					if (!core.state.get("widgets.web")?.[widgetId]?.muted) mute(l, false);
 				});
+			}
+			if (!!spec.list !== l.listed) {
+				l.listed = !!spec.list;
+				if (l.listed) l.list.stir();
+			}
+			if (spec.start !== l.start) {
+				l.start = spec.start;
+				if (spec.start !== undefined) void start(spec.widgetId, l, spec.start);
 			}
 			if (spec.nav && spec.nav.seq !== l.navSeq) {
 				l.navSeq = spec.nav.seq;

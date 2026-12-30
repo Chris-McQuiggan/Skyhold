@@ -59,8 +59,11 @@ export function declarativeWebWidgets(
 		);
 	const s = settings as DeclarativeSettings;
 	const out: WebWidgetDecl = structuredClone(decl);
-	if (typeof s.name === "string" && s.name.trim())
+	if (typeof s.name === "string" && s.name.trim()) {
 		out.name = s.name.trim().slice(0, 60);
+		// People still call it what it is: "Sam's YouTube" is also "YouTube".
+		out.names = [decl.name, ...(decl.names ?? [])];
+	}
 	if (typeof s.icon === "string" && s.icon) out.icon = s.icon;
 	if (typeof s.zoom === "number") out.zoom = s.zoom;
 	if (s.mobileSite === true) {

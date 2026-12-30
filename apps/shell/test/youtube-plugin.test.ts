@@ -92,6 +92,16 @@ describe("the YouTube plugin's declarations (docs/plugins/youtube.md)", () => {
 		expect(decl("youtube-kids")).not.toHaveProperty("nextKey");
 	});
 
+	it("say how YouTube is searched, for videos, and leave YouTube Kids out", () => {
+		expect(decl("youtube").search).toEqual({
+			results: { path: "/results", param: "search_query" },
+			item: { path: "/watch", param: "v" },
+			itemPaths: ["/shorts/"],
+			finds: "video",
+		});
+		expect(decl("youtube-kids")).not.toHaveProperty("search");
+	});
+
 	it("offer no mobile site: m.youtube.com does not render correctly in the widget", () => {
 		expect(decl("youtube")).not.toHaveProperty("mobileSite");
 		expect(decl("youtube-kids")).not.toHaveProperty("mobileSite");

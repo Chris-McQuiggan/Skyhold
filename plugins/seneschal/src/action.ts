@@ -83,21 +83,6 @@ export function failed(
 	return refused(own(forbidden ? "not_allowed" : "failed"));
 }
 
-export const ofType = (type: string) => (app: VoiceApp) => app.type === type;
-
-/** An app that shows something of its own, not the same as another under the type's name. */
-export const isApart = ({ sameAs }: VoiceApp) => sameAs === undefined;
-
-/**
- * The app of a type that a request is about: the first that is offered, or the household's own that
- * shows the same.
- */
-export function appFor({ state: { apps = [] } }: Panel, type: string) {
-	const first = apps.find(ofType(type));
-	const app = apps.find(({ id }) => id === first?.sameAs) ?? first;
-	return { id: app?.id ?? type, name: app?.names[0] ?? type };
-}
-
 /** Where an app has its things from does not answer. The assistant knows only the app by a name. */
 export const unreachable = (app: string): Said => ({
 	outcome: "core.service.unreachable",

@@ -17,6 +17,7 @@ export * from "./widgets/configured";
 export * from "./widgets/model";
 export * from "./widgets/service";
 export * from "./widgets/web";
+export * from "./widgets/web-search";
 export * from "./services/display";
 export * from "./services/health";
 export * from "./services/health-text";

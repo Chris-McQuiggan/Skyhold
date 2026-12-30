@@ -34,6 +34,10 @@ export interface VoiceApp {
 	names: string[];
 	/** It can be opened on a `search`. */
 	search?: true;
+	/** What a search finds there to play or to listen to, what the app is most for first. */
+	finds?: PlayingKind[];
+	/** It can play the first thing that a search finds, with `play`. */
+	plays?: true;
 	/**
 	 * It shows the same as this other app, which is the household's own, with a name of its own. When it
 	 * is open which app someone means, the two are one.
@@ -54,15 +58,18 @@ export interface VoiceNamed {
 export interface VoiceOpened {
 	/** The app, by the id of its `VoiceApp`. */
 	app: string;
-	/** What it is called: a recipe's name, a list's, a book's, or the words searched for. */
+	/** What it is called: a recipe's name, a list's, a book's, a video's, or the words searched for. */
 	name: string;
+	/** It plays: a video that someone chose, or the first that a search found. */
+	playing?: true;
 	/** When several fit: these are shown, in this order, to choose from. */
 	choices?: VoiceNamed[];
 	/**
 	 * How a search goes that has nothing to show now. It takes a while, and the app shows what is found
-	 * once that is there; or it found nothing; or it could not be made.
+	 * once that is there; or it found nothing; or it could not be made; or the app shows something, and
+	 * the hub cannot tell what, so that it is to be chosen by touch.
 	 */
-	search?: "running" | "nothing" | "failed";
+	search?: "running" | "nothing" | "failed" | "unread";
 }
 
 /** A timer that is offered with what is on the screen, for `timer.suggestion.accept`. */

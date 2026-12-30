@@ -31,11 +31,17 @@ export const ownKey = (reply: OwnReply) => `${NAMESPACE}.${reply}`;
 
 /**
  * Skyhold's own outcomes, as each command declares them: the whole text in each language, for a
- * character without words of its own for one.
+ * character without words of its own for one, and the facts to fill in, each of which is a name.
  */
 export const OWN_REPLIES = (Object.keys(enGB.replies) as OwnReply[]).map(
 	(reply) => ({
 		key: ownKey(reply),
+		facts: Object.fromEntries(
+			[...enGB.replies[reply].matchAll(/\{(\w+)\}/g)].map(([, fact]) => [
+				fact!,
+				"text",
+			]),
+		),
 		lines: { en: enGB.replies[reply], de: deDE.replies[reply] },
 	}),
 );

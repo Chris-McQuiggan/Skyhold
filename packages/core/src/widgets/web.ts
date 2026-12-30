@@ -28,6 +28,10 @@
  * - Going on to the next item (`skip`) presses the page's own key for it, where its declaration
  *   names one; the previous one is the item the page has just come from (ADR-050). A mute is the
  *   hub's own, whatever the page does, until something else starts or this one stops.
+ * - A page whose site can be searched lists what is found, for someone to choose from by voice
+ *   (`web-search.ts`, ADR-050). What they choose plays once the page shows it (`start`): their asking
+ *   counts as pressing play, for that item only. Until it plays it already counts as what plays, so
+ *   that "stop" is about it.
  * - The frame's on-screen keyboard types into a page with the UI-only `web.type` (design 4.2). What
  *   is typed may be a password: it goes straight to the shell and is never kept in state, events
  *   or logs. The shell reports only that a field wants text (`typing`).
@@ -45,6 +49,14 @@ import { webTypeId, webWidgetType, type WidgetType } from "./catalog";
 import type { ConfiguredWidgets } from "./configured";
 import type { WidgetInstance } from "./model";
 import type { WidgetService } from "./service";
+import {
+	itemAt,
+	listsAt,
+	WebSearch,
+	type WebItem,
+	type WebItemPages,
+	type WebLink,
+} from "./web-search";
 
 /** Where a web view goes, in window content pixels (CSS px of the UI view). */
 export interface WebFrame {
@@ -82,6 +94,10 @@ export interface WebView {
 	control?: WebControl;
 	/** Back or forward in the page's own history; it runs each `seq` once. */
 	nav?: { seq: number; action: "back" | "forward" | "reload" };
+	/** The page lists links to such items: read them (`read`) for as long as this is here. */
+	list?: WebItemPages;
+	/** Play what the page shows, for as long as this is here. Another number is another item. */
+	start?: number;
 }
 
 /**
@@ -181,6 +197,9 @@ export const BACKGROUND_PAUSED_MS = 10 * 60_000;
 /** A page that could not be loaded is tried again this often. */
 export const RETRY_MS = 30_000;
 
+/** An item that someone chose has this long to begin to play. */
+export const START_MS = 20_000;
+
 /** Live web views at once (design 4.2, 10), unless the host sets another number. */
 export const DEFAULT_WEB_VIEW_CAP = 3;
 
@@ -214,6 +233,15 @@ export class WebWidgetService {
 	private stopped = new Set<string>();
 	/** Those whose sound is off, until something else starts or they stop. */
 	private readonly silenced = new Set<string>();
+	/** What someone chose, until it plays. */
+	private readonly starts = new Map<
+		string,
+		{ seq: number; item: WebItem; timer: unknown }
+	>();
+	/** Searching an app's site, and what its page then lists. */
+	readonly search: WebSearch;
+	/** Whether anyone can use what a page lists, such as a voice assistant; set by the core. */
+	listsAreUsed: () => boolean = () => false;
 	private recheck: unknown = null;
 	private retryTimer: unknown = null;
 	/** Instances whose health was last reported as not well. */
@@ -241,6 +269,21 @@ export class WebWidgetService {
 		private readonly clock: Clock,
 		private readonly cap: number = DEFAULT_WEB_VIEW_CAP,
 	) {
+		this.search = new WebSearch(this.clock, {
+			declOf: (id) =>
+				this.widgets.widgetType(this.configured.get(id)?.type ?? "")?.web?.decl,
+			openOf: (id) =>
+				this.widgets.openApps().find((w) => this.widgets.configuredOf(w) === id)
+					?.id,
+			play: (widgetId, item) => {
+				this.state.batch(() => {
+					this.widgets.reset(widgetId);
+					this.widgets.setSnapshot(widgetId, { url: item.url });
+				});
+				this.start(widgetId, item);
+			},
+			start: (widgetId, item) => this.start(widgetId, item),
+		});
 		this.state.subscribe("plugins.instances", () => this.refreshTypes(), {
 			immediate: false,
 		});
@@ -266,17 +309,21 @@ export class WebWidgetService {
 		for (const [instanceId, info] of Object.entries(instances))
 			for (const decl of info.webWidgets ?? []) {
 				const t = webWidgetType(instanceId, decl);
-				if (t) types.push(t);
-				else
+				if (t) {
+					types.push(t);
+					this.widgets.setOpenResolver(
+						t.type,
+						decl.search ? this.search : undefined,
+					);
+				} else
 					this.log.warn("Ignored a web widget with too long an id", {
 						instanceId,
 						key: decl.key,
 					});
 			}
-		if (this.widgets.setPluginTypes(types)) {
-			this.configured.refresh();
-			this.publish();
-		}
+		if (this.widgets.setPluginTypes(types)) this.configured.refresh();
+		// Also for whether a page's list is used now.
+		this.publish();
 	}
 
 	private webOf(w: WidgetInstance): WidgetType["web"] | undefined {
@@ -556,6 +603,8 @@ export class WebWidgetService {
 		if (!w || !web) return;
 		const before = this.status.get(widgetId) ?? { audible: false };
 		const next: WebStatus = { ...before, ...patch };
+		this.search.seen(widgetId, web.decl, patch, before);
+		this.endStartOnce(widgetId, web.decl, patch, next);
 		if (cameFrom !== undefined) {
 			const from = itemOf(web.decl, cameFrom);
 			const now = itemOf(web.decl, next.url);
@@ -582,6 +631,51 @@ export class WebWidgetService {
 		if (next.audible && !before.audible) this.takeOver(widgetId);
 		this.updateHold(w, web.decl, next);
 		this.publish();
+	}
+
+	/** What the shell reads of the page that lists what a search found, from the top. */
+	read(widgetId: string, page: string, links: WebLink[]): void {
+		const w = this.widgets.instance(widgetId);
+		const web = w?.status === "open" ? this.webOf(w) : undefined;
+		// It has gone on to another page meanwhile.
+		if (!web || this.status.get(widgetId)?.url !== page) return;
+		if (listsAt(web.decl, page)) this.search.read(widgetId, web.decl, links);
+	}
+
+	/** Play an item that someone chose, as soon as the page shows it. */
+	private start(widgetId: string, item: WebItem): void {
+		this.endStart(widgetId);
+		this.stopped.delete(widgetId);
+		// Whoever asks for it wants to hear it.
+		this.silenced.delete(widgetId);
+		const timer = this.clock.setTimeout(() => {
+			this.endStart(widgetId);
+			this.publish();
+		}, START_MS);
+		this.starts.set(widgetId, { seq: ++this.seq, item, timer });
+		const s: WebStatus = this.status.get(widgetId) ?? { audible: false };
+		delete s.pausedBy;
+		delete s.pausedAt;
+		this.status.set(widgetId, s);
+		this.publish();
+	}
+
+	private endStart(widgetId: string): void {
+		this.clock.clearTimeout(this.starts.get(widgetId)?.timer);
+		this.starts.delete(widgetId);
+	}
+
+	/** A chosen item is started once it plays, or once someone has gone on to another one. */
+	private endStartOnce(
+		widgetId: string,
+		decl: WebWidgetDecl,
+		{ media }: WebReport,
+		{ url }: WebStatus,
+	): void {
+		const start = this.starts.get(widgetId);
+		const shown = start && itemAt(decl, url);
+		if (shown && (shown !== start.item.about || media === "playing"))
+			this.endStart(widgetId);
 	}
 
 	/** The admin remote's instance page says when a page's level is not fully applied. */
@@ -683,9 +777,10 @@ export class WebWidgetService {
 	 */
 	private pauseAudible(reason: Reason, except?: string): void {
 		for (const [id, s] of this.status)
-			if (id !== except && this.engaged(s)) {
+			if (id !== except && this.engaged(id, s)) {
 				s.pausedBy = reason;
 				s.pausedAt = this.clock.now();
+				this.endStart(id);
 				this.control(id, { action: "pause" });
 			}
 	}
@@ -710,10 +805,10 @@ export class WebWidgetService {
 	/**
 	 * Playing as the media bridge sees it: as above, or its media plays without sound, muted or
 	 * quiet for a moment. Electron's audibility alone misses those, and a paused hub source must
-	 * not take the media commands from a video playing in front of people.
+	 * not take the media commands from a video playing in front of people. Or about to play.
 	 */
-	private engaged(s: WebStatus): boolean {
-		return this.playing(s) || s.media === "playing";
+	private engaged(id: string, s: WebStatus): boolean {
+		return this.playing(s) || s.media === "playing" || this.starts.has(id);
 	}
 
 	/**
@@ -727,7 +822,7 @@ export class WebWidgetService {
 		for (const [id, s] of this.status) {
 			if (!this.widgets.instance(id) || this.stopped.has(id)) continue;
 			if (this.playing(s) && !s.pausedBy) return id;
-			if (s.media === "playing") engaged ??= id;
+			if (s.media === "playing" || this.starts.has(id)) engaged ??= id;
 			else if (s.pausedBy) paused ??= id;
 		}
 		return engaged ?? paused;
@@ -746,8 +841,7 @@ export class WebWidgetService {
 	 */
 	engagedNow(): boolean {
 		const id = this.current();
-		const s = id ? this.status.get(id) : undefined;
-		return !!s && this.engaged(s);
+		return id !== undefined && this.engaged(id, this.status.get(id)!);
 	}
 
 	/**
@@ -773,14 +867,18 @@ export class WebWidgetService {
 		const s = this.status.get(id)!;
 		const type = this.widgets.widgetType(w.type);
 		const name = type?.name ?? w.type;
+		const chosen = this.starts.get(id)?.item;
+		const { title, artist } = chosen
+			? { title: chosen.name, artist: undefined }
+			: s;
 		return {
 			widgetId: id,
 			configured: w.configured ?? w.type,
 			name,
 			icon: type?.icon ?? "apps",
-			title: s.title || name,
-			...(s.artist ? { artist: s.artist } : {}),
-			state: this.engaged(s) ? "playing" : "paused",
+			title: title || name,
+			...(artist ? { artist } : {}),
+			state: this.engaged(id, s) ? "playing" : "paused",
 			...(s.pausedBy ? { pausedBy: s.pausedBy } : {}),
 			background: w.status !== "open",
 			...(this.silenced.has(id) ? { muted: true } : {}),
@@ -853,6 +951,7 @@ export class WebWidgetService {
 			this.control(id, { action });
 			return;
 		}
+		this.endStart(id);
 		if (s) {
 			s.pausedBy = "hub";
 			s.pausedAt = this.clock.now();
@@ -947,6 +1046,10 @@ export class WebWidgetService {
 			}
 			const snap = w.snapshot as { url?: string } | undefined;
 			const control = this.controls.get(w.id);
+			const start = this.starts.get(w.id);
+			// Hidden in the background; the renderer reports a frame again when it is open.
+			const frame = open ? (this.frames.get(w.id) ?? null) : null;
+			const { search } = web.decl;
 			views[w.id] = {
 				widgetId: w.id,
 				type: w.type,
@@ -962,11 +1065,16 @@ export class WebWidgetService {
 					: {}),
 				...(web.decl.minWidth ? { minWidth: web.decl.minWidth } : {}),
 				...(web.decl.mobile ? { mobile: true } : {}),
-				// Hidden in the background; the renderer reports a frame again when it is open.
-				frame: open ? (this.frames.get(w.id) ?? null) : null,
+				frame,
 				...(this.silenced.has(w.id) ? { muted: true } : {}),
 				...(control ? { control } : {}),
 				...(this.navs.has(w.id) ? { nav: this.navs.get(w.id)! } : {}),
+				...(search && frame && listsAt(web.decl, s?.url) && this.listsAreUsed()
+					? { list: search }
+					: {}),
+				...(start && itemAt(web.decl, s?.url) === start.item.about
+					? { start: start.seq }
+					: {}),
 			};
 			if (!open) this.frames.delete(w.id);
 		}
@@ -981,6 +1089,8 @@ export class WebWidgetService {
 				this.stopped.delete(id);
 				this.silenced.delete(id);
 			}
+		for (const id of this.starts.keys()) if (!views[id]) this.endStart(id);
+		this.search.keep((id) => !!views[id] && instances[id]?.status === "open");
 		// A background view ends when its time runs out, without any report to say so.
 		this.clock.clearTimeout(this.recheck);
 		this.recheck = background

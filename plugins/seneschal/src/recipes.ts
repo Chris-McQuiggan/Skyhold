@@ -4,13 +4,11 @@
  */
 import type { RecipeReading, VoiceState } from "@skyhold/sdk";
 import {
-	appFor,
 	done,
 	failed,
 	NO_MORE,
 	NOTHING_PLAYING,
 	notOpened,
-	ofType,
 	passed,
 	refused,
 	unreachable,
@@ -22,11 +20,14 @@ import {
 	type Panel,
 	type Said,
 } from "./action";
+import { appFor, ofType, which } from "./apps";
 import { openedOn, searched, searchIn } from "./searching";
 import { choicesOf } from "./values";
 
 const APP = "recipes";
 const isRecipes = ofType(APP);
+/** The app that a request about recipes is for. */
+const appIn = ({ state }: Panel) => appFor(state.apps, APP);
 /** The most that Seneschal takes of a list to read out. */
 const MAX_READ = 100;
 
@@ -48,7 +49,7 @@ const called = (recipe: unknown, { state }: Panel) =>
 
 /** What a search in the app came to, or that it goes on. */
 const search = (how: "shown" | "running", query: string, panel: Panel) =>
-	searched(how, appFor(panel, APP).name, query);
+	searched(how, appIn(panel).name, query);
 
 interface Wanted {
 	/** What was asked for, in words. */
@@ -68,7 +69,7 @@ async function open(
 	{ words, argument, valueFor = (id) => id }: Wanted,
 	known: Known,
 ): Promise<Answer> {
-	const app = appFor(panel, APP);
+	const app = appIn(panel);
 	const result = await panel.ask("widget.open", {
 		configured: app.id,
 		...args,
@@ -102,7 +103,7 @@ async function read(
 				"last-step": no("core.recipe.last_step"),
 				"no-such-step": no("core.recipe.no_such_step"),
 				"no-steps": no("core.recipe.no_steps"),
-				unavailable: refused(unreachable(appFor(panel, APP).name)),
+				unavailable: refused(unreachable(appIn(panel).name)),
 				...known,
 			});
 }
@@ -174,7 +175,7 @@ export const RECIPES: Record<string, Action> = {
 				// Seneschal may know it from elsewhere, and what was named may be no recipe at all.
 				{
 					"no-recipe": passed(unknown(words)),
-					unavailable: passed(unreachable(appFor(panel, APP).name)),
+					unavailable: passed(unreachable(appIn(panel).name)),
 				},
 			);
 		},
@@ -206,7 +207,14 @@ export const RECIPES: Record<string, Action> = {
 	"core.recipe.search": {
 		uses: ["widget.open"],
 		app: isRecipes,
-		run: ({ query }, panel) => searchIn({ type: APP }, String(query), panel),
+		run: ({ query }, panel) => {
+			const apps = (panel.state.apps ?? []).filter(isRecipes);
+			const place = {
+				which: which(apps.map(({ id }) => id)),
+				name: appIn(panel).name,
+			};
+			return searchIn(place, String(query), panel);
+		},
 		late: ({ query }, panel) => done(search("running", String(query), panel)),
 	},
 

@@ -182,34 +182,37 @@ export class VoiceService {
 	}
 
 	/**
-	 * What Apps offers, by the names people may use: the one on screen first. A type's own app also
-	 * answers to the type's names, here and in English, for when it was renamed or the assistant knows
-	 * no other language, unless another app has such a name on screen. Where the household has an app of
-	 * its own that shows the same, those are names of that one.
+	 * What Apps offers, by the names people may use: the one on screen first. An app also answers to its
+	 * type's names, here and in English, for when it was renamed or the assistant knows no other
+	 * language, and a web app to those that its plugin gives it. A name that another app has on screen
+	 * is only that one's, and the type's names are those of the household's own app where that shows the
+	 * same. Several apps may still share a name: "the audiobooks" are Sam's and Alex's.
 	 */
 	private apps(): VoiceApp[] {
 		const { locale } = this.s.state.get("settings.core");
 		const { widgets } = this.s;
-		const own = (type: string) =>
-			[locale, ENGLISH].flatMap((l) => this.s.typeNames(type, l));
+		const ofType = (type: string) => {
+			const web = widgets.widgetType(type)?.web?.decl;
+			return web
+				? [web.name, ...(web.names ?? [])]
+				: [locale, ENGLISH].flatMap((l) => this.s.typeNames(type, l));
+		};
 		const offered = widgets.offeredApps().map((w) => ({
 			...w,
-			shown: w.name ?? own(w.type)[0] ?? w.type,
+			shown: w.name ?? ofType(w.type)[0] ?? w.type,
 			sameAs: widgets.sameAs(w),
 		}));
 		const taken = new Set(offered.map((w) => same(w.shown)));
 		return offered.map((w) => {
-			const isTheTypes = w.isDefault
-				? !w.sameAs
-				: offered.some(({ sameAs }) => sameAs === w.id);
-			const others = isTheTypes
-				? own(w.type).filter((name) => !taken.has(same(name)))
-				: [];
+			const others = w.sameAs
+				? []
+				: ofType(w.type).filter((name) => !taken.has(same(name)));
+			const search = widgets.searchOf(w);
 			return {
 				id: w.id,
 				type: w.type,
 				names: [w.shown, ...new Map(others.map((n) => [same(n), n])).values()],
-				...(widgets.canSearch(w) ? { search: true as const } : {}),
+				...(search ? { search: true as const, ...search } : {}),
 				...(w.sameAs ? { sameAs: w.sameAs } : {}),
 			};
 		});

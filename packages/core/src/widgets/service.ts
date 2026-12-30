@@ -79,6 +79,7 @@ import {
 	type Opening,
 	type OpenResolver,
 	type OpenResult,
+	type SearchOffer,
 	type ResumeSnapshot,
 	type WidgetInstance,
 	type WidgetsDocument,
@@ -344,10 +345,13 @@ export class WidgetService {
 	// ---- Operations -------------------------------------------------------------------------
 
 	private readonly openResolvers = new Map<string, OpenResolver>();
+	/** When each app was last used, by its configured widget id: also one that is closed since. */
+	private readonly usedAt = new Map<string, number>();
 
-	/** Register how a widget type reads its own `widget.open` arguments. */
-	setOpenResolver(type: string, resolver: OpenResolver): void {
-		this.openResolvers.set(type, resolver);
+	/** Register how a widget type reads its own `widget.open` arguments; none when it takes none. */
+	setOpenResolver(type: string, resolver: OpenResolver | undefined): void {
+		if (resolver) this.openResolvers.set(type, resolver);
+		else this.openResolvers.delete(type);
 	}
 
 	/** `widget.open`, on what the arguments of the app's own type name, if there are any. */
@@ -358,26 +362,30 @@ export class WidgetService {
 		const opening = await this.openingFor(args, ctx);
 		const open = () =>
 			(voice && this.focusOpen(args, ctx)) || this.open(args, ctx);
-		if (!opening) return open();
-		const { snapshot, after, ...what } = opening;
+		const { configured: app } = this.openTarget(args, false);
+		const which = given.among ? { configured: app } : {};
+		if (!opening) return { ...open(), ...which };
+		const { restart, snapshot, after, ...what } = opening;
 		// In one go, so that nobody sees what it had open before.
 		const result = this.state.batch(() => {
 			const at = open();
 			const before = this.instances.get(at.widgetId)?.snapshot;
+			if (restart) this.reset(at.widgetId);
 			this.setSnapshot(at.widgetId, snapshot(before));
 			return at;
 		});
-		const { configured: app } = this.openTarget(args, false);
-		return { ...result, opened: { app, ...what, ...(await after?.()) } };
+		const found = await after?.(result.widgetId);
+		return { ...result, ...which, opened: { app, ...what, ...found } };
 	}
 
-	/** Whether an app can be opened on a search now. */
-	canSearch({ id, type }: Pick<ConfiguredWidget, "id" | "type">): boolean {
+	/** What a search of an app does, or nothing when it cannot be opened on one now. */
+	searchOf({
+		id,
+		type,
+	}: Pick<ConfiguredWidget, "id" | "type">): SearchOffer | undefined {
 		const resolver = this.openResolvers.get(type);
-		return (
-			resolver?.takes.includes("search") === true &&
-			resolver.searchable?.(id) !== false
-		);
+		if (!resolver?.takes.includes("search")) return undefined;
+		return resolver.searchOffer ? resolver.searchOffer(id) : {};
 	}
 
 	/** The household's own app that shows the same as this default one (`ConfiguredWidgets`). */
@@ -386,34 +394,53 @@ export class WidgetService {
 	}
 
 	/**
-	 * By voice, a search may leave open which app it is for. Of a type, it is the one last used. Without
-	 * a type it is the one that someone looks at, of those that can be searched, or the only one.
+	 * By voice, a request may leave open which app it is for. When a few fit (`among`), it is the one last
+	 * used. A search alone is for the app that someone looks at, of those that can be searched, or for
+	 * the only one.
 	 */
-	private appMeant(args: OpenArgs): OpenArgs {
-		const { search, configured, type, ...rest } = args;
-		if (search === undefined || configured !== undefined) return args;
-		const may = this.offeredApps().filter(
-			(w) => (type ?? w.type) === w.type && this.canSearch(w),
+	private appMeant({ among, ...args }: OpenArgs): OpenArgs {
+		const { search, configured, type } = args;
+		if ((configured ?? type) !== undefined) return args;
+		if (!among && search === undefined) return args;
+		const fit = this.offeredApps().filter(
+			(w) =>
+				(among?.includes(w.id) ?? true) &&
+				(search === undefined || this.searchOf(w)),
 		);
-		const used = [...this.instances.values()]
-			.filter((w) => !w.element && (type !== undefined || w.status === "open"))
-			.sort((a, b) => b.lastUsedAt - a.lastUsedAt)
-			.map((w) => may.find(({ id }) => id === this.configuredOf(w)))
+		const may = among ? this.forEveryone(fit) : fit;
+		const used = (
+			among
+				? [...this.usedAt].sort(([, a], [, b]) => b - a).map(([id]) => id)
+				: this.openApps().map((w) => this.configuredOf(w))
+		)
+			.map((id) => may.find((w) => w.id === id))
 			.find((w) => w !== undefined);
 		const several = may.filter((w) => !this.sameAs(w)).length > 1;
-		// The type's default app comes first, or the household's own in its place.
+		// A type's default app comes first, or the household's own in its place.
 		const [first] = may;
 		const own = first && this.sameAs(first);
 		const app =
 			used ??
-			(type !== undefined || !several
+			(among || !several
 				? (may.find(({ id }) => id === own) ?? first)
 				: undefined);
 		if (!app)
 			throw several
 				? new CommandError("which-app", "Say which app to search")
-				: new CommandError("unknown-widget", "No such app can be searched");
-		return { ...rest, search, configured: app.id };
+				: new CommandError("unknown-widget", "No such app is there");
+		return { ...args, configured: app.id };
+	}
+
+	/**
+	 * Of several apps that fit, a children's one, of a restricted instance, is not for whoever happens to
+	 * ask (ADR-029). It counts while it is open, and when there is no other.
+	 */
+	private forEveryone(apps: ConfiguredWidget[]): ConfiguredWidget[] {
+		const open = new Set(this.openApps().map((w) => this.configuredOf(w)));
+		const some = apps.filter(
+			(w) => open.has(w.id) || !this.configuredWidgets?.isRestricted(w),
+		);
+		return some.length ? some : apps;
 	}
 
 	private async openingFor(
@@ -543,16 +570,13 @@ export class WidgetService {
 	}
 
 	/**
-	 * Close the app someone named or, for "close that", the one last touched or opened. Returns
-	 * which it was.
+	 * Close the app someone named, or the one last touched or opened: of a few that they may mean, or of
+	 * all for "close that". Returns which it was.
 	 */
-	closeApp(configured: string | undefined, ctx: CallContext): string {
+	closeApp(named: readonly string[] | undefined, ctx: CallContext): string {
 		const open = this.openApps();
 		if (!open[0]) throw new CommandError("none-open", "No app is open");
-		const w =
-			configured === undefined
-				? open[0]
-				: open.find((o) => this.configuredOf(o) === configured);
+		const w = open.find((o) => named?.includes(this.configuredOf(o)) ?? true);
 		if (!w) throw new CommandError("not-open", "That app is not open");
 		this.close(w.id, ctx);
 		return this.configuredOf(w);
@@ -2005,6 +2029,11 @@ export class WidgetService {
 
 	private publish(persist = true): void {
 		if (this.reconcileSources()) persist = true;
+		for (const w of this.instances.values()) {
+			const app = this.configuredOf(w);
+			if (!w.element && w.lastUsedAt > (this.usedAt.get(app) ?? 0))
+				this.usedAt.set(app, w.lastUsedAt);
+		}
 		this.ensureStatusStrip();
 		const resolved = this.resolve();
 		this.state.batch(() => {

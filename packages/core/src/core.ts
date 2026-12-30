@@ -511,14 +511,16 @@ export class Core {
 		);
 		const lists = new ListsOpener(this.capabilities, sourcesOf);
 		this.widgets.setOpenResolver("lists", lists);
-		for (const [type, library] of [
-			["music", "media.library"],
-			["listen", "spoken.library"],
+		// Books and podcasts are in both kinds of library, and Listen is made for them.
+		for (const [type, library, finds] of [
+			["music", "media.library", ["music", "book", "podcast"]],
+			["listen", "spoken.library", ["book", "podcast"]],
 		] as const)
 			this.widgets.setOpenResolver(
 				type,
 				new LibraryOpener(
 					library,
+					[...finds],
 					this.capabilities,
 					this.queries,
 					this.clock,
@@ -612,7 +614,7 @@ export class Core {
 			options.webViewCap,
 		);
 		this.web.registerCommands(this.commands);
-		this.wireWebWidgets();
+		this.wireWebWidgets(results);
 		this.audioOutput = new AudioOutputService(
 			this.state,
 			(options.platform ?? nullPlatform).audio,
@@ -880,8 +882,20 @@ export class Core {
 		});
 	}
 
-	/** Web widgets report their health, and find their pages through the plugin host (ADR-033). */
-	private wireWebWidgets(): void {
+	/**
+	 * Web widgets report their health, and find their pages through the plugin host (ADR-033). What a
+	 * page lists is read only while voice may use it (ADR-050).
+	 */
+	private wireWebWidgets(results: ResultsService): void {
+		this.web.search.onListed = (id, items) => results.show(id, items);
+		this.web.listsAreUsed = () =>
+			this.plugins
+				.ofKind("voice")
+				.some((id) =>
+					["widget.open", "results.open"].some((command) =>
+						this.plugins.isGranted(id, command),
+					),
+				);
 		this.web.onHealth = (instanceId, problem) =>
 			problem
 				? this.health.report(`web:${instanceId}`, "view", "degraded", [problem])

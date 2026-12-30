@@ -9,7 +9,7 @@ satellite. No release waits for them (design 12).
 ## What you need
 
 - Seneschal beside a Home Assistant whose voice assistant works from a satellite in the panel's room.
-- The hub with a web app such as YouTube, something to play music from, and a doorbell.
+- The hub with YouTube, signed in, something to play music from, and a doorbell. Two YouTube apps for V7.11.
 - Mealie with a dozen recipes or more, of which some have words in common ("pie") and one has times in its steps.
   Something is planned for today's dinner.
 - Music Assistant with some music, and Audiobookshelf with several books, of which two or more are by one author.
@@ -112,6 +112,17 @@ satellite. No release waits for them (design 12).
       the place.
 - [ ] **V7.5** Search for something that you do not have. The assistant says so, and the app shows it.
 - [ ] **V7.6** With the display off, a search wakes it.
+- [ ] **V7.7** "Search YouTube for …". The results are on the screen within a few seconds, and the assistant says so.
+      "Play the second one" plays the one that is second from the top. Count Shorts too.
+- [ ] **V7.8** With results on the screen, say a part of a title: "play the … one". That one plays.
+- [ ] **V7.9** "Play a video about …". A video plays, and the assistant says which. Then "next video", "pause",
+      "carry on" and "stop".
+- [ ] **V7.10** With music playing on the hub, ask for a video. The music stops. Mute the hub, and ask for another. It
+      is heard.
+- [ ] **V7.11** With two YouTube apps, "search YouTube for …" opens the one last used, and "search Sam's YouTube
+      for …" the one of that name. Kids TV never opens unless someone names it.
+- [ ] **V7.12** Scroll through YouTube's results by touch while the plugin is on, and again with it turned off. Scrolling
+      is as smooth both times.
 
 ## 8. A day of use
 

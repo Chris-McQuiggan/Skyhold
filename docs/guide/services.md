@@ -112,6 +112,8 @@ Video, with an app for each adult's account and one for the children.
 - **No key:** add an instance for each account, choosing YouTube or YouTube Kids. Each person
   signs in inside the app on the panel, and stays signed in to that app only.
 - To sign an app out, use **Sign out and clear site data** in its **Connection and keys**.
+- **Before anyone asks for videos [by voice](using.md#by-voice),** open the app once on the panel and sign in, or
+  answer YouTube's question about cookies. YouTube Kids cannot be searched by voice.
 
 [YouTube plugin details](https://github.com/Chris-McQuiggan/Skyhold/blob/master/docs/plugins/youtube.md)
 
@@ -154,9 +156,9 @@ to run a development version.
   of these**. It counts for everyone a satellite hears: visitors, children and a television too. Settings,
   and anything behind the settings PIN, cannot be reached by voice. After an update, look here again: anything
   new stays off until you tick it.
-- **What Seneschal is told:** the names of the panel's apps and lists, the recipes, songs or books you are choosing
-  from, the timers that a recipe offers, and whether something plays, is paused or rings. It gets a step or the ingredients only
-  when someone asks for them. It is not told what plays, or what is on a list.
+- **What Seneschal is told:** the names of the panel's apps and lists, the recipes, songs, books or videos you are
+  choosing from, the timers that a recipe offers, and whether something plays, is paused or rings. It gets a step
+  or the ingredients only when someone asks for them. It is not told what plays, or what is on a list.
 - **What the panel shows:** who is answering, what was heard and what is said. The words go a few seconds after
   the answer and are never kept. To leave them out, turn off **Show what was heard and said by voice** under
   **Configuration › Display settings**.

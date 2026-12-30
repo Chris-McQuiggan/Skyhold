@@ -148,7 +148,8 @@ describe("searching for recipes", () => {
 
 	it("shows what is found, or says that it is still searching", async () => {
 		expect(await search(on({ name: "leeks" }))).toEqual({
-			asked: [[OPEN, { type: "recipes", search: "leeks" }]],
+			// The one of them last used.
+			asked: [[OPEN, { among: ["cookery", "recipes"], search: "leeks" }]],
 			answer: done("core.search.shown", facts),
 			late: done("core.search.running", facts),
 		});

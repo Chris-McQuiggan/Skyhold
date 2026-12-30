@@ -25,6 +25,13 @@ const objectArgs = (
 	properties,
 });
 const widgetIdArg = { type: "string", minLength: 1, maxLength: 128 } as const;
+/** By voice: the apps that a name or a kind of thing may mean, by their configured widget ids. */
+const amongArg: JsonSchema = {
+	type: "array",
+	minItems: 1,
+	maxItems: 50,
+	items: { type: "string", minLength: 1, maxLength: 64 },
+};
 
 export function registerWidgetCommands(
 	registry: CommandRegistry,
@@ -37,6 +44,7 @@ export function registerWidgetCommands(
 		args: objectArgs({
 			type: { type: "string", minLength: 1, maxLength: 64 },
 			configured: { type: "string", minLength: 1, maxLength: 64 },
+			among: amongArg,
 			target: objectArgs({
 				targetId: { type: "string", minLength: 1, maxLength: 128 },
 				zone: zoneEnum,
@@ -46,6 +54,7 @@ export function registerWidgetCommands(
 			recipe: { type: "string", minLength: 1, maxLength: 300 },
 			meal: { type: "string", minLength: 1, maxLength: 40 },
 			search: { type: "string", minLength: 1, maxLength: 200 },
+			play: { const: true },
 			list: { type: "string", minLength: 1, maxLength: 300 },
 		}),
 		handler: (args, ctx) => {
@@ -55,26 +64,33 @@ export function registerWidgetCommands(
 					"invalid-args",
 					"A search or a list opens from the hub or by voice only",
 				);
+			if (ctx.channel !== "voice" && (args.among ?? args.play) !== undefined)
+				throw new CommandError(
+					"invalid-args",
+					"Only a request by voice leaves open which app it is for, or asks for what is found to play",
+				);
 			return widgets.openWithArgs(args, ctx);
 		},
 	});
 	registry.register<
-		{ widgetId?: string; configured?: string },
+		{ widgetId?: string; configured?: string; among?: string[] },
 		{ configured: string } | void
 	>({
 		commandId: "widget.close",
 		exposure: ["ui", "mqtt", "voice"],
 		args: objectArgs({
 			widgetId: widgetIdArg,
-			// By voice: the app someone named, or without either the one last touched or opened.
+			// By voice: the app someone named, or the one last touched or opened, of these or of all.
 			configured: { type: "string", minLength: 1, maxLength: 64 },
+			among: amongArg,
 		}),
-		handler: ({ widgetId, configured }, ctx) => {
-			if (widgetId !== undefined && configured === undefined)
+		handler: ({ widgetId, configured, among }, ctx) => {
+			const named = configured === undefined ? among : [configured];
+			if (widgetId !== undefined && named === undefined)
 				return widgets.close(widgetId, ctx);
 			if (widgetId !== undefined || ctx.channel !== "voice")
 				throw new CommandError("invalid-args", "Say which widget to close");
-			return { configured: widgets.closeApp(configured, ctx) };
+			return { configured: widgets.closeApp(named, ctx) };
 		},
 	});
 	registry.register<{ widgetId: string }, void>({

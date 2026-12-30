@@ -473,6 +473,17 @@ export class ConfiguredWidgets {
 		});
 	}
 
+	/** Whether an app shows what a restricted instance has, such as the children's library. */
+	isRestricted({ type, sources }: ConfiguredWidget): boolean {
+		const page = this.typeOf(type)?.web?.instanceId;
+		return [
+			...Object.values(sources).flatMap((m) =>
+				m.mode === "default" ? [] : m.instances,
+			),
+			...(page ? [page] : []),
+		].some((id) => this.capabilities.isRestricted(id));
+	}
+
 	/** Forget every instance the host configuration no longer has (at start-up). */
 	forgetMissing(configured: Iterable<string>): void {
 		const keep = new Set(configured);

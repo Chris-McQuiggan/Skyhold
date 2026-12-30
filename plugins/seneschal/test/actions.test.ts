@@ -3,7 +3,18 @@ import { describe, expect, it } from "vitest";
 import { ACCEPT_OFFER, acceptOffer, ACTIONS } from "../src/actions";
 import { RECIPES } from "../src/recipes";
 import { SEARCHING } from "../src/searching";
-import { EVERY, hubWith, idle, not, offered, ok, run, updates } from "./ask";
+import {
+	APPS,
+	EVERY,
+	hubWith,
+	idle,
+	not,
+	offered,
+	ok,
+	run,
+	TUBES,
+	updates,
+} from "./ask";
 import { commandProblems, schemaProblems, type Value } from "./check";
 
 const listsOf = (state: Partial<VoiceState>) =>
@@ -51,6 +62,7 @@ describe("what is offered", () => {
 			"core.meal.open",
 			"core.recipe.search",
 			"core.search",
+			"core.search.play",
 		]);
 		expect(ids("media.mute")).toEqual([
 			"core.volume.mute",
@@ -491,6 +503,38 @@ describe("some requests", () => {
 		});
 		expect(await closed({ configured: "cast" })).toEqual({ status: "done" });
 		expect(await closed({})).toEqual({ status: "done" });
+	});
+
+	it("say which app it was, of several that go by the name", async () => {
+		const about = async (
+			what: "open" | "close",
+			app: string,
+			answer: VoiceResult,
+		) =>
+			run(
+				`core.app.${what}`,
+				{ app },
+				{ [`widget.${what}`]: answer },
+				{ apps: [...APPS, ...TUBES] },
+			);
+		const among = { among: ["sams", "alexs"] };
+		const alexs = ok({ configured: "alexs" });
+		const facts = { app: "Alex's YouTube" };
+		for (const what of ["open", "close"] as const)
+			expect(await about(what, "any:YouTube", alexs)).toMatchObject({
+				asked: [[`widget.${what}`, among]],
+				answer: { status: "done", facts },
+			});
+		// One that is named alone is asked for alone.
+		expect((await about("open", "alexs", ok({}))).asked).toEqual([
+			["widget.open", { configured: "alexs" }],
+		]);
+		expect(
+			(await about("close", "any:YouTube", not("not-open"))).answer,
+		).toMatchObject({
+			outcome: "core.app.not_open",
+			facts: { app: "YouTube" },
+		});
 	});
 
 	it("name an app that has gone since by what was asked for", async () => {
