@@ -225,6 +225,22 @@ describe("Music Assistant plugin: connection", () => {
 		expect(tokenExpiry(`x.${body}.y`, 1_000_000_000)).toBe(10 * 86_400);
 		expect(tokenExpiry("opaque", 0)).toBeNull();
 	});
+
+	it("warns of a token that expires soon, and leaves the players usable", async () => {
+		const exp = Math.floor(Date.now() / 1000) + 10 * 86_400;
+		const token = `x.${Buffer.from(JSON.stringify({ exp })).toString("base64url")}.y`;
+		const fake = fakeMa();
+		fake.token = token;
+		const { core } = await start({ token, fake });
+		expect(core.state.get("plugins.instances.ma")).toMatchObject({
+			status: "degraded",
+			reason: "The Music Assistant token expires in 10 days",
+			visibility: "display",
+		});
+		expect(core.state.get("plugins.capabilities.media.players")).toMatchObject({
+			stale: false,
+		});
+	});
 });
 
 describe("Music Assistant plugin: Now playing and commands", () => {

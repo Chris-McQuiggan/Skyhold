@@ -113,6 +113,8 @@ export interface FakeMa {
 	/** Close every open socket from the server side. */
 	drop(): void;
 	refuse: boolean;
+	/** The token it accepts. */
+	token: string;
 	/** The open sockets stop answering but stay open, as a hung connection; new ones work. */
 	hang(): void;
 }
@@ -126,6 +128,7 @@ export function fakeMa(): FakeMa {
 		commands: [],
 		urls: [],
 		refuse: false,
+		token: TOKEN,
 		hang: () => {
 			for (const s of open) hung.add(s);
 		},
@@ -162,7 +165,7 @@ export function fakeMa(): FakeMa {
 					const error = (code: number, details: string) =>
 						s.deliver({ message_id, error_code: code, details });
 					if (command === "auth")
-						return args.token === TOKEN
+						return args.token === fake.token
 							? ((authed = true), reply({ user: "hub" }))
 							: error(20, "Invalid token");
 					if (!authed) return error(20, "Not authenticated");

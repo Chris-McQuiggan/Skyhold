@@ -91,7 +91,7 @@ export function createMealiePlugin(deps: MealieDeps = {}): PluginDefinition {
 				);
 				return false;
 			}
-			conn.warning =
+			conn.note =
 				supported === "development"
 					? healthReason(
 							"developmentBuild",

@@ -114,7 +114,7 @@ describe("Mealie plugin: connection", () => {
 		expect(fake.requests).toEqual(["GET /api/app/about"]);
 	});
 
-	it("reports down below Mealie 3.31.0, and degraded for a development build", async () => {
+	it("reports down below Mealie 3.31.0, and tells the administrator of a development build", async () => {
 		const old = fakeMealie();
 		old.version = "v3.30.2";
 		const a = await start({ fake: old });
@@ -125,10 +125,17 @@ describe("Mealie plugin: connection", () => {
 		const nightly = fakeMealie();
 		nightly.version = "nightly";
 		const b = await start({ fake: nightly });
-		expect(b.core.state.get("plugins.instances.mealie.status")).toBe(
-			"degraded",
-		);
+		expect(b.core.state.get("plugins.instances.mealie")).toMatchObject({
+			status: "ok",
+			reason: "Mealie is a development build; some things may not work",
+			visibility: "admin",
+		});
 		expect(recipes(b.core).today).toHaveLength(3);
+		// What is stale cannot be changed on the panel.
+		for (const capability of ["recipes", "lists"])
+			expect(
+				b.core.state.get(`plugins.capabilities.${capability}`),
+			).toMatchObject({ stale: false });
 	});
 
 	it("never sends the token anywhere but the Authorization header", async () => {

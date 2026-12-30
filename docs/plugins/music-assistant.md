@@ -262,7 +262,7 @@ Hub.
 - **Token expiry.** Long-lived tokens do not renew on use. Music Assistant's settings describe
   them as expiring after 10 years, but the 2.10.13 server code sets one year. The plugin reads
   the expiry from the token itself rather than assuming either, and shows a standing health
-  warning from 30 days before. A replacement token goes in the instance settings.
+  warning from 30 days before. Until then the players stay usable. A replacement token goes in the instance settings.
 
 ## Integration
 

@@ -108,6 +108,8 @@ function context(
 ) {
 	const published: Array<[string, unknown]> = [];
 	const health: Array<[string, string | undefined]> = [];
+	/** What each report of a degraded state said is out of date; undefined is everything. */
+	const outOfDate: Array<string[] | undefined> = [];
 	const logs: Array<[string, string, unknown]> = [];
 	const invoke = vi.fn(async () => ({ status: "shown" }) as unknown);
 	const ctx = {
@@ -117,8 +119,10 @@ function context(
 		dataDir: "",
 		publish: (c: string, d: unknown) => published.push([c, d]),
 		// The English text of each reason, as the hub logs it (ADR-043).
-		health: (s: string, r?: HealthWhy) =>
-			health.push([s, r === undefined ? undefined : toHealthReasons(r).text]),
+		health: (s: string, r?: HealthWhy, _?: string, stale?: string[]) => {
+			health.push([s, r === undefined ? undefined : toHealthReasons(r).text]);
+			if (s === "degraded") outOfDate.push(stale);
+		},
 		log: (l: string, m: string, d?: unknown) => logs.push([l, m, d]),
 		suggestTimer: () => {},
 		invoke,
@@ -127,7 +131,7 @@ function context(
 	const latest = (capability: string) =>
 		published.filter(([c]) => c === capability).at(-1)?.[1] as
 			Record<string, unknown> | undefined;
-	return { ctx, published, health, logs, invoke, latest };
+	return { ctx, published, health, outOfDate, logs, invoke, latest };
 }
 
 let plugin: PluginDefinition;
@@ -843,6 +847,8 @@ describe("Home Assistant calendars", () => {
 			"degraded",
 			"1 calendar(s) could not be read",
 		]);
+		// The lights, lists and the rest are as they were.
+		expect(c.outOfDate).toEqual([["calendar.events"]]);
 		expect(c.latest("calendar.events")).toBeUndefined();
 		fetchAnswer = () => Response.json([event]);
 		await vi.advanceTimersByTimeAsync(30_000);

@@ -136,7 +136,8 @@ export class Connection {
 		try {
 			await this.onOpen(c);
 			const warning = tokenWarning(this.token, this.now());
-			ctx.health(warning ? "degraded" : "ok", warning);
+			// Nothing is out of date before the token has expired.
+			ctx.health(warning ? "degraded" : "ok", warning, "display", []);
 			ctx.log("info", "Connected to Music Assistant", {
 				version: String(c.info?.server_version ?? "").slice(0, 20),
 			});

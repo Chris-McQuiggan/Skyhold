@@ -93,6 +93,7 @@ describe("plugin runtime", () => {
 		const ctx = p.context();
 		ctx.publish("lists", { v: 1 });
 		ctx.health("degraded", "Slow", "admin" as never);
+		ctx.health("degraded", "No pictures", undefined, ["photos"]);
 		ctx.log("info", "Hello");
 		ctx.suggestTimer({ durationMs: 1000 } as never);
 		ctx.cast.load({ url: "u" } as never);
@@ -102,6 +103,7 @@ describe("plugin runtime", () => {
 		const methods = tr.sent.filter((s) => !("id" in s)).map((s) => s.method);
 		expect(methods).toEqual([
 			"state.update",
+			"health",
 			"health",
 			"log",
 			"timers.suggest",
@@ -113,11 +115,12 @@ describe("plugin runtime", () => {
 		expect(tr.sent.find((s) => s.method === "cast.queued")!.params).toEqual({
 			next: true,
 		});
-		expect(tr.sent.find((s) => s.method === "health")!.params).toEqual({
-			status: "degraded",
-			reason: "Slow",
-			visibility: "admin",
-		});
+		expect(
+			tr.sent.filter((s) => s.method === "health").map((s) => s.params),
+		).toEqual([
+			{ status: "degraded", reason: "Slow", visibility: "admin" },
+			{ status: "degraded", reason: "No pictures", stale: ["photos"] },
+		]);
 	});
 
 	it("knows which hub it runs on, with an older host too", async () => {

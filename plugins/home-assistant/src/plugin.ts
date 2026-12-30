@@ -645,6 +645,8 @@ async function refreshCalendars(
 			healthReason("calendars", `${failed} calendar(s) could not be read`, {
 				count: failed,
 			}),
+			"display",
+			["calendar.events"],
 		);
 	else if (health === "ok") ctx.health("ok");
 	if (failed && !calendarRetry)

@@ -897,6 +897,12 @@ is one of:
 - A raised error: its message is the text. A `PluginError` given a reason shows that reason.
 - English text alone, which is shown as it is.
 
+**What is out of date.** All data of a plugin that is `degraded` or `down` is marked `stale`: the panel shows
+its age, and does not let it be changed. When only a part of the service fails, the last argument of
+`ctx.health` names the capabilities that are affected, such as `["calendar.events"]`, and the rest stays as
+it is. An empty list is for a warning about what still works, such as a token that expires soon. New data for
+a capability is current again. A note that only the administrator can act on goes with `ok` and `"admin"`.
+
 Every reason carries its English `text`, which the hub logs and shows when nothing better is
 known. Keys, params (up to 8, strings cut to 200 characters) and text are checked as untrusted
 input. A reason that does not pass is dropped, and the English is shown instead.
