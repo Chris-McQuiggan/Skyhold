@@ -35,18 +35,18 @@ const library = (): PluginDefinition => ({
 	start() {},
 });
 
-const TYPE_NAMES: Record<string, Record<string, string>> = {
+const TYPE_NAMES: Record<string, Record<string, string[]>> = {
 	"en-GB": {
-		agenda: "Calendar",
-		draw: "Draw",
-		lists: "Lists",
-		photos: "Photos",
+		agenda: ["Calendar", "diary"],
+		draw: ["Draw"],
+		lists: ["Lists", "list"],
+		photos: ["Photos", "pictures"],
 	},
 	"de-DE": {
-		agenda: "Kalender",
-		draw: "Malen",
-		lists: "Listen",
-		photos: "Fotos",
+		agenda: ["Kalender"],
+		draw: ["Malen"],
+		lists: ["Listen", "Liste"],
+		photos: ["Fotos"],
 	},
 };
 
@@ -63,7 +63,7 @@ async function setup(
 			lib: library,
 			assistant: speaker.definition,
 		}),
-		widgetTypeName: (type, locale) => TYPE_NAMES[locale]?.[type],
+		widgetTypeNames: (type, locale) => TYPE_NAMES[locale]?.[type] ?? [],
 		...options,
 	});
 	addPlugin(core, "lib");
@@ -208,7 +208,7 @@ describe("what a voice assistant is told", () => {
 		// Hidden, glance only, or without a source: not offered.
 		expect(speaker.now()!.apps).toEqual([
 			{ id: "agenda", type: "agenda", names: ["Diary", "Calendar"] },
-			{ id: "lists", type: "lists", names: ["Lists"] },
+			{ id: "lists", type: "lists", names: ["Lists", "list"] },
 			{ id: "draw", type: "draw", names: ["Draw"] },
 			{ id: "sam", type: "photos", names: ["Sam's photos"] },
 		]);
@@ -220,7 +220,11 @@ describe("what a voice assistant is told", () => {
 				type: "agenda",
 				names: ["Diary", "Kalender", "Calendar"],
 			},
-			{ id: "lists", type: "lists", names: ["Listen", "Lists"] },
+			{
+				id: "lists",
+				type: "lists",
+				names: ["Listen", "Liste", "Lists", "list"],
+			},
 			{ id: "draw", type: "draw", names: ["Malen", "Draw"] },
 			{ id: "sam", type: "photos", names: ["Sam's photos"] },
 		]);
@@ -235,7 +239,7 @@ describe("what a voice assistant is told", () => {
 			],
 		});
 		expect(speaker.now()!.apps).toMatchObject([
-			{ id: "photos", names: ["Frames"] },
+			{ id: "photos", names: ["Frames", "pictures"] },
 			{ id: "agenda" },
 			{ id: "lists" },
 			{ id: "draw" },

@@ -16,6 +16,9 @@
  * the widget's configured widget maps the capability, the query goes only to the instances it
  * resolves to, and ids of any other instance are refused with `not-allowed`. The core gives those
  * instances itself when it asks for an app that is not open.
+ *
+ * A search that the core is making already is not made twice: an app that makes the same meanwhile gets
+ * the same answer.
  */
 import { CAPABILITY_QUERIES, project, QUERY_LIMITS } from "@skyhold/sdk";
 import type { Logger } from "../log";
@@ -82,6 +85,8 @@ export class QueryService {
 	private widgetSources: WidgetSources = () => undefined;
 	/** Told each answer, as its consumer gets it. */
 	onAnswer: (query: string, result: unknown) => void = () => undefined;
+	/** The searches that the core itself is making now. */
+	private readonly searches = new Map<string, Promise<QueryOutcome>>();
 
 	/** Set by the core: where each widget's mapped capabilities come from (ADR-029). */
 	setWidgetSources(sources: WidgetSources): void {
@@ -157,11 +162,30 @@ export class QueryService {
 				`Nothing answers ${query} at the moment`,
 			);
 
+		const search = JSON.stringify([instanceId, query, stripped]);
+		const answer =
+			this.searches.get(search) ??
+			this.answer(instanceId, capability, query, stripped, signal);
+		// What a consumer asks that can go away may stay without an answer, so that is for it alone.
+		if (signal || !query.endsWith(".search")) return answer;
+		this.searches.set(search, answer);
+		return answer.finally(() => this.searches.delete(search));
+	}
+
+	/** One instance's answer, checked, with its ids and media refs as consumers see them. */
+	private async answer(
+		instanceId: string,
+		capability: string,
+		query: string,
+		params: unknown,
+		signal: AbortSignal | undefined,
+	): Promise<QueryOutcome> {
+		const def = CAPABILITY_QUERIES[capability]!;
 		const reply = await this.host.query(
 			instanceId,
 			capability,
 			query,
-			stripped,
+			params,
 			signal,
 		);
 		if (reply.error?.message === "cancelled")

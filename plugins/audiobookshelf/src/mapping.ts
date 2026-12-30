@@ -221,7 +221,8 @@ export function podcastItem(li: AItem): SpokenItem {
 	const meta = li.media?.metadata ?? {};
 	const cover = coverOf(li);
 	const added = iso(li.addedAt);
-	const count = li.media?.numEpisodes ?? li.media?.episodes?.length;
+	// A search and the shelves come without the episodes, and then say that there are none.
+	const count = li.media?.numEpisodes || li.media?.episodes?.length;
 	return {
 		id: li.id,
 		kind: "podcast",
@@ -229,7 +230,7 @@ export function podcastItem(li: AItem): SpokenItem {
 		...(meta.author ? { authors: [clip(meta.author, 500)] } : {}),
 		...(cover ? { cover } : {}),
 		...(added ? { addedAt: added } : {}),
-		...(typeof count === "number" ? { count } : {}),
+		...(count ? { count } : {}),
 		playable: false,
 	};
 }

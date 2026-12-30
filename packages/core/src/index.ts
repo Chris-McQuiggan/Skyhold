@@ -45,6 +45,7 @@ export * from "./services/timer-suggestions";
 export * from "./services/recipes";
 export * from "./services/open-recipe";
 export * from "./services/results";
+export * from "./services/search";
 export * from "./services/photos";
 export * from "./services/media-control";
 export * from "./services/now-playing-clear";

@@ -108,7 +108,7 @@ Queries (ADR-020):
 | `spoken.home`     | Continue listening (most recent first), next in series, newest podcast episodes, recently added                               |
 | `spoken.list`     | Audiobooks, authors, series or podcasts, paged and sorted (title, author, added, recently listened); finished as a filter     |
 | `spoken.item`     | An audiobook with chapters and progress; an author's or series' books in order; a podcast's downloaded episodes, newest first |
-| `spoken.search`   | Text search across books, authors, series, podcasts and episodes                                                              |
+| `spoken.search`   | Text search across books, authors, series, podcasts and episodes, as people say them ([Searching](#searching))                |
 | `spoken.play`     | Opens a listening session for an item: its tracks as media refs with start offsets, its chapters and the server's position    |
 | `spoken.resume`   | Before a paused item plays on: the hub's place, or the server's when it was listened to elsewhere since (D5)                  |
 | `spoken.history`  | Where an item was listened to: sessions on every device, and places that moved from this hub (D10)                            |
@@ -178,7 +178,8 @@ progress. Covers and audio reach the renderer only through the media path (ADR-0
   seconds by default, under **Settings › Media**), play or pause, and **More**. More lays
   previous and next chapter, speed and history over the bar. The progress bar is the chapter,
   with the whole book's progress beneath. In a narrow bar the buttons go below the progress.
-- **Search:** one box with the on-screen keyboard; results grouped by kind.
+- **Search:** one box with the on-screen keyboard; results grouped by kind. Coming back to the app shows the last
+  search again.
 - Durations, dates ("Today") and times use Temporal and `Intl` (ADR-007); layout uses logical CSS
   properties; touch targets follow the reach-zone sizes (ADR-015).
 
@@ -283,6 +284,8 @@ implementation; tests record responses from it.
 **Supported versions.** Minimum **Audiobookshelf 2.37.1**. 2.26.0 introduced API
 keys, 2.33.1 made them respect a disabled user, and 2.37.0 accepts them on the WebSocket. The
 plugin reads `GET /status` before anything else and reports `down` with a reason below the minimum.
+Version 3 works too: it no longer takes the tokens that users had before 2.26, but API keys stay.
+Its new web page has not been tried as [a web widget](#web-widget-declaration).
 
 | Purpose                  | Endpoint                                                                                                                                     |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -375,6 +378,20 @@ add (design section 11). The plugin polls instead:
   item, so listening on a phone shows up;
 - library shelves and newest episodes on the refresh interval.
 
+### Searching
+
+Audiobookshelf finds a text only as it is written, in a title or in a name: "HG Wells" does not find "H. G. Wells",
+nor "Emma by Jane Austen" the book. For an author it finds the author and none of the books. So the plugin:
+
+- looks for the words as they are, and if that finds nothing, for up to three of them, of three letters or more, one by
+  one. The longest is first. What one of them finds counts when its title, authors, series and podcast have all the
+  words;
+- takes initials for one word, leaves out small words such as "by" and "the", and makes no difference between one and
+  several. Words that are spelled much alike count when nothing has the words themselves;
+- adds the books of an author when exactly one is meant.
+
+What it finds comes without the number of episodes of a podcast, so the app does not say how many there are.
+
 ### Data flow
 
 Audiobookshelf → plugin (fetch, cover cache) → SDK boundary → core (validation, hub player) →
@@ -422,8 +439,9 @@ Checked against a fake server
 ([`test/fake-abs.ts`](../../plugins/audiobookshelf/test/fake-abs.ts)) whose responses follow
 Audiobookshelf's server source at 2.38.0 (`LibraryController`, `LibraryItemController`,
 `MeController`, `PlaybackSessionManager`, `PlaybackSession`, and the book, podcast, episode and
-user JSON). **Not yet checked against a real Audiobookshelf server**, or
-in the shell's utility process, or on the panel.
+user JSON). On 30 December 2026 the plugin was also checked against real servers of versions 2.38.0
+and 3.0.1 on a development machine, with the same results on both: browsing, searching, playing, the place on
+the server, the history, and marking as finished. The shell showed the libraries of both.
 
 - **Code:** [`plugins/audiobookshelf`](../../plugins/audiobookshelf/) (REST client, mapping,
   sessions, plugin), the schemas in
@@ -472,8 +490,8 @@ in the shell's utility process, or on the panel.
 - `spoken.library` from Music Assistant, so its audiobooks and podcasts can move to the Listen
   widget.
 - Ebooks in a native reader (shared with the Jellyfin proposal's reader).
-- `widget.open` arguments for Home Assistant automations and voice ("carry on with Sam's
-  book").
+- `widget.open` on a book, for Home Assistant automations, and "carry on with Sam's book" by voice. Opening
+  the app on a search by voice is built ([Seneschal plugin](seneschal.md#searching-music-and-books)).
 
 ## Definition of done
 
@@ -505,4 +523,4 @@ in the shell's utility process, or on the panel.
 - [x] Tests run against a fake Audiobookshelf server with no real keys or personal libraries in
       fixtures. Its responses are shaped from the server's source (2.38.0), not
       recorded from a running server.
-- [ ] Checked against a real Audiobookshelf instance; stated as unverified until then.
+- [x] Checked against real Audiobookshelf instances (2.38.0 and 3.0.1), apart from the web widget.

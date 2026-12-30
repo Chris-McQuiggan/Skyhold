@@ -41,6 +41,7 @@ import { TimerSuggestions } from "./services/timer-suggestions";
 import { RecipeOpener } from "./services/recipes";
 import { OpenRecipe } from "./services/open-recipe";
 import { ResultsService } from "./services/results";
+import { LibraryOpener } from "./services/search";
 import {
 	AlarmRinger,
 	DEFAULT_ALARM_RING_POLICY,
@@ -137,10 +138,11 @@ export interface CoreOptions {
 	/** Live web views at once (design 4.2); 3 unless the host sets another number. */
 	webViewCap?: number;
 	/**
-	 * What the panel calls a widget type in a language, for voice assistants (ADR-047); undefined
-	 * for a type that has no text of its own. The shell has the locale files.
+	 * What people may call a widget type in a language, for voice assistants (ADR-047), the name
+	 * that the panel shows first; none for a type that has no text of its own. The shell has the
+	 * locale files.
 	 */
-	widgetTypeName?: (type: string, locale: string) => string | undefined;
+	widgetTypeNames?: (type: string, locale: string) => readonly string[];
 	/** Debounce for persisted writes in ms (ADR-009). */
 	persistDelayMs?: number;
 }
@@ -509,6 +511,20 @@ export class Core {
 		);
 		const lists = new ListsOpener(this.capabilities, sourcesOf);
 		this.widgets.setOpenResolver("lists", lists);
+		for (const [type, library] of [
+			["music", "media.library"],
+			["listen", "spoken.library"],
+		] as const)
+			this.widgets.setOpenResolver(
+				type,
+				new LibraryOpener(
+					library,
+					this.capabilities,
+					this.queries,
+					this.clock,
+					sourcesOf,
+				),
+			);
 		const recipe = new OpenRecipe(this.state, this.widgets, this.queries);
 		recipe.registerCommands(this.commands);
 		this.queries.onAnswer = (query, result) => recipe.learn(query, result);
@@ -632,6 +648,7 @@ export class Core {
 		};
 		this.voice = new VoiceService({
 			state: this.state,
+			events: this.events,
 			clock: this.clock,
 			commands: this.commands,
 			plugins: this.plugins,
@@ -644,7 +661,7 @@ export class Core {
 				timers: this.alarmRinger.ringingTimers(),
 				notifications: notificationSounds(),
 			}),
-			typeName: options.widgetTypeName ?? (() => undefined),
+			typeNames: options.widgetTypeNames ?? (() => []),
 		});
 		this.assistant = new AssistantService(
 			this.state,

@@ -71,7 +71,7 @@ export class OpenRecipe {
 					},
 				},
 			},
-			handler: ({ to }) => this.step(to),
+			handler: ({ to }, ctx) => this.step(to, ctx.source),
 		});
 		registry.register<ReadArgs, RecipeReading>({
 			commandId: "recipe.read",
@@ -125,7 +125,7 @@ export class OpenRecipe {
 		return this.apps().find(({ at }) => at.recipe === recipe)?.widgetId;
 	}
 
-	private async step(to: To): Promise<RecipeReading> {
+	private async step(to: To, source: string): Promise<RecipeReading> {
 		const { widgetId, at, recipe, facts } = await this.require();
 		const index = stepOf(at, recipe);
 		const next =
@@ -152,7 +152,7 @@ export class OpenRecipe {
 			stepIndex: next,
 		} satisfies ShownRecipe);
 		// Whoever cooks by voice is there without touching it.
-		this.widgets.focus(widgetId);
+		this.widgets.focus(widgetId, source);
 		return readStep(recipe, next);
 	}
 

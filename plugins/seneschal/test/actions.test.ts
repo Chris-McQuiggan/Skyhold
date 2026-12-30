@@ -2,6 +2,7 @@ import type { VoiceResult, VoiceState } from "@skyhold/sdk";
 import { describe, expect, it } from "vitest";
 import { ACCEPT_OFFER, acceptOffer, ACTIONS } from "../src/actions";
 import { RECIPES } from "../src/recipes";
+import { SEARCHING } from "../src/searching";
 import { EVERY, hubWith, idle, not, offered, ok, run, updates } from "./ask";
 import { commandProblems, schemaProblems, type Value } from "./check";
 
@@ -49,6 +50,7 @@ describe("what is offered", () => {
 			"core.recipe.open",
 			"core.meal.open",
 			"core.recipe.search",
+			"core.search",
 		]);
 		expect(ids("media.mute")).toEqual([
 			"core.volume.mute",
@@ -93,7 +95,6 @@ describe("what is offered", () => {
 			values([
 				{ id: "a", names: [" Lists ", "", "  "] },
 				{ id: "blank", names: [" "] },
-				{ id: "x".repeat(201), names: ["Too long to send"] },
 				{ id: "long", names: ["🎵".repeat(120)] },
 				{ id: "many", names: Array.from({ length: 12 }, (_, i) => `n${i}`) },
 			]),
@@ -418,6 +419,7 @@ describe("each request", () => {
 		const shown = new Set([
 			...PLAIN.map(([id]) => id),
 			...Object.keys(RECIPES),
+			...Object.keys(SEARCHING),
 		]);
 		expect(Object.keys(ACTIONS).filter((id) => !shown.has(id))).toEqual([
 			"core.list.open",
@@ -439,6 +441,7 @@ describe("each request", () => {
 			const state = {
 				...paused,
 				sounding: { timers: ["t1"], notifications: true },
+				results: [{ id: "mealie/1", name: "Pie" }],
 			};
 			const all = async (result: VoiceResult) => {
 				const hub = Object.fromEntries(

@@ -17,10 +17,10 @@ rules. Each works without the other.
 
 ## Status
 
-Approved. Three of its [phases](#phases) are built: pairing; by voice, apps, what plays on the hub, its
-volume, "stop" for whatever sounds, recipes, lists and the timers that the panel offers; and on the panel, who
-is answering, what was heard and what is said. Voice and the avatar may ship in any release and do not hold up
-v1 (design 12). The decisions are in:
+Approved. Three of its [phases](#phases) are built, and part of the fifth: pairing; by voice, apps, what
+plays on the hub, its volume, "stop" for whatever sounds, recipes, lists, the timers that the panel offers, and
+searching in Music and Listen; and on the panel, who is answering, what was heard and what is said. Voice and the
+avatar may ship in any release and do not hold up v1 (design 12). The decisions are in:
 
 - [ADR-047](../adr/ADR-047-voice-through-a-plugin.md): how voice reaches the core;
 - [ADR-048](../adr/ADR-048-voice-satellite-on-the-hub.md): the hub's own microphone, which works with
@@ -30,8 +30,9 @@ v1 (design 12). The decisions are in:
 
 Seneschal has no release yet. The plugin was tried on 29 and 30 December 2026 with Seneschal's `dev` branch
 and a real Home Assistant, on a development machine, with typed requests and with a stand-in satellite that is
-told what it heard. Recipes and lists were tried with typed requests and a real Mealie. Real speech, a real
-satellite and the hub's hardware are [still to be checked](../qualification/voice.md).
+told what it heard. Recipes, lists and searching were tried with typed requests and a real Mealie, Music
+Assistant and Audiobookshelf. Real speech, a real satellite and the hub's hardware are
+[still to be checked](../qualification/voice.md).
 
 ## Manifest summary
 
@@ -49,8 +50,8 @@ satellite and the hub's hardware are [still to be checked](../qualification/voic
 ### What voice can do
 
 Each command needs opening to the `voice` channel, and an administrator's grant. The plugin offers
-Seneschal only those that have both. "New" marks what the core does not have yet: searching in other apps than
-Recipes, and playing what was found, which follow in [a later phase](#phases). The rest is built.
+Seneschal only those that have both. "New" marks what is not built yet: searching YouTube, and playing what was
+found there, which follow in [the fifth phase](#phases). The rest is built.
 
 The second column is Seneschal's name for the request. Its sentences, and many more ways of saying each,
 are [in its guide](https://github.com/Chris-McQuiggan/Seneschal/blob/dev/protocol/surface/README.md#what-any-display-may-do).
@@ -134,19 +135,37 @@ Home Assistant and its own skills do not understand them.
 
 #### Lists and searching
 
-| Someone says                                                | Seneschal asks for | Command                                      | Notes                                                                                                  |
-| ----------------------------------------------------------- | ------------------ | -------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| "Show me the shopping list", "what's on the shopping list?" | `core.list.open`   | `widget.open` with `list`                    | The Lists app on that list. The second only when neither Home Assistant nor a skill reads the list out |
-| "Look for bike repairs on YouTube"                          | `core.search`      | `widget.open` with `search` (new)            | YouTube's own results page, in the YouTube app of [the person who asked](#who-asked)                   |
-| "Search the music for Abba"                                 | `core.search`      | `widget.open` with `search` (new)            | The Music app, with results from Music Assistant                                                       |
-| "Search the audiobooks for Emma"                            | `core.search`      | `widget.open` with `search` (new)            | The Listen app of [the person who asked](#who-asked)                                                   |
-| "Play the second one", "play the Halfords one"              | `core.item.open`   | `results.open`                               | Of the results on screen: plays a YouTube video (new), opens anything else                             |
-| "Play a video about punctures"                              | `core.search.play` | `widget.open` with `search` and `play` (new) | Searches, then plays the first video. The reply names it                                               |
+| Someone says                                                             | Seneschal asks for | Command                                      | Notes                                                                                                  |
+| ------------------------------------------------------------------------ | ------------------ | -------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| "Show me the shopping list", "what's on the shopping list?"              | `core.list.open`   | `widget.open` with `list`                    | The Lists app on that list. The second only when neither Home Assistant nor a skill reads the list out |
+| "Look for bike repairs on YouTube"                                       | `core.search`      | `widget.open` with `search` (new)            | YouTube's own results page, in the YouTube app of [the person who asked](#who-asked)                   |
+| "Search the music for Abba"                                              | `core.search`      | `widget.open` with `search`                  | The Music app, with [what is found](#searching-music-and-books) in Music Assistant                     |
+| "Search the audiobooks for Emma", "do we have any books by Jane Austen?" | `core.search`      | `widget.open` with `search`                  | The same in the Listen app of [the person who asked](#who-asked)                                       |
+| "Search for Emma"                                                        | `core.search`      | `widget.open` with `search`                  | The app that someone looks at. If it cannot tell which that is, it asks                                |
+| "Play the second one", "play the Halfords one"                           | `core.item.open`   | `results.open`                               | Of the results on screen: plays a YouTube video (new), opens anything else                             |
+| "Play a video about punctures"                                           | `core.search.play` | `widget.open` with `search` and `play` (new) | Searches, then plays the first video. The reply names it                                               |
 
-A search shows results and plays nothing unless asked to. YouTube's results are read from its page as a
+A search shows results and plays nothing unless asked to. "The second one" counts as they are on the screen, from
+the top. YouTube's results are read from its page as a
 screen reader would ([ADR-050](../adr/ADR-050-reading-web-app-results.md)); if that fails, they are
 still shown, to be chosen by touch. YouTube Kids is left out until it is known whether its site can be
 opened on a search, and that a parent's choice to turn search off holds.
+
+##### Searching music and books
+
+- **Which app:** the one that was named. Without a name, books and podcasts are looked for in Listen, or in Music
+  where there is no Listen; of several such apps, in the one last used. Otherwise it is the app last touched or
+  opened, of those that are open and can be searched, or the only one on the panel. When none of this tells, the
+  assistant asks, and reads out all the places, because nothing is on the screen yet.
+- **The app opens at once** on the words and searches, as it does by touch. The assistant hears whether there is
+  anything, and says so. After 2.5 seconds it says that it is still looking.
+- **With nothing found,** the app shows that, and the request goes no further, since nothing else searches these
+  libraries. A search of the recipes opens nothing then and goes on: one of Seneschal's skills may know the dish.
+- **People do not say things as a library writes them:** "HG Wells", "Emma by Jane Austen", "Dancing Queen by Abba".
+  [Music Assistant](music-assistant.md#searching) and [Audiobookshelf](audiobookshelf.md#searching) are asked so
+  that these are found, by touch as well.
+- **What nothing here can find,** such as a video when there is no YouTube app, is passed on. Then the assistant says
+  that there is nowhere to look for it.
 
 **Seneschal has words for more** than this: cameras, scrolling, turning pages, and switching the screen on
 and off. The panel leaves them out until each is approved for voice ([future work](#future-work)).
@@ -287,13 +306,19 @@ in the same way, when the panel shows them.
 
 ### Names
 
-| List         | What is in it                                                                                                                                  |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app`        | Every app in **Apps**, by its name on screen. Skyhold's own apps also have their English name, since Seneschal understands only English so far |
-| `search_app` | The apps that can be searched (new)                                                                                                            |
-| `list`       | The lists in the Lists app                                                                                                                     |
-| `recipe`     | Any words: Skyhold looks recipes up in Mealie itself                                                                                           |
-| `item`       | What is on screen to choose from, by name, in the order shown. Empty when there is nothing to choose from                                      |
+| List         | What is in it                                                                                                                                                                                                                                                                                                          |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app`        | Every app in **Apps**, by its name on screen. Skyhold's own apps also have other names that people use, such as "audiobooks" and "podcasts" for Listen, and their English ones, since Seneschal understands only English so far. [Whose names those are](#names-that-two-apps-could-have) when there are two such apps |
+| `search_app` | The apps that can be searched: Recipes, Music and Listen, each with the same names                                                                                                                                                                                                                                     |
+| `list`       | The lists in the Lists app                                                                                                                                                                                                                                                                                             |
+| `recipe`     | Any words: Skyhold looks recipes up in Mealie itself                                                                                                                                                                                                                                                                   |
+| `item`       | What is on screen to choose from, by name, in the order shown. Empty when there is nothing to choose from                                                                                                                                                                                                              |
+
+#### Names that two apps could have
+
+The Audiobookshelf plugin adds an app for the household, "Audiobooks" or "Sam's books", beside Skyhold's own Listen. With one
+Audiobookshelf account, both show the same. "The podcasts" is then the household's own app, since that is the one
+they gave a name. Listen still opens by its own name, and neither is asked about as if they were two places.
 
 ### Carrying out a request
 
@@ -302,12 +327,12 @@ checks the arguments, the exposure and the grant, exactly as for any other chann
 view of what is available is never relied on. An answer is due within 5 seconds, so a [slow
 search](#finding-a-recipe) opens the app first and says so.
 
-| What happened                                                     | Answer                                                                                                                                                                |
-| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| It was done                                                       | `done`, with the [type](#replies) and its facts                                                                                                                       |
-| The hub has nothing to do with it now, or not with what was named | `passed`: "pause" with nothing playing, "next" with no recipe open, a recipe that Mealie does not have. Seneschal tries its other skills and Home Assistant           |
-| Several things fit                                                | `ask`, naming up to ten. The assistant asks, and sends the request again with the one chosen                                                                          |
-| The panel says no, or something it needs is missing               | `refused`, with the type: someone is using the screen, no such step, nothing after this song, Mealie does not answer for the open recipe. The request goes no further |
+| What happened                                                     | Answer                                                                                                                                                                                                             |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| It was done                                                       | `done`, with the [type](#replies) and its facts                                                                                                                                                                    |
+| The hub has nothing to do with it now, or not with what was named | `passed`: "pause" with nothing playing, "next" with no recipe open, a recipe that Mealie does not have, a search that no app here can make. Seneschal tries its other skills and Home Assistant                    |
+| Several things fit                                                | `ask`, naming up to ten, and whether they are on the screen: if not, all are read out. The assistant asks, and sends the request again with the one chosen                                                         |
+| The panel says no, or something it needs is missing               | `refused`, with the type: someone is using the screen, no such step, nothing after this song, nothing found in the app that opened for it, Mealie does not answer for the open recipe. The request goes no further |
 
 ### Replies
 
@@ -319,7 +344,7 @@ lists every type and its facts.
 | About     | Types                                                                                                                                                                                                                                                                                                                                                                                 |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Apps      | `core.app.opened`, `core.app.closed`, `core.app.none_open`, `core.app.not_open`, `core.app.unknown`, `core.list.opened`                                                                                                                                                                                                                                                               |
-| Searching | `core.search.shown`, `core.search.running`, `core.search.nothing`, `core.video.playing`                                                                                                                                                                                                                                                                                               |
+| Searching | `core.search.shown`, `core.search.running`, `core.search.nothing`, `core.search.where` (which app), `core.search.nowhere` (no app finds such things), `core.item.opened`, `core.video.playing`                                                                                                                                                                                        |
 | Recipes   | `core.recipe.opened`, `core.recipe.unknown`, `core.recipe.none_open`, `core.recipe.another_open`, `core.recipe.step`, `core.recipe.first_step`, `core.recipe.last_step`, `core.recipe.no_such_step`, `core.recipe.no_steps`, `core.recipe.ingredients`, `core.recipe.no_ingredient`, `core.recipe.no_ingredients`, `core.meal.none`, `core.meal.no_recipe`                            |
 | Sound     | `core.media.stopped`, `core.media.nothing_playing`, `core.media.nothing_paused`, `core.media.cannot_skip` (what plays has no next or previous that the hub can reach), `core.screen.no_more` (nothing to skip to), `core.volume.not_muted`, `core.sound.stopped` (a timer, which is gone), `core.sound.silenced` (an alert, which stays on the screen), `core.sound.nothing_sounding` |
 | Timers    | `core.timer.started`                                                                                                                                                                                                                                                                                                                                                                  |
@@ -364,10 +389,10 @@ that can be raised and lowered, skipping and muting whatever plays, playing more
 or answered, going through the open recipe, choosing from what is listed, and a connection that pins a
 certificate and sends a token.
 
-| Need                                                                              | Phase | Today                                                                 |
-| --------------------------------------------------------------------------------- | ----- | --------------------------------------------------------------------- |
-| Searching in the Music, Listen and YouTube apps, and choosing from what they show | 5     | Only the Recipes app can be opened on a search and says what it lists |
-| For the plugin: the people Seneschal knows, and whose app each is                 | 5     | Apps have no person, and the plugin does not ask who there is         |
+| Need                                                                | Phase | Today                                                                           |
+| ------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------- |
+| Searching YouTube, and choosing from what it shows and playing that | 5     | Only Recipes, Music and Listen can be opened on a search and say what they list |
+| For the plugin: the people Seneschal knows, and whose app each is   | 5     | Apps have no person, and the plugin does not ask who there is                   |
 
 ## What it needs of Seneschal
 
@@ -417,8 +442,8 @@ has its own state in the admin remote, which never affects the connection's.
 4. **Recipes, lists and offered timers** (built): opening a recipe by name, searching for some and choosing
    from the list, cooking from the open one, the `list` argument, and accepting a timer.
    Where timers live follows [ADR-049](../adr/ADR-049-one-timer-source.md), also a change of its own.
-5. **Searching and people:** the `search` argument for Music, Listen and YouTube, choosing from
-   the results, playing a video and going on to the next, and the app of the person who asked.
+5. **Searching and people:** the `search` argument for Music and Listen, and choosing from the results (built);
+   the same for YouTube, playing a video and going on to the next; and the app of the person who asked.
 6. **The avatar:** a moving character in the same element. Seneschal has it as unscheduled work, so
    it waits for that, and for a test of how smoothly a Pi 5 can draw it.
 
@@ -479,9 +504,19 @@ The fourth phase:
 - [x] Only a person starts an offered timer, and the timer keeps the recipe for resuming, with tests
 - [ ] Checked on the hub: a whole recipe is cooked by voice, with the hands never on the panel
 
+The fifth phase:
+
+- [x] A search is made in the app that was named, else in the one that someone looks at, and asked about when
+      neither tells, with tests
+- [x] Nothing found, a library that does not answer and one that is slow are each said, and shown by the app, with
+      tests
+- [x] What is said is not in the log, with a test
+- [ ] A video is found on YouTube and played, by its name and by its place in the list, with tests
+- [ ] The person who asked chooses only between apps voice may open, and is never logged, with tests
+- [ ] Checked on the hub: an album, a book and a video are found and opened by voice
+
 The later ones:
 
-- [ ] The person who asked chooses only between apps voice may open, and is never logged, with tests
 - [ ] With the display's speakers as the output, a reply after the display slept is heard in full
 - [ ] With the hub as its own satellite, a wait that nobody uses ends in time, and nobody who is speaking is
       cut off

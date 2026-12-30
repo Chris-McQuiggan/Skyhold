@@ -13,6 +13,17 @@
 	"lights": "Licht",
 	"cameras": "Kameras",
 	"recipes": "Rezepte",
+	"alsoCalled": {
+		"agenda": ["Terminkalender", "Termine"],
+		"cameras": ["Kamera"],
+		"draw": ["Zeichnen", "Zeichnung"],
+		"listen": ["Hörbücher", "Bücher", "Podcasts"],
+		"lists": ["Liste"],
+		"music": ["Musikbibliothek", "Lieder", "Alben"],
+		"photos": ["Bilder", "Fotoalbum"],
+		"recipes": ["Rezept", "Rezeptbuch", "Kochbuch"],
+		"watch": ["Filme"]
+	},
 	"unknown": "{name} ist auf diesem Hub nicht verfügbar",
 	"assistantView": {
 		"listening": "Hört zu …",
@@ -20,6 +31,12 @@
 		"speaking": "Spricht …",
 		"lost": "Gerade nicht erreichbar",
 		"heard": "„{words}“"
+	},
+	"searchView": {
+		"search": "Suchen",
+		"searching": "Sucht …",
+		"nothing": "Nichts gefunden zu „{words}“",
+		"failed": "Die Suche hat nicht geklappt. Bitte erneut versuchen."
 	},
 	"cameraView": {
 		"choose": "Kamera wählen",

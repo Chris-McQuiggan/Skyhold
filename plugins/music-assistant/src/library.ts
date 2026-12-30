@@ -4,6 +4,7 @@
  * played.
  */
 import {
+	findAsSaid,
 	MEDIA_KINDS,
 	PluginError,
 	type MediaItem,
@@ -34,6 +35,13 @@ const items = (value: unknown): MediaItem[] =>
 	(Array.isArray(value) ? (value as MaItem[]) : [])
 		.map(mediaItem)
 		.filter((i): i is MediaItem => i !== null);
+
+/** The most of a kind that it finds. */
+const MAX_FOUND = 50;
+
+/** Everything that says which song, album or book it is. */
+const textOf = ({ name, artists, album }: MediaItem) =>
+	[name, ...(artists ?? []), album ?? ""].join(" ");
 
 export function createLibrary(conn: Connection) {
 	async function publish(): Promise<void> {
@@ -110,13 +118,19 @@ export function createLibrary(conn: Connection) {
 	}
 
 	async function search(p: MediaQueries["media.search"]["params"]) {
-		const result = await conn.cmd<Record<string, unknown>>("music/search", {
-			search_query: p.text,
-			media_types: (p.kinds ?? MEDIA_KINDS).map((k) => MA_TYPE[k]),
-			limit: Math.min(p.limit ?? 25, 50),
-			library_only: p.libraryOnly ?? false,
-		});
-		const all = Object.values(result ?? {}).flatMap((v) => items(v));
+		const media_types = (p.kinds ?? MEDIA_KINDS).map((k) => MA_TYPE[k]);
+		// A streaming service understands "Dancing Queen by Abba"; the library only finds a text as it is
+		// written, so only there are the words looked up one by one.
+		const lookUp = async (search_query: string, byWord: boolean) => {
+			const result = await conn.cmd<Record<string, unknown>>("music/search", {
+				search_query,
+				media_types,
+				limit: byWord ? MAX_FOUND : Math.min(p.limit ?? 25, MAX_FOUND),
+				library_only: byWord || (p.libraryOnly ?? false),
+			});
+			return Object.values(result ?? {}).flatMap((v) => items(v));
+		};
+		const all = await findAsSaid(p.text, lookUp, textOf);
 		return { items: all.slice(0, 200) };
 	}
 

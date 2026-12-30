@@ -393,14 +393,39 @@ describe("Audiobookshelf plugin: browsing", () => {
 
 	it("searches books, authors, shows and episodes", async () => {
 		const { core } = await start();
-		const r = await query<{ items: SpokenItem[] }>(core, "spoken.search", {
-			text: "tolkien",
+		const found = async (text: string) =>
+			(await query<{ items: SpokenItem[] }>(core, "spoken.search", { text }))
+				.items;
+		expect((await found("episode 112"))[0]).toMatchObject({
+			id: "sam/pod-1/ep-2",
+			kind: "episode",
 		});
-		expect(r.items.map((i) => i.kind)).toEqual(["author"]);
-		const e = await query<{ items: SpokenItem[] }>(core, "spoken.search", {
-			text: "episode 112",
-		});
-		expect(e.items[0]).toMatchObject({ id: "sam/pod-1/ep-2", kind: "episode" });
+		const [show] = await found("kitchen");
+		expect(show).toMatchObject({ id: "sam/pod-1", kind: "podcast" });
+		// The server does not say how many episodes it has.
+		expect(show).not.toHaveProperty("count");
+		expect(await found("something else")).toEqual([]);
+	});
+
+	it("finds an author's books, and what is written otherwise than it is said", async () => {
+		const { core, fake } = await start();
+		const found = async (text: string) => {
+			fake.calls.length = 0;
+			const r = await query<{ items: SpokenItem[] }>(core, "spoken.search", {
+				text,
+			});
+			return r.items.map((i) => i.title);
+		};
+		const theirs = ["J. R. R. Tolkien", "The Hobbit", "The Two Towers"];
+		expect(await found("tolkien")).toEqual(theirs);
+		expect(await found("JRR Tolkien")).toEqual(theirs);
+		// The title and the name are in two places.
+		expect(await found("the hobbit by J.R.R. Tolkien")).toEqual(["The Hobbit"]);
+		expect(await found("two tower")).toEqual(["The Two Towers"]);
+		expect(await found("the hobbit by a writer")).toEqual([]);
+		// One that is found as it was said is not looked for again.
+		expect(await found("hobbit")).toEqual(["The Hobbit"]);
+		expect(fake.calls.filter((c) => c.includes("/search"))).toHaveLength(2);
 	});
 });
 

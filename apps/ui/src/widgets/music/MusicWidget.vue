@@ -3,13 +3,17 @@
  * Music widget (docs/plugins/music-assistant.md, "Media widget: music"): browse the
  * `media.library`, open items, search, and play on a chosen `media.players` speaker. Navigation
  * (the categories, or Back from an open item) and the player bar stay at the bottom, within
- * reach; the content scrolls above them. Tab, item and chosen player are the resume snapshot
+ * reach; the content scrolls above them. Tab, item, search and chosen player are the resume snapshot
  * (design 4.2: 24 hours); playback position is the provider's.
  *
  * A library whose provider has no speakers of its own (Jellyfin, D6) plays only on the core's hub
  * player (ADR-030), shown as "This hub".
  */
-import type { HubPlayerState } from "@skyhold/core";
+import {
+	searchFor,
+	type HubPlayerState,
+	type LibrarySnapshot,
+} from "@skyhold/core";
 import type {
 	MediaItem,
 	MediaKind,
@@ -38,20 +42,17 @@ import { useNow } from "../../time";
 import ElementPlaceholder from "../ElementPlaceholder.vue";
 import { useSideNav, useWidget } from "../context";
 import { useToast } from "../../toast";
-import TextField from "../TextField.vue";
+import SearchForm from "../SearchForm.vue";
+import { useListed } from "../useListed";
+import { useSearch } from "../useSearch";
 import NowPlayingView from "./NowPlayingView.vue";
 import SeekBar from "./SeekBar.vue";
 import { clock, livePosition, usePlayers } from "./usePlayers";
 import MediaMuteButton from "../../MediaMuteButton.vue";
 import { useMediaVolume } from "../../mediaVolume";
 
-interface Snapshot {
-	tab?: string;
-	item?: string;
-	search?: string;
+interface Snapshot extends LibrarySnapshot {
 	player?: string;
-	/** The now playing view is open. */
-	now?: boolean;
 }
 
 const { t } = useI18n();
@@ -264,35 +265,40 @@ async function load(more = false) {
 }
 watch(tab, () => void load(), { immediate: true });
 
-const text = ref(snap.value.search ?? "");
-const results = ref<MediaItem[]>([]);
-async function search() {
-	if (!text.value.trim()) return;
-	save({ search: text.value.trim() });
-	results.value =
-		(
-			await query("media.library", "media.search", {
-				text: text.value.trim(),
-				limit: 25,
-			})
-		)?.items ?? [];
-}
+const search = useSearch<MediaItem>(
+	() => snap.value,
+	save,
+	async (words) =>
+		(await query("media.library", "media.search", searchFor(words)))?.items ??
+		null,
+);
 
 const opened = ref<{ item: MediaItem; children: MediaItem[] } | null>(null);
 watch(
 	() => snap.value.item,
 	async (id) => {
-		opened.value = id
+		const found = id
 			? await query("media.library", "media.item", { id })
 			: null;
+		if (id !== snap.value.item) return;
+		opened.value = found;
+		if (!id || found) return;
+		// Back to where it was chosen, to try it again.
+		save({ item: undefined });
+		toast(t("widgets.media.failed"), "music.result");
 	},
 	{ immediate: true },
 );
 const collection = (k: MediaKind) =>
 	["album", "playlist", "podcast", "audiobook"].includes(k);
 const shownList = computed(() =>
-	tab.value === "search" ? results.value : list.value,
+	tab.value === "search" ? search.found : list.value,
 );
+useListed(() => {
+	// Now playing covers it.
+	if (snap.value.now && shown.value) return [];
+	return opened.value ? opened.value.children : shownList.value;
+});
 </script>
 
 <template>
@@ -387,23 +393,15 @@ const shownList = computed(() =>
 		</template>
 
 		<template v-else>
-			<form v-if="tab === 'search'" class="music__row" @submit.prevent="search">
-				<TextField
-					v-model="text"
-					type="search"
-					:maxlength="200"
-					:label="t('widgets.media.search')"
-					:placeholder="t('widgets.media.search')"
-					@enter="search"
-				/>
-				<SkyButton
-					variant="primary"
-					icon="search"
-					:label="t('widgets.media.search')"
-					@click="search"
-				/>
-			</form>
-			<p v-if="!loading && shownList.length === 0" class="music__muted">
+			<SearchForm
+				v-if="tab === 'search'"
+				v-model="search.text"
+				:words="search.words"
+				:state="search.state"
+				:found="search.found.length"
+				@search="search.run"
+			/>
+			<p v-else-if="!loading && list.length === 0" class="music__muted">
 				{{ t("widgets.media.empty") }}
 			</p>
 			<SkyScrollArea class="music__grid-scroll">

@@ -351,21 +351,69 @@ export class WidgetService {
 	}
 
 	/** `widget.open`, on what the arguments of the app's own type name, if there are any. */
-	async openWithArgs(args: OpenArgs, ctx: CallContext): Promise<OpenResult> {
+	async openWithArgs(given: OpenArgs, ctx: CallContext): Promise<OpenResult> {
 		const voice = ctx.channel === "voice";
+		const args = voice ? this.appMeant(given) : given;
 		if (voice) this.requireOffered(args);
 		const opening = await this.openingFor(args, ctx);
-		const open = () => (voice && this.focusOpen(args)) || this.open(args, ctx);
+		const open = () =>
+			(voice && this.focusOpen(args, ctx)) || this.open(args, ctx);
 		if (!opening) return open();
+		const { snapshot, after, ...what } = opening;
 		// In one go, so that nobody sees what it had open before.
-		return this.state.batch(() => {
-			const result = open();
-			const { snapshot, ...opened } = opening;
-			const { widgetId } = result;
-			const before = this.instances.get(widgetId)?.snapshot;
-			this.setSnapshot(widgetId, snapshot(before));
-			return { ...result, opened };
+		const result = this.state.batch(() => {
+			const at = open();
+			const before = this.instances.get(at.widgetId)?.snapshot;
+			this.setSnapshot(at.widgetId, snapshot(before));
+			return at;
 		});
+		const { configured: app } = this.openTarget(args, false);
+		return { ...result, opened: { app, ...what, ...(await after?.()) } };
+	}
+
+	/** Whether an app can be opened on a search now. */
+	canSearch({ id, type }: Pick<ConfiguredWidget, "id" | "type">): boolean {
+		const resolver = this.openResolvers.get(type);
+		return (
+			resolver?.takes.includes("search") === true &&
+			resolver.searchable?.(id) !== false
+		);
+	}
+
+	/** The household's own app that shows the same as this default one (`ConfiguredWidgets`). */
+	sameAs(w: ConfiguredWidget): string | undefined {
+		return this.configuredWidgets?.ownAppFor(w, this.offeredApps());
+	}
+
+	/**
+	 * By voice, a search may leave open which app it is for. Of a type, it is the one last used. Without
+	 * a type it is the one that someone looks at, of those that can be searched, or the only one.
+	 */
+	private appMeant(args: OpenArgs): OpenArgs {
+		const { search, configured, type, ...rest } = args;
+		if (search === undefined || configured !== undefined) return args;
+		const may = this.offeredApps().filter(
+			(w) => (type ?? w.type) === w.type && this.canSearch(w),
+		);
+		const used = [...this.instances.values()]
+			.filter((w) => !w.element && (type !== undefined || w.status === "open"))
+			.sort((a, b) => b.lastUsedAt - a.lastUsedAt)
+			.map((w) => may.find(({ id }) => id === this.configuredOf(w)))
+			.find((w) => w !== undefined);
+		const several = may.filter((w) => !this.sameAs(w)).length > 1;
+		// The type's default app comes first, or the household's own in its place.
+		const [first] = may;
+		const own = first && this.sameAs(first);
+		const app =
+			used ??
+			(type !== undefined || !several
+				? (may.find(({ id }) => id === own) ?? first)
+				: undefined);
+		if (!app)
+			throw several
+				? new CommandError("which-app", "Say which app to search")
+				: new CommandError("unknown-widget", "No such app can be searched");
+		return { ...rest, search, configured: app.id };
 	}
 
 	private async openingFor(
@@ -388,21 +436,25 @@ export class WidgetService {
 	/** By voice, only what Apps offers (ADR-047): never an app that is hidden or not set up. */
 	private requireOffered({ configured, type }: OpenArgs): void {
 		const id = configured ?? type;
-		if (id !== undefined && !this.offeredApps().some((w) => w.id === id))
+		if (id !== undefined && !this.isOffered(id))
 			throw new CommandError("unknown-widget", `No app "${id}" is offered`);
+	}
+
+	isOffered(configured: string): boolean {
+		return this.offeredApps().some((w) => w.id === configured);
 	}
 
 	/**
 	 * An app that is open stays in its place when it is asked for by voice. Whoever asks may not
 	 * have seen that it is open, and it may be in use where it is.
 	 */
-	private focusOpen(args: OpenArgs): OpenResult | null {
+	private focusOpen(args: OpenArgs, ctx: CallContext): OpenResult | null {
 		const open = this.openApps().find(
 			(w) => this.configuredOf(w) === (args.configured ?? args.type),
 		);
 		const at = open && this.locate(open.id);
 		if (!at || args.fresh || args.target) return null;
-		this.focus(open.id);
+		this.focus(open.id, ctx.source);
 		return {
 			widgetId: open.id,
 			bandId: at.band.id,
@@ -572,11 +624,11 @@ export class WidgetService {
 		return false;
 	}
 
-	focus(widgetId: string): void {
+	focus(widgetId: string, source: string): void {
 		const w = this.requireOpen(widgetId);
 		this.instances.set(widgetId, { ...w, lastUsedAt: this.clock.now() });
 		this.publish();
-		this.events.emit("widget.focused", { widgetId });
+		this.events.emit("widget.focused", { widgetId, source });
 	}
 
 	expand(widgetId: string, expanded?: boolean): { expanded: boolean } {

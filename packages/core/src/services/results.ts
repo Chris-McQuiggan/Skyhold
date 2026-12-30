@@ -1,5 +1,5 @@
 /**
- * What is on the screen to choose from, such as the recipes that a search found (ADR-047): an app says
+ * What is on the screen to choose from, such as what a search found (ADR-047): an app says
  * what it lists, in the order it does, and someone can open "the second one" by voice. The list is
  * gone with the app or once it shows something else, and is never kept.
  */
@@ -11,11 +11,15 @@ import {
 } from "../commands/registry";
 import type { JsonSchema } from "../schema";
 import type { StateTree } from "../state";
-import type { OpenResult, TypeArg } from "../widgets/model";
+import type { OpenArgs, OpenResult } from "../widgets/model";
 import type { WidgetService } from "../widgets/service";
 
-/** The types of app that list things, with the argument of `widget.open` that opens one of them. */
-const OPENS: Record<string, TypeArg> = { recipes: "recipe" };
+/** The types of app that list things, with what opens one of them on something that it lists. */
+const OPENS: Record<string, (item: VoiceNamed) => OpenArgs> = {
+	recipes: ({ id }) => ({ recipe: id }),
+	music: (item) => ({ item }),
+	listen: (item) => ({ item }),
+};
 
 /** The most that an app can list; a voice assistant takes no more. */
 export const MAX_RESULTS = 200;
@@ -84,23 +88,26 @@ export class ResultsService {
 		return this.front()?.results ?? [];
 	}
 
-	private open(item: string, ctx: CallContext): Promise<OpenResult> {
+	private open(id: string, ctx: CallContext): Promise<OpenResult> {
 		const front = this.front();
-		if (!front?.results.some((r) => r.id === item))
+		const item = front?.results.find((r) => r.id === id);
+		if (!front || !item)
 			throw new CommandError("not-listed", "That is not on the screen");
 		return this.widgets.openWithArgs(
 			{
 				configured: this.widgets.configuredOf(front.app),
-				[OPENS[front.app.type]!]: item,
+				...OPENS[front.app.type]!(item),
 			},
 			ctx,
 		);
 	}
 
+	/** Of the apps that voice may open (ADR-047). */
 	private front() {
 		for (const app of this.widgets.openApps()) {
-			const results = OPENS[app.type] && this.listed.get(app.id);
-			if (results) return { app, results };
+			const results = Object.hasOwn(OPENS, app.type) && this.listed.get(app.id);
+			if (results && this.widgets.isOffered(this.widgets.configuredOf(app)))
+				return { app, results };
 		}
 		return undefined;
 	}
