@@ -25,6 +25,11 @@ import {
 	type StoredConfiguredWidget,
 } from "../widgets/configured";
 import {
+	TIMER_SOURCE_SCHEMA,
+	timerSourceOf,
+	type TimerSourceSetting,
+} from "./timer-source";
+import {
 	SPECIAL_THEME_SCHEMA,
 	type SpecialTheme,
 	specialThemeOf,
@@ -93,6 +98,8 @@ export interface Settings {
 	skipForwardSec: number;
 	/** The timer alarm sound: `default` (the bundled tone) or a file from the sounds folder. */
 	timerSound: string;
+	/** Where timers are kept (ADR-049, `timer-source.ts`). Only the admin remote changes it. */
+	timerSource: TimerSourceSetting;
 	/**
 	 * The boost and limiter for the hub's own media sound (`audio-processing.ts`). Only the admin
 	 * remote changes it.
@@ -197,6 +204,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	mounting: null,
 	setupDone: true,
 	timerSound: "default",
+	timerSource: { use: "automatic" },
 	skipBackSec: 10,
 	skipForwardSec: 30,
 	audioProcessing: DEFAULT_AUDIO_PROCESSING,
@@ -242,6 +250,7 @@ const PATCH_PROPERTIES: Record<string, JsonSchema> = {
 		maxLength: 200,
 		pattern: "^[^/\\\\]+$",
 	},
+	timerSource: TIMER_SOURCE_SCHEMA,
 	highContrast: { type: "boolean" },
 	reducedMotion: { type: "boolean" },
 	pinnedApps: {
@@ -332,6 +341,7 @@ const ADMIN_ONLY_SETTINGS: ReadonlySet<string> = new Set([
 	"logLevel",
 	"mqttNowPlayingTitles",
 	"assistantWords",
+	"timerSource",
 ]);
 
 /**
@@ -396,6 +406,8 @@ export class SettingsService {
 					: DEFAULT_SETTINGS.remoteResumeMin,
 			mqttNowPlayingTitles: next.mqttNowPlayingTitles !== false,
 			assistantWords: next.assistantWords !== false,
+			timerSource:
+				timerSourceOf(next.timerSource) ?? DEFAULT_SETTINGS.timerSource,
 			specialTheme: specialThemeOf(next.specialTheme),
 			specialThemeYearly: yearlySpecialThemesOf(next.specialThemeYearly),
 			noticeTopPct:
@@ -454,6 +466,12 @@ export class SettingsService {
 			);
 		if (reach?.mode === "mounting")
 			patch = { ...patch, reachZones: { mode: "mounting" } };
+		if (patch.timerSource) {
+			const timerSource = timerSourceOf(patch.timerSource);
+			if (!timerSource)
+				throw new CommandError("invalid-timer-source", "Which list is missing");
+			patch = { ...patch, timerSource };
+		}
 		const next = { ...this.current, ...patch };
 		for (const validate of this.validators) validate(next, patch);
 		this.current = next;

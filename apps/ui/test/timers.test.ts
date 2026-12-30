@@ -1,11 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { formatRemaining } from "../src/timers";
+import { formatRemaining, progress, remaining } from "../src/timers";
 
 describe("formatRemaining", () => {
 	it("formats minutes and hours, rounding up", () => {
 		expect(formatRemaining(4 * 60_000 + 4_001, "en-GB")).toBe("04:05");
 		expect(formatRemaining(3_723_000, "en-GB")).toBe("1:02:03");
 		expect(formatRemaining(0, "en-GB")).toBe("00:00");
+	});
+});
+
+describe("a timer that was given more time", () => {
+	const timer = {
+		id: "t",
+		durationMs: 60_000,
+		totalMs: 180_000,
+		state: "running" as const,
+		endsAt: 180_000,
+		createdAt: 0,
+		origin: { instanceId: "x" },
+	};
+
+	it("shows all that it has left, of the longest that it had", () => {
+		expect(remaining(timer, 0)).toBe(180_000);
+		expect(progress(timer, 0)).toBe(0);
+		expect(progress(timer, 90_000)).toBe(0.5);
+		expect(progress({ ...timer, totalMs: undefined }, 150_000)).toBe(0.5);
 	});
 });
 

@@ -26,6 +26,7 @@ import type {
 	Settings,
 	SoundFile,
 	StoredConfiguredWidget,
+	TimerSourceView,
 	UpdatePhase,
 	WidgetType,
 	ZoneSpans,
@@ -137,7 +138,8 @@ export interface WidgetsView {
 /**
  * The panel as the core lays it out (design 8, ADR-024): the mounting in effect (the recorded
  * one, or the defaults for the display's shape), the reach zones in effect and the dock's height,
- * all in canvas px; and the files in the sounds folder (design 4.5).
+ * all in canvas px; the files in the sounds folder (design 4.5); and where timers are kept, with
+ * the lists there are for them (ADR-049).
  */
 export interface PanelView {
 	mounting: Mounting;
@@ -146,6 +148,7 @@ export interface PanelView {
 	zones: ZoneSpans | null;
 	dockPx: number;
 	sounds: SoundFile[];
+	timers: TimerSourceView;
 }
 
 export interface StorageSummary {

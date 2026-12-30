@@ -66,6 +66,10 @@ bar.
 Timers keep running if Skyhold restarts. The alarm sound is chosen under
 **Settings › General › Timer sound**.
 
+If the panel has a [voice assistant](#by-voice), timers that people set by voice are here too, and it knows of those
+that you start here. When one is done, the panel and the voice satellite both ring. Stopping one of them stops the
+other, where the satellite allows it. Timers set in another room are not shown.
+
 ## Cooking from a recipe
 
 Open **Recipes**, choose a recipe and tap **Start**. Each step shows the ingredients it
@@ -118,20 +122,23 @@ Now playing, on the home screen or in the dock, has the buttons for what plays:
 If the administrator has connected a [voice assistant](services.md#voice-with-seneschal), say its wake word
 to the satellite in the room, and then for example:
 
-| For                                 | Say                                                                                               |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------- |
-| An app                              | "Open the calendar", "close that", "go back to the main screen"                                   |
-| What plays on the hub               | "Pause", "carry on", "carry on with my book", "next song", "go back to the last one", "stop"      |
-| Its volume                          | "Turn it up", "set the volume to 40 percent", "mute", "turn the sound back on"                    |
-| A timer or the doorbell that sounds | "Stop", "be quiet"                                                                                |
-| A recipe                            | "Open the lasagne", "what's for dinner?", "what can I make with leeks?"                           |
-| Cooking from it                     | "Start cooking", "next step", "go to step three", "how much butter do I need?", "start the timer" |
-| Music and books                     | "Search the music for Abba", "find books by Jane Austen", "open the second one"                   |
-| Videos                              | "Search YouTube for bike repairs", "play the second one", "play a video about punctures"          |
-| A list                              | "Show me the shopping list"                                                                       |
+| For                                 | Say                                                                                                                               |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| An app                              | "Open the calendar", "close that", "go back to the main screen"                                                                   |
+| What plays on the hub               | "Pause", "carry on", "carry on with my book", "next song", "go back to the last one", "stop"                                      |
+| Its volume                          | "Turn it up", "set the volume to 40 percent", "mute", "turn the sound back on"                                                    |
+| A timer or the doorbell that sounds | "Stop", "be quiet"                                                                                                                |
+| Timers                              | "Set a timer for ten minutes", "how long is left on the roast timer?", "add five minutes to the pasta timer", "cancel all timers" |
+| A recipe                            | "Open the lasagne", "what's for dinner?", "what can I make with leeks?"                                                           |
+| Cooking from it                     | "Start cooking", "next step", "go to step three", "how much butter do I need?", "start the timer"                                 |
+| Music and books                     | "Search the music for Abba", "find books by Jane Austen", "open the second one"                                                   |
+| Videos                              | "Search YouTube for bike repairs", "play the second one", "play a video about punctures"                                          |
+| A list                              | "Show me the shopping list"                                                                                                       |
 
 - An app opens beside one that someone is using, and never in its place. "Close that" closes the one that
   was last touched or opened.
+- To name a timer, say so as you set it: "set a timer for forty minutes called roast". A recipe's timer has the
+  name of the recipe. The assistant does not know a name that you give a timer later, on the panel.
 - "Stop" ends a timer that rings. The doorbell goes quiet and stays on the screen, with its picture.
 - The volume is only that of what plays. Timers and the doorbell keep theirs.
 - When nothing plays on the hub, "pause" and "turn it up" are for a speaker in the room.

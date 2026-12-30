@@ -39,7 +39,7 @@ how.
 ### Home Assistant
 
 Weather, calendars, lights by room, presence, travel times, the doorbell with its camera, other
-cameras, and to-do lists.
+cameras, to-do lists, and the timers that people set by voice.
 
 - **Key:** a long-lived access token, created in Home Assistant under your profile › Security ›
   Long-lived access tokens, while signed in as the hub's user.
@@ -48,6 +48,9 @@ cameras, and to-do lists.
   players are offered by default; you can include or exclude entities.
 - **Doorbell:** for the doorbell to interrupt the screen, also tick its permission in the
   instance's **Network and permissions**.
+- **Timers set by voice:** from version 2026.12, each voice satellite has a list of timers in Home Assistant,
+  and the panel can share it. With [Seneschal](#voice-with-seneschal) it does so by itself. With another voice
+  assistant, choose the satellite's list on the admin remote's **Panel** page, under **Where timers are kept**.
 - Locks, alarm panels and covers are not shown on the panel yet.
 
 [Home Assistant plugin details](https://github.com/Chris-McQuiggan/Skyhold/blob/master/docs/plugins/home-assistant.md)
@@ -161,6 +164,10 @@ to run a development version.
   under **Display clients**. Then say here, under **Settings › Whose apps**, which app belongs to whom. Seneschal knows
   people by their voice or because they say their name, and can be wrong, so this only chooses between apps that
   anyone may open.
+- **Timers:** those that people set by voice are on the panel too, and can be changed and stopped in both places.
+  This needs the [Home Assistant](#home-assistant) plugin on the hub, and the panel's satellite chosen in Seneschal
+  under **Display clients**, not only its room. The admin remote's **Panel** page says where timers are kept and
+  why, and can keep the panel's own apart instead.
 - **What Seneschal is told:** the names of the panel's apps and lists, the recipes, songs, books or videos you are
   choosing from, the timers that a recipe offers, and whether something plays, is paused or rings. It gets a step
   or the ingredients only when someone asks for them. It is not told what plays, or what is on a list.

@@ -31,20 +31,20 @@ in:
 
 Seneschal has no release yet. The plugin was tried on 29 and 30 December 2026 with Seneschal's `dev` branch
 and a real Home Assistant, on a development machine, with typed requests and with a stand-in satellite that is
-told what it heard. Recipes, lists, searching and who asked were tried with typed requests and a real Mealie,
-Music Assistant, Audiobookshelf and YouTube (signed out). Real speech, a real satellite, knowing people by their
+told what it heard. Recipes, lists, timers, searching and who asked were tried with typed requests and a real
+Mealie, Music Assistant, Audiobookshelf and YouTube (signed out). Real speech, a real satellite, knowing people by their
 voices and the hub's hardware are [still to be checked](../qualification/voice.md).
 
 ## Manifest summary
 
-| Field             | Value                                                                                                                                                                                                   |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Kinds             | `voice` ([ADR-047](../adr/ADR-047-voice-through-a-plugin.md))                                                                                                                                           |
-| Provides          | `assistant.presence`: who answers, and whether they listen, think or speak ([On the panel](#on-the-panel)). Their pictures come through the media path ([ADR-019](../adr/ADR-019-plugin-media-path.md)) |
-| Consumes          | None                                                                                                                                                                                                    |
-| Command requests  | The [voice commands](#what-voice-can-do) that are built, each needing the instance's grant                                                                                                              |
-| Network           | The host of the `url` setting, which the pairing code fills in                                                                                                                                          |
-| Runtime libraries | None: the SDK's `connectSecure`, on Node's own `https`, makes the connection (see [Connecting](#connecting))                                                                                            |
+| Field             | Value                                                                                                                                                                                                                                           |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kinds             | `voice` ([ADR-047](../adr/ADR-047-voice-through-a-plugin.md))                                                                                                                                                                                   |
+| Provides          | `assistant.presence`: who answers, and whether they listen, think or speak ([On the panel](#on-the-panel)), and which satellite is the panel's own. Their pictures come through the media path ([ADR-019](../adr/ADR-019-plugin-media-path.md)) |
+| Consumes          | None                                                                                                                                                                                                                                            |
+| Command requests  | The [voice commands](#what-voice-can-do) that are built, each needing the instance's grant                                                                                                                                                      |
+| Network           | The host of the `url` setting, which the pairing code fills in                                                                                                                                                                                  |
+| Runtime libraries | None: the SDK's `connectSecure`, on Node's own `https`, makes the connection (see [Connecting](#connecting))                                                                                                                                    |
 
 ## User experience
 
@@ -85,7 +85,12 @@ are [in its guide](https://github.com/Chris-McQuiggan/Seneschal/blob/dev/protoco
 
 The administrator chooses where timers live ([ADR-049](../adr/ADR-049-one-timer-source.md)). With this
 plugin on, Home Assistant is preferred: "set a timer for ten minutes" is then Home Assistant's, and the
-panel shows and rings what is on the list.
+panel shows and rings what is on the list. A timer that is started on the panel is on the list too, so people can
+ask how long it has left.
+
+The list is the one of the panel's own satellite, which is the satellite chosen for it on Seneschal's **Display
+clients** page. A room alone does not say which it is. The hub reads and changes the list through the
+[Home Assistant plugin](home-assistant.md#timer-lists), and nothing else has to be set.
 
 | Someone says                              | Seneschal asks for | Command                   | Notes                                                                           |
 | ----------------------------------------- | ------------------ | ------------------------- | ------------------------------------------------------------------------------- |
@@ -421,8 +426,9 @@ later says here what it sends.
 The phases that are built have what they need: grants checked on the `voice` channel, what the hub tells a voice
 assistant and what it shows of one ([core contracts](../../packages/core/README.md#voice-assistants)), a volume
 that can be raised and lowered, skipping and muting whatever plays, playing more quietly while someone is heard
-or answered, going through the open recipe, choosing from what is listed, a connection that pins a certificate and
-sends a token, and a settings form that chooses an app or a person by name.
+or answered, going through the open recipe, choosing from what is listed, timers on the list of the panel's
+satellite, a connection that pins a certificate and sends a token, and a settings form that chooses an app or a
+person by name.
 
 ## What it needs of Seneschal
 
@@ -469,9 +475,9 @@ has its own state in the admin remote, which never affects the connection's.
    listens or speaks.
 3. **The hub's own microphone:** [ADR-048](../adr/ADR-048-voice-satellite-on-the-hub.md), a change of its own
    that needs no plugin and may come first. It uses the same element.
-4. **Recipes, lists and offered timers** (built): opening a recipe by name, searching for some and choosing
-   from the list, cooking from the open one, the `list` argument, and accepting a timer.
-   Where timers live follows [ADR-049](../adr/ADR-049-one-timer-source.md), also a change of its own.
+4. **Recipes, lists and timers** (built): opening a recipe by name, searching for some and choosing
+   from the list, cooking from the open one, the `list` argument, and accepting a timer. Timers set by voice are
+   the panel's too ([ADR-049](../adr/ADR-049-one-timer-source.md)).
 5. **Searching and people** (built): the `search` argument for Music, Listen and YouTube, choosing from the results,
    playing a video and going on to the next, and the app of the person who asked.
 6. **The avatar:** a moving character in the same element. Seneschal has it as unscheduled work, so
@@ -532,6 +538,10 @@ The fourth phase:
 - [x] What is listed is opened only if it is still on the screen, with a test
 - [x] A slow search opens the app and is said to go on, before Seneschal stops waiting, with tests
 - [x] Only a person starts an offered timer, and the timer keeps the recipe for resuming, with tests
+- [x] The panel finds its own satellite's list by itself, and forgets it when the panel is given to another room,
+      with tests
+- [ ] Checked on the hub: a timer set by voice is on the panel at once, and stopping it there or by voice ends the
+      ringing in both places
 - [ ] Checked on the hub: a whole recipe is cooked by voice, with the hands never on the panel
 
 The fifth phase:

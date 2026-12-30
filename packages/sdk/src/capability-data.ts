@@ -11,6 +11,7 @@ import { SPOKEN_LIBRARY_STATE_SPEC, type SpokenLibraryState } from "./spoken";
 import { CAMERA_STATE_SPEC, type CameraState } from "./camera";
 import { ENTITIES_STATE_SPEC, type EntitiesState } from "./entities";
 import { ASSISTANT_PRESENCE_SPEC, type AssistantPresence } from "./assistant";
+import { TIMERS_STATE_SPEC, type TimersState } from "./timers";
 import {
 	MEDIA_LIBRARY_STATE_SPEC,
 	MEDIA_PLAYERS_STATE_SPEC,
@@ -266,6 +267,7 @@ export interface CapabilityDataMap {
 	"transit.departures": TransitDepartures;
 	photos: PhotosState;
 	lists: ListsState;
+	timers: TimersState;
 	recipes: RecipesState;
 	"media.library": MediaLibraryState;
 	"media.players": MediaPlayersState;
@@ -399,6 +401,7 @@ export const CAPABILITY_SPECS: {
 	"spoken.library": SPOKEN_LIBRARY_STATE_SPEC,
 	"camera.stream": CAMERA_STATE_SPEC,
 	entities: ENTITIES_STATE_SPEC,
+	timers: TIMERS_STATE_SPEC,
 	"assistant.presence": ASSISTANT_PRESENCE_SPEC,
 };
 

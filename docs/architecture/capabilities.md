@@ -71,6 +71,7 @@ The widget does not know or care which provider supplies the data.
 | `transit.status`     | Status of public transport lines, in a neutral set            | Home Assistant, UK Transit               | Commute element                           |
 | `transit.departures` | Live departures by board                                      | UK Transit                               | Commute element                           |
 | `lists`              | Shopping and to-do lists and their items                      | Mealie, Home Assistant                   | Lists widget, ambient view                |
+| `timers`             | Timer lists, such as those of voice satellites                | Home Assistant                           | Core timers                               |
 | `display.control`    | Monitor power, brightness and volume state                    | Dell C5522QT (vx)                        | Core display power                        |
 | `assistant.presence` | Who answers by voice, and whether they listen, think or speak | Seneschal                                | Assistant element, how loud the hub plays |
 
@@ -154,6 +155,11 @@ The widget does not know or care which provider supplies the data.
 - **`lists`:** several providers may each supply several lists. Nothing assumes Mealie is the only
   shopping list. Items change through the `lists.add`, `lists.check`, `lists.uncheck` and
   `lists.remove` core commands, routed by list id ([ADR-023](../adr/ADR-023-list-commands.md)).
+- **`timers`:** lists of timers that a provider keeps, each with its timers, whether it can be reached,
+  whether it may have begun anew, the voice satellite that it belongs to and whether that rings. Defined in
+  [`packages/sdk/src/timers.ts`](../../packages/sdk/src/timers.ts). Only the core reads it: it keeps the hub's
+  timers on one of the lists, or on none ([ADR-049](../adr/ADR-049-one-timer-source.md)), and changes that one
+  through the `timers.*` provider commands. Widgets show the core's timers.
 - **`display.control`:** reports what the attached monitor supports and its current state. The
   core routes the `display.*` commands to the selected provider, falling back to the platform
   adapter and then software dimming ([design section 4.7](../skyhold.md#47-presence-and-display-power)).
@@ -161,9 +167,10 @@ The widget does not know or care which provider supplies the data.
 - **`assistant.presence`:** what a voice assistant does now, where the panel is
   ([ADR-047](../adr/ADR-047-voice-through-a-plugin.md)): a state (`idle`, `listening`, `thinking`,
   `speaking`), and who answers, by name, with an optional colour, the picture for what they do now and those
-  that may follow. Defined in [`packages/sdk/src/assistant.ts`](../../packages/sdk/src/assistant.ts). Pictures
-  load through the media path (ADR-019). What was heard and what is said are not in it: a voice assistant's plugin
-  gives those to the hub apart, which shows them for a moment and keeps none of them.
+  that may follow. It also says which voice satellite is the panel's own, or that there is none. Defined in
+  [`packages/sdk/src/assistant.ts`](../../packages/sdk/src/assistant.ts). Pictures load through the media path
+  (ADR-019). What was heard and what is said are not in it: a voice assistant's plugin gives those to the hub
+  apart, which shows them for a moment and keeps none of them.
 
 ## Future capabilities
 

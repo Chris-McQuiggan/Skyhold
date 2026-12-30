@@ -12,6 +12,7 @@ import {
 	type PhotosQueryName,
 } from "./photos";
 import { mapListsIds } from "./lists";
+import { mapTimersIds } from "./timers";
 import { mapCameraIds, mapCameraRefs } from "./camera";
 import { mapEntityIds } from "./entities";
 import { mapAssistantRefs } from "./assistant";
@@ -149,6 +150,13 @@ export const CAPABILITY_QUERIES: Readonly<Record<string, CapabilityQueryDef>> =
 			checkQuery: () => "lists has no queries",
 			resultSpecs: {},
 			mapIds: mapListsIds,
+		},
+		// Nor have timer lists.
+		timers: {
+			queries: [],
+			checkQuery: () => "timers has no queries",
+			resultSpecs: {},
+			mapIds: mapTimersIds,
 		},
 	};
 

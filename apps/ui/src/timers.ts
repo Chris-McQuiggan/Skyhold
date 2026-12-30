@@ -41,11 +41,14 @@ export function orderTimers(timers: Timer[], nowMs: number): Timer[] {
 		);
 }
 
+/** The longest that a timer ever had left: its length, or more when it was given more time. */
+const total = (t: Timer) => t.totalMs ?? t.durationMs;
+
 export function remaining(t: Timer, nowMs: number): number {
 	if (t.state === "paused") return t.remainingMs ?? 0;
 	if (t.state === "finished") return 0;
-	// Never more than the duration, even if `nowMs` is a moment old.
-	return Math.min(t.durationMs, Math.max(0, (t.endsAt ?? 0) - nowMs));
+	// Never more than it can have, even if `nowMs` is a moment old.
+	return Math.min(total(t), Math.max(0, (t.endsAt ?? 0) - nowMs));
 }
 
 /** "4:05" or "1:02:03", in the locale's digits. Rounded up, so a timer never shows 0:00 early. */
@@ -62,5 +65,5 @@ export function formatRemaining(ms: number, locale: string): string {
 }
 
 export function progress(t: Timer, nowMs: number): number {
-	return t.durationMs > 0 ? 1 - remaining(t, nowMs) / t.durationMs : 1;
+	return total(t) > 0 ? 1 - remaining(t, nowMs) / total(t) : 1;
 }

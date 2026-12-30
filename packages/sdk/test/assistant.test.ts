@@ -28,6 +28,18 @@ describe("assistant.presence", () => {
 		).toMatch(/state/);
 	});
 
+	it("says which satellite is the panel's own, that it has none, or nothing of it", () => {
+		const idle = { version: 1, state: "idle" };
+		for (const said of [{ satellite: "sat-1" }, { satellite: null }, {}])
+			expect(
+				acceptCapabilityData("assistant.presence", { ...idle, ...said }),
+			).toEqual({ ok: true, data: { ...idle, ...said }, dropped: [] });
+		// Of one that cannot be used nothing is known, rather than that there is none.
+		expect(
+			acceptCapabilityData("assistant.presence", { ...idle, satellite: 7 }),
+		).toEqual({ ok: true, data: idle, dropped: ["/satellite"] });
+	});
+
 	it("goes without whatever of the character cannot be used", () => {
 		const { character } = speaking;
 		expect(

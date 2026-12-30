@@ -81,7 +81,7 @@ function ago(endsAt: number | undefined): string {
 				<SkyButton
 					class="action action--plus"
 					:label="t('timers.plusOne')"
-					@click.stop="actions.plusOne(timer, now.epochMilliseconds)"
+					@click.stop="actions.plusOne(timer)"
 				/>
 			</template>
 			<template v-else>

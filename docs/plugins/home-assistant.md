@@ -11,8 +11,8 @@ household information without depending directly on Home Assistant APIs.
 
 ## Status
 
-Built (v1). Read data plus entity actions through `entities.call` and to-do list changes; see
-[Implementation notes](#implementation-notes).
+Built (v1). Read data plus entity actions through `entities.call`, to-do list changes and timers on the lists of
+voice satellites; see [Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
@@ -70,19 +70,20 @@ Built (v1). Read data plus entity actions through `entities.call` and to-do list
 - An authentication failure reports `down` with a reason and does not retry; an unreachable
   instance exits after 30 s so the host restarts it with backoff.
 - To-do lists (`lists`): see [To-do lists](#to-do-lists).
+- Timers on voice satellites (`timers`): see [Timer lists](#timer-lists).
 - Doorbell and camera stills: see [Doorbell notifications](#doorbell-notifications).
 - Entities and `entities.call`: see [Entity access policy](#entity-access-policy).
 - Not built: live camera video (vx) and alarm sounds on a room speaker (v2).
 
 ## Manifest summary
 
-| Field             | Value                                                                                                                                       |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Kinds             | `datasource`                                                                                                                                |
-| Provides          | `entities`, `calendar.events`, `weather.current`, `weather.forecast`, `presence`, `camera.stream`, `travel.time`, `transit.status`, `lists` |
-| Command requests  | `notify.raise` (doorbell only; limited to configured sources and urgencies)                                                                 |
-| Network           | The configured Home Assistant URL                                                                                                           |
-| Runtime libraries | `home-assistant-js-websocket`                                                                                                               |
+| Field             | Value                                                                                                                                                 |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kinds             | `datasource`                                                                                                                                          |
+| Provides          | `entities`, `calendar.events`, `weather.current`, `weather.forecast`, `presence`, `camera.stream`, `travel.time`, `transit.status`, `lists`, `timers` |
+| Command requests  | `notify.raise` (doorbell only; limited to configured sources and urgencies)                                                                           |
+| Network           | The configured Home Assistant URL                                                                                                                     |
+| Runtime libraries | `home-assistant-js-websocket`                                                                                                                         |
 
 ## Features
 
@@ -93,6 +94,7 @@ Built (v1). Read data plus entity actions through `entities.call` and to-do list
   (London Underground built in, plain English wording for others, and per-line wording in
   settings)
 - To-do lists (`lists`), alongside other list providers such as Mealie
+- The timer lists of voice satellites (`timers`), so that timers set by voice are on the panel
 - v2: alarm and notification sounds on a room speaker (design 4.5)
 - Camera entities and live streams where supported by Home Assistant and the camera source
 - Presence detection
@@ -138,6 +140,36 @@ an optional display name. Nothing is shown by default.
   shopping list; every other entity as a to-do list.
 - The access token's user must be allowed to call the `todo` actions; Home Assistant does not
   scope tokens further, as noted in [Entity access policy](#entity-access-policy).
+
+## Timer lists
+
+From version 2026.12, each voice satellite has a list of timers in Home Assistant, a `timer_list.*` entity. The
+plugin provides these lists as the `timers` capability. The hub keeps its timers on one of them when the
+administrator has them there, or leaves the choice to the hub
+([ADR-049](../adr/ADR-049-one-timer-source.md)). There is nothing to set for this plugin.
+
+- **Following a list:** each has a WebSocket subscription of its own, `timer_list/item/subscribe`, which gives its
+  timers and then each change. A list is held in memory, so it begins anew when Home Assistant restarts or loads
+  the satellite again. The plugin then follows it anew, and tells the core that timers may have been lost. While
+  Home Assistant starts it may refuse, and is asked again after 10 s.
+- **Times** come from how long Home Assistant says that a timer has left, so its clock and the hub's may differ.
+- **Which lists:** those whose `supported_features` include creating, pausing, cancelling and adding time. A list
+  goes by the name of its satellite.
+- **Changes** are the core's `timers.*` commands. They become the actions `timer_list.create_timer`, `pause_timer`,
+  `unpause_timer`, `cancel_timer`, `add_time` and `subtract_time` on the list's entity. The name that a timer
+  is started with reaches Home Assistant, such as a recipe's. Home Assistant cannot rename a timer, so a name
+  given later stays on the hub.
+- **Whose a list is** comes from the device registry, since a satellite and its list are entities of one device.
+  A satellite that runs Linux Voice Assistant, told by its manufacturer and model, keeps its timers by itself
+  through a restart of Home Assistant, so the hub does not put them back on that list.
+- **Ringing:** a satellite that can be made quiet has a switch named **Timer ringing** on its device, which is on
+  while it rings. Stopping a timer on the panel turns that off, and the panel goes quiet when someone stops the
+  satellite. Linux Voice Assistant has the switch, and Voice PE has it in its development firmware. A Wyoming
+  satellite has none: when a timer rings there and on the panel, each is stopped by itself.
+- **Later changes,** such as another name for a satellite or a switch that it did not have, are noticed: the plugin
+  listens for `entity_registry_updated` and `device_registry_updated`, and reads the registries again.
+- **Permissions:** the access token's user must be allowed to control these lists and that switch. It need not be an
+  administrator.
 
 ## Entity access policy
 
@@ -366,6 +398,9 @@ An authentication failure should not retry in a tight loop; it needs user action
 - [x] Receives real-time state changes.
 - [x] Provides weather, calendar and presence data through their capabilities (checked against
       a real instance).
+- [x] Keeps the timers of a voice satellite's list and the panel the same, through a restart of Home Assistant and
+      of the satellite, with tests (tried with a real Home Assistant and a stand-in satellite).
+- [ ] Stops a real satellite ringing from the panel, and the other way round.
 - [ ] Provides Home Assistant cameras as refreshed stills; verified with Reolink cameras through the Home Assistant Reolink integration.
 - [ ] Enforces the entity access policy, including on-device confirmation for protected domains.
 - [ ] Raises the doorbell interrupt under its grant, deduplicated with the MQTT route by `key`.

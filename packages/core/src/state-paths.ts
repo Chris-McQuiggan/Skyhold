@@ -41,6 +41,7 @@ import type { PinState } from "./services/pin";
 import type { Settings } from "./services/settings";
 import type { SoundFile } from "./services/sounds";
 import type { SafeModeState, UpdatesState } from "./services/system";
+import type { TimerSourceView } from "./services/timer-source";
 import type { TimerSuggestion } from "./services/timer-suggestions";
 import type { RecentTimer, Timer } from "./services/timers";
 import type { VideoSession } from "./services/video";
@@ -126,6 +127,8 @@ export interface StatePaths {
 	"timers.items": Record<string, Timer>;
 	"timers.recent": RecentTimer[];
 	"timers.suggestions": Record<string, TimerSuggestion>;
+	/** Where the timers are kept, and why (ADR-049). */
+	"timers.source": TimerSourceView;
 	"media.session": MediaSession;
 	"media.nowPlaying": NowPlaying | null;
 	"media.cleared": Array<"hub" | "cast" | "web">;

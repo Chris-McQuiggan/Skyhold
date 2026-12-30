@@ -61,6 +61,7 @@ export function addPlugin(
 /** A voice assistant (ADR-047) that asks for whatever a test says, and keeps what it is told. */
 export function assistant(kinds: PluginKind[] = ["voice"]) {
 	let ctx: PluginContext | undefined;
+	let satellite: string | null | undefined;
 	const told: VoiceState[] = [];
 	return {
 		definition: (): PluginDefinition => ({
@@ -86,7 +87,17 @@ export function assistant(kinds: PluginKind[] = ["voice"]) {
 			ctx!.voice.invoke(commandId, args),
 		/** What it does now, and who answers. */
 		does: (state: AssistantState, character?: AssistantCharacter) =>
-			ctx!.publish("assistant.presence", { version: 1, state, character }),
+			ctx!.publish("assistant.presence", {
+				version: 1,
+				state,
+				character,
+				satellite,
+			}),
+		/** Which satellite is the panel's own. */
+		has(id: string | null) {
+			satellite = id;
+			this.does("idle");
+		},
 		words: (words: VoiceWords | null) => ctx!.voice.words(words),
 		/** Whether it reaches whatever it speaks for. */
 		reach: (ok: boolean) => ctx!.health(ok ? "ok" : "degraded"),

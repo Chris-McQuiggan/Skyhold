@@ -6,6 +6,9 @@
  * Transitions are persisted immediately (ADR-009). A finished timer stays `finished` until it
  * is dismissed; the alarm itself (sound, notification) is raised by its consumers on the
  * `timer.finished` event.
+ *
+ * These are the timers that the hub counts and rings for, whichever source they are kept on
+ * (ADR-049): `timer-list.ts` is told of each change made here, and makes those made on the list.
  */
 
 import type { Clock } from "../clock";
@@ -18,6 +21,7 @@ import type { EventBus } from "../events";
 import type { Logger } from "../log";
 import type { JsonSchema } from "../schema";
 import type { StateTree } from "../state";
+import type { TimerListDocument } from "./timer-list";
 
 export type TimerState = "running" | "paused" | "finished";
 
@@ -32,7 +36,10 @@ export interface TimerOrigin {
 export interface Timer {
 	id: string;
 	label?: string;
+	/** As it was set, whatever time it was given since. */
 	durationMs: number;
+	/** The longest that it ever had left, when that is more. */
+	totalMs?: number;
 	state: TimerState;
 	/** Epoch ms when it finishes (running) or finished (finished). */
 	endsAt?: number;
@@ -46,7 +53,18 @@ export interface TimersDocument {
 	timers: Timer[];
 	/** Recently started timers, newest first, for one-tap starts. */
 	recent?: RecentTimer[];
+	/** The list that they are kept on, and what is known of them there (`timer-list.ts`). */
+	list?: TimerListDocument;
 }
+
+/** How much time a timer has: until when it runs, or what is left of it. */
+export type TimerTime = Pick<
+	Timer,
+	"state" | "endsAt" | "remainingMs" | "totalMs"
+>;
+
+/** What someone did with a timer here. One that has ended is told as it was before. */
+export type TimerUse = "started" | "changed" | "ended";
 
 export interface RecentTimer {
 	label?: string;
@@ -57,6 +75,15 @@ export const MAX_RECENT = 6;
 
 export const MAX_TIMERS = 20;
 export const MAX_DURATION_MS = 24 * 60 * 60_000;
+
+/** What is left of a timer. */
+export function timeLeft(
+	t: { state: string; endsAt?: number; remainingMs?: number },
+	now: number,
+): number {
+	if (t.state === "running") return Math.max(0, (t.endsAt ?? 0) - now);
+	return t.state === "paused" ? (t.remainingMs ?? 0) : 0;
+}
 
 const timerIdArgs: JsonSchema = {
 	type: "object",
@@ -70,7 +97,9 @@ export class TimerService {
 	private readonly handles = new Map<string, unknown>();
 	private counter = 0;
 	private recent: RecentTimer[] = [];
-	private onChange: ((doc: TimersDocument) => void) | null = null;
+	private onChange: (() => void) | null = null;
+	/** Someone used a timer here, which the list that it is on does not know; set by the core. */
+	onUse: (timer: Timer, what: TimerUse) => void = () => {};
 
 	constructor(
 		private readonly instanceId: string,
@@ -82,8 +111,12 @@ export class TimerService {
 		this.publish();
 	}
 
-	setPersistence(onChange: (doc: TimersDocument) => void): void {
+	setPersistence(onChange: () => void): void {
 		this.onChange = onChange;
+	}
+
+	document(): TimersDocument {
+		return { timers: [...this.timers.values()], recent: this.recent };
 	}
 
 	/** Restore after a restart; timers that ended while the app was off finish now. */
@@ -105,6 +138,10 @@ export class TimerService {
 			)
 			.slice(0, MAX_RECENT);
 		this.publish();
+	}
+
+	get(id: string): Timer | undefined {
+		return this.timers.get(id);
 	}
 
 	list(): Timer[] {
@@ -179,6 +216,20 @@ export class TimerService {
 			},
 			handler: ({ timerId, label }) => this.relabel(timerId, label),
 		});
+		registry.register<{ timerId: string; byMs: number }, void>({
+			commandId: "timer.extend",
+			exposure: ["ui"],
+			args: {
+				type: "object",
+				additionalProperties: false,
+				required: ["timerId", "byMs"],
+				properties: {
+					timerId: { type: "string", minLength: 1, maxLength: 64 },
+					byMs: { type: "integer", minimum: 1000, maximum: MAX_DURATION_MS },
+				},
+			},
+			handler: ({ timerId, byMs }) => this.extend(timerId, byMs),
+		});
 	}
 
 	start(
@@ -191,7 +242,7 @@ export class TimerService {
 		if (this.timers.size >= MAX_TIMERS)
 			throw new CommandError("too-many-timers", `At most ${MAX_TIMERS} timers`);
 		const now = this.clock.now();
-		const id = `t-${now.toString(36)}-${(++this.counter).toString(36)}`;
+		const id = this.nextId();
 		const timer: Timer = {
 			id,
 			durationMs,
@@ -202,10 +253,9 @@ export class TimerService {
 		};
 		const trimmed = label?.trim();
 		if (trimmed) timer.label = trimmed;
-		this.timers.set(id, timer);
-		this.schedule(timer);
 		if (options.remember !== false) this.remember(timer.label, durationMs);
-		this.commit();
+		this.onUse(timer, "started");
+		this.put(timer);
 		this.events.emit("timer.started", {
 			timerId: id,
 			label: timer.label,
@@ -219,27 +269,25 @@ export class TimerService {
 		const t = this.require(id);
 		if (t.state !== "running")
 			throw new CommandError("not-running", "That timer is not running");
-		const remainingMs = Math.max(0, (t.endsAt ?? 0) - this.clock.now());
-		const paused: Timer = { ...t, state: "paused", remainingMs };
-		delete paused.endsAt;
-		this.unschedule(id);
-		this.timers.set(id, paused);
-		this.commit();
+		this.change(t, "paused", timeLeft(t, this.clock.now()));
 	}
 
 	resume(id: string): void {
 		const t = this.require(id);
 		if (t.state !== "paused")
 			throw new CommandError("not-paused", "That timer is not paused");
-		const resumed: Timer = {
-			...t,
-			state: "running",
-			endsAt: this.clock.now() + (t.remainingMs ?? 0),
-		};
-		delete resumed.remainingMs;
-		this.timers.set(id, resumed);
-		this.schedule(resumed);
-		this.commit();
+		this.change(t, "running", timeLeft(t, this.clock.now()));
+	}
+
+	/** Give a timer that has not finished more time. */
+	extend(id: string, byMs: number): void {
+		const t = this.require(id);
+		if (t.state === "finished")
+			throw new CommandError("finished", "That timer has finished");
+		const leftMs = timeLeft(t, this.clock.now()) + byMs;
+		if (leftMs > MAX_DURATION_MS)
+			throw new CommandError("too-long", "A timer runs for a day at most");
+		this.change(t, t.state, leftMs);
 	}
 
 	dismiss(id: string): void {
@@ -262,12 +310,102 @@ export class TimerService {
 		this.commit();
 	}
 
-	private remove(id: string, reason: "cancelled" | "dismissed"): void {
+	/** One that was started on the list (ADR-049), which may have finished since. */
+	adopt(
+		timer: Omit<Timer, "id" | "origin"> & { origin?: TimerOrigin },
+		source: string,
+		options: { remember: boolean; isNew: boolean },
+	): string {
+		const id = this.nextId();
+		const taken: Timer = {
+			origin: { instanceId: this.instanceId },
+			...timer,
+			id,
+		};
+		if (options.remember) this.remember(taken.label, taken.durationMs);
+		if (taken.state === "finished") this.finish(taken);
+		else {
+			this.put(taken);
+			if (options.isNew)
+				this.events.emit("timer.started", {
+					timerId: id,
+					label: taken.label,
+					durationMs: taken.durationMs,
+					source,
+				});
+		}
+		return id;
+	}
+
+	/**
+	 * Give a timer the time that it has on the list. One that has finished here runs again when it was
+	 * given more there, and stops ringing.
+	 */
+	follow(id: string, time: TimerTime): void {
 		const t = this.require(id);
+		const { endsAt: _until, remainingMs: _left, totalMs: _total, ...rest } = t;
+		if (time.state === "finished") return this.finish({ ...rest, ...time });
+		this.put({ ...rest, ...time });
+		if (t.state === "finished")
+			this.events.emit("timer.restarted", { timerId: id, label: t.label });
+	}
+
+	/** It was cancelled on the list, or somebody stopped it ringing there. */
+	end(id: string): void {
+		const { state } = this.require(id);
+		this.drop(id, state === "finished" ? "dismissed" : "cancelled");
+	}
+
+	/** It is no longer one to show here, though it runs on where it is. */
+	letGo(id: string): void {
 		this.unschedule(id);
 		this.timers.delete(id);
 		this.commit();
-		this.events.emit(`timer.${reason}`, { timerId: id, label: t.label });
+	}
+
+	private remove(id: string, reason: "cancelled" | "dismissed"): void {
+		const t = this.require(id);
+		this.timers.delete(id);
+		this.onUse(t, "ended");
+		this.drop(id, reason, t.label);
+	}
+
+	private drop(
+		id: string,
+		reason: "cancelled" | "dismissed",
+		label = this.timers.get(id)?.label,
+	): void {
+		this.letGo(id);
+		this.events.emit(`timer.${reason}`, { timerId: id, label });
+	}
+
+	private nextId(): string {
+		return `t-${this.clock.now().toString(36)}-${(++this.counter).toString(36)}`;
+	}
+
+	/** Someone changed how much time a timer has. */
+	private change(t: Timer, state: "running" | "paused", leftMs: number): void {
+		const { endsAt: _until, remainingMs: _left, ...rest } = t;
+		// In whole seconds, as people count, whatever moment they pressed.
+		const total = Math.ceil(leftMs / 1000) * 1000;
+		const next: Timer = {
+			...rest,
+			state,
+			...(total > (t.totalMs ?? t.durationMs) ? { totalMs: total } : {}),
+			...(state === "running"
+				? { endsAt: this.clock.now() + leftMs }
+				: { remainingMs: leftMs }),
+		};
+		this.onUse(next, "changed");
+		this.put(next);
+	}
+
+	/** Keep a timer as it is now, and wait for its end while it runs. */
+	private put(t: Timer): void {
+		this.timers.set(t.id, t);
+		if (t.state === "running") this.schedule(t);
+		else this.unschedule(t.id);
+		this.commit();
 	}
 
 	private require(id: string): Timer {
@@ -299,10 +437,7 @@ export class TimerService {
 	}
 
 	private finish(t: Timer): void {
-		this.unschedule(t.id);
-		const finished: Timer = { ...t, state: "finished" };
-		this.timers.set(t.id, finished);
-		this.commit();
+		this.put({ ...t, state: "finished" });
 		this.log.info("Timer finished", { timerId: t.id });
 		this.events.emit("timer.finished", {
 			timerId: t.id,
@@ -329,7 +464,7 @@ export class TimerService {
 
 	private commit(): void {
 		this.publish();
-		this.onChange?.({ timers: [...this.timers.values()], recent: this.recent });
+		this.onChange?.();
 	}
 
 	private publish(): void {

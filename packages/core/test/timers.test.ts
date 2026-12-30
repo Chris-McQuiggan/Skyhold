@@ -55,6 +55,58 @@ describe("timers", () => {
 		expect(items(core)[id]!.state).toBe("finished");
 	});
 
+	it("gives one that runs or is paused more time, and says the longest it had", async () => {
+		const core = makeCore();
+		const finished = vi.fn();
+		core.events.on("timer.finished", finished);
+		const id = await start(core, 60_000);
+		const more = (byMs: number, ctx = ui) =>
+			core.invoke("timer.extend", { timerId: id, byMs }, ctx);
+		vi.advanceTimersByTime(50_000);
+		await more(20_000);
+		// It never had more left than it was set to, so its ring shows it as it did before.
+		expect(items(core)[id]).toMatchObject({
+			durationMs: 60_000,
+			endsAt: Date.now() + 30_000,
+		});
+		expect(items(core)[id]!.totalMs).toBeUndefined();
+		vi.advanceTimersByTime(500);
+		await more(60_000);
+		expect(items(core)[id]).toMatchObject({
+			durationMs: 60_000,
+			totalMs: 90_000,
+			endsAt: Date.now() + 89_500,
+		});
+		await core.invoke("timer.pause", { timerId: id }, ui);
+		await more(60_000);
+		expect(items(core)[id]).toMatchObject({
+			state: "paused",
+			totalMs: 150_000,
+			remainingMs: 149_500,
+		});
+		await core.invoke("timer.resume", { timerId: id }, ui);
+		vi.advanceTimersByTime(149_499);
+		expect(finished).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(1);
+		expect(finished).toHaveBeenCalledOnce();
+		expect(await more(60_000)).toMatchObject({ code: "finished" });
+		core.stop();
+	});
+
+	it("gives a day at most, only here, and never less", async () => {
+		const core = makeCore();
+		const id = await start(core, 60_000);
+		const extend = (byMs: number, ctx: typeof ui | typeof mqtt = ui) =>
+			core.invoke("timer.extend", { timerId: id, byMs }, ctx);
+		expect(await extend(24 * 60 * 60_000)).toMatchObject({ code: "too-long" });
+		expect(await extend(-10_000)).toMatchObject({ status: "rejected" });
+		expect(await extend(60_000, mqtt)).toMatchObject({ status: "rejected" });
+		expect(
+			await core.invoke("timer.extend", { timerId: "gone", byMs: 1000 }, ui),
+		).toMatchObject({ code: "unknown-timer" });
+		core.stop();
+	});
+
 	it("dismisses only finished timers, and cancel removes any", async () => {
 		const core = makeCore();
 		const id = await start(core, 1000);

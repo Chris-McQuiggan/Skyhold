@@ -9,6 +9,7 @@
  * instance is `down` until someone taps retry (`plugin.restart`).
  */
 import {
+	type CapabilityId,
 	type CommandDecl,
 	MediaClient,
 	QUERY_LIMITS,
@@ -1441,6 +1442,29 @@ export class PluginHost implements PluginGrants {
 	/** The instances of a kind that have started. */
 	ofKind(kind: PluginKind): string[] {
 		return [...this.supervisors].flatMap(([id, s]) => (s.is(kind) ? [id] : []));
+	}
+
+	/**
+	 * The instances set up that are of a kind, or provide a capability, whether they have started or
+	 * not: one that fails to start is still what its manifest says.
+	 */
+	setUpAs({
+		kind,
+		provides,
+	}: {
+		kind?: PluginKind;
+		provides?: CapabilityId;
+	}): string[] {
+		return [...this.configs].flatMap(([id, { manifest }]) => {
+			const status = this.status(id);
+			const is =
+				(kind &&
+					(status?.kinds?.includes(kind) || manifest?.kinds?.includes(kind))) ||
+				(provides &&
+					(status?.provides.includes(provides) ||
+						manifest?.provides?.includes(provides)));
+			return is ? [id] : [];
+		});
 	}
 
 	/**

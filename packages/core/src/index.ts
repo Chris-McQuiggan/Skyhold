@@ -24,6 +24,8 @@ export * from "./services/health-text";
 export * from "./services/settings";
 export * from "./services/special-themes";
 export * from "./services/timers";
+export * from "./services/timer-source";
+export type { TimerListInUse } from "./services/timer-list";
 export * from "./services/notifications";
 export * from "./services/alarm-ringer";
 export type { Chime } from "./services/interrupt-chime";

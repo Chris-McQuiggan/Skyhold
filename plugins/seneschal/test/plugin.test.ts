@@ -1,5 +1,6 @@
 import { createCore, inProcessLauncher, type Core } from "@skyhold/core";
 import type {
+	AssistantPresence,
 	PluginContext,
 	PluginDefinition,
 	VoiceResult,
@@ -885,6 +886,34 @@ describe("who answers", () => {
 
 		seneschal.tells("assistant.no_character");
 		await until(() => expect(shown(core)).toEqual({ state: "speaking" }));
+	});
+
+	it("says which satellite is the panel's own, for the hub to find its timers", async () => {
+		const seneschal = await seneschalHere();
+		const { core } = await start(seneschal);
+		const satellite = () =>
+			(
+				core.state.get("plugins.capabilities.assistant.presence")?.data as
+					AssistantPresence | undefined
+			)?.satellite;
+		await until(() => expect(satellite()).toBe("sat-1"));
+		seneschal.tells("display.place", {
+			satellite: { id: "sat-2", name: "Hall satellite" },
+			area: null,
+		});
+		await until(() => expect(satellite()).toBe("sat-2"));
+		// It stays what it was while Seneschal is away.
+		seneschal.status = "503 Service Unavailable";
+		seneschal.drop();
+		await until(() =>
+			expect(core.state.get("plugins.instances")).toMatchObject({
+				seneschal: { status: "degraded" },
+			}),
+		);
+		expect(satellite()).toBe("sat-2");
+		seneschal.place = { satellite: null, area: null };
+		seneschal.status = null;
+		await until(() => expect(satellite()).toBeNull());
 	});
 
 	it("takes nothing of a character that is not as agreed", async () => {

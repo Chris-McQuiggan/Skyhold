@@ -37,6 +37,8 @@ import {
 	type IdlePolicy,
 } from "./services/idle";
 import { ListsOpener, ListsService } from "./services/lists";
+import { ListedTimers } from "./services/timer-list";
+import { TimerSource } from "./services/timer-source";
 import { TimerSuggestions } from "./services/timer-suggestions";
 import { RecipeOpener } from "./services/recipes";
 import { OpenRecipe } from "./services/open-recipe";
@@ -318,6 +320,8 @@ export class Core {
 	readonly configuredWidgets: ConfiguredWidgets;
 	readonly lists: ListsService;
 	readonly suggestions: TimerSuggestions;
+	private readonly listedTimers: ListedTimers;
+	private readonly timerSource: TimerSource;
 	readonly photos: PhotosService;
 	readonly mediaControl: MediaControlService;
 	/** Takes long-paused media out of Now playing. */
@@ -494,6 +498,19 @@ export class Core {
 			this.log.child("lists"),
 		);
 		this.lists.registerCommands(this.commands);
+		this.listedTimers = new ListedTimers({
+			state: this.state,
+			clock: this.clock,
+			log: this.log.child("timers"),
+			timers: this.timers,
+			plugins: this.plugins,
+		});
+		this.timerSource = new TimerSource({
+			state: this.state,
+			clock: this.clock,
+			listed: this.listedTimers,
+			plugins: this.plugins,
+		});
 		this.suggestions = new TimerSuggestions(
 			this.state,
 			this.clock,
@@ -690,7 +707,10 @@ export class Core {
 		// Not when saved data could not be read: that hub is not new.
 		if (this.offerSetup && !saved && this.storeIsEmpty())
 			this.settings.markNew();
-		this.load(TIMERS_DOC, (v) => this.timers.restore(v));
+		this.load(TIMERS_DOC, (v) => {
+			this.timers.restore(v);
+			this.listedTimers.restore(v.list);
+		});
 		// Before the hub player, whose paused queue it knows about.
 		this.load(NOW_PLAYING_DOC, (v) => this.nowPlayingClear.restore(v));
 		this.load(HUB_PLAYER_DOC, (v) => this.hubPlayer.restore(v));
@@ -706,7 +726,14 @@ export class Core {
 		for (const t of this.timers.list())
 			if (t.state === "finished") this.raiseTimerAlarm(t.id, t.label);
 		// Timer transitions are written immediately, not debounced (ADR-009).
-		this.timers.setPersistence((v) => this.persist(TIMERS_DOC, v, true));
+		const saveTimers = () =>
+			this.persist(
+				TIMERS_DOC,
+				{ ...this.timers.document(), list: this.listedTimers.document() },
+				true,
+			);
+		this.timers.setPersistence(saveTimers);
+		this.listedTimers.setPersistence(saveTimers);
 		this.hubPlayer.setPersistence((v) => this.persist(HUB_PLAYER_DOC, v));
 		this.nowPlayingClear.setPersistence((v) =>
 			this.persist(NOW_PLAYING_DOC, v),
@@ -724,6 +751,7 @@ export class Core {
 		this.photos.start();
 		this.idle.start();
 		this.watchdog.start();
+		this.timerSource.start();
 		void this.audioOutput.refresh();
 		this.health.report("core", "core", "ok");
 		this.log.info("Core started", { instanceId: this.instanceId });
@@ -750,6 +778,8 @@ export class Core {
 	stop(): void {
 		for (const session of [...this.sessions]) session.close();
 		this.widgets.dispose();
+		this.timerSource.dispose();
+		this.listedTimers.dispose();
 		this.timers.dispose();
 		this.photos.dispose();
 		this.wipe.dispose();
@@ -1004,7 +1034,11 @@ export class Core {
 			const { timerId, label } = e.data as { timerId: string; label?: string };
 			this.raiseTimerAlarm(timerId, label);
 		});
-		for (const type of ["timer.dismissed", "timer.cancelled"]) {
+		for (const type of [
+			"timer.dismissed",
+			"timer.cancelled",
+			"timer.restarted",
+		]) {
 			this.events.on(type, (e) =>
 				this.notifications.dismissKey(
 					`timer:${(e.data as { timerId: string }).timerId}`,

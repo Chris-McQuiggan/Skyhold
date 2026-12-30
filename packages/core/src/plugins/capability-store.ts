@@ -34,6 +34,8 @@ export type CapabilityTransform = (
 /** Capabilities whose consumers see every provider at once, not one selected provider. */
 export const MERGED_CAPABILITIES: ReadonlySet<string> = new Set([
 	"lists",
+	// Any provider's list may be the one that the hub's timers are on (ADR-049).
+	"timers",
 	// Commute pages show several sources together (ADR-034).
 	"travel.time",
 	"transit.status",
