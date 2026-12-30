@@ -42,47 +42,98 @@ export function mapCondition(condition: unknown): WeatherCondition {
 	return CONDITIONS[String(condition)] ?? "unknown";
 }
 
+/** Undefined for what is not known: null, or missing, is not 0 degrees. */
 export function toCelsius(value: unknown, unit: unknown): number | undefined {
-	const n = typeof value === "number" ? value : Number(value);
-	if (!Number.isFinite(n)) return undefined;
+	const n = typeof value === "string" && value.trim() ? Number(value) : value;
+	if (typeof n !== "number" || !Number.isFinite(n)) return undefined;
 	const c = unit === "°F" ? ((n - 32) * 5) / 9 : n;
 	return Math.round(c * 10) / 10;
 }
 
 export interface HaForecastEntry {
 	datetime: string;
-	condition?: string;
-	temperature?: number;
-	templow?: number;
-	precipitation_probability?: number;
+	condition?: string | null;
+	temperature?: number | null;
+	templow?: number | null;
+	precipitation_probability?: number | null;
+	/** Only in a `twice_daily` forecast. */
+	is_daytime?: boolean | null;
 }
 
+/** What `weather/subscribe_forecast` pushes. */
+export interface HaForecast {
+	type: "hourly" | "daily" | "twice_daily";
+	forecast?: HaForecastEntry[] | null;
+}
+
+const MOST_HOURS = 24;
+const MOST_DAYS = 14;
+
+/** The hours, or the days, of a forecast. What it does not say when it is for, or how warm, is left out. */
 export function forecastEntries(
-	entries: HaForecastEntry[],
+	{ type, forecast }: HaForecast,
 	unit: unknown,
-	limit: number,
 ): WeatherForecastEntry[] {
-	const out: WeatherForecastEntry[] = [];
-	for (const e of entries.slice(0, limit)) {
-		const temperature = toCelsius(e.temperature, unit);
-		if (temperature === undefined || !e.datetime) continue;
-		const entry: WeatherForecastEntry = {
-			time: e.datetime,
-			condition: mapCondition(e.condition),
-			temperature,
-		};
-		const low = toCelsius(e.templow, unit);
-		if (low !== undefined) entry.low = low;
-		if (typeof e.precipitation_probability === "number")
-			entry.precipitationProbability = e.precipitation_probability;
-		out.push(entry);
+	const isDays = type !== "hourly";
+	const entries = forecast ?? [];
+	return (type === "twice_daily" ? daysOf(entries) : entries)
+		.flatMap((e) => {
+			const time = timeOf(e.datetime, isDays);
+			const temperature = toCelsius(e.temperature, unit);
+			if (time === null || temperature === undefined) return [];
+			const entry: WeatherForecastEntry = {
+				time,
+				condition: mapCondition(e.condition),
+				temperature,
+			};
+			const low = toCelsius(e.templow, unit);
+			if (low !== undefined) entry.low = low;
+			// Some say -99 for not knowing.
+			const chance = e.precipitation_probability ?? -1;
+			if (chance >= 0 && chance <= 100) entry.precipitationProbability = chance;
+			return [entry];
+		})
+		.slice(0, isDays ? MOST_DAYS : MOST_HOURS);
+}
+
+/** Days from daytimes and nights: a day's low is that of the night after it. */
+const daysOf = (halves: HaForecastEntry[]): HaForecastEntry[] =>
+	halves.flatMap((day, i) => {
+		if (!day.is_daytime) return [];
+		const next = halves[i + 1];
+		const night = next?.is_daytime ? undefined : next;
+		return [{ ...day, templow: day.templow ?? night?.temperature }];
+	});
+
+/** A date, or a date and a time with or without its offset. */
+const WRITTEN =
+	/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/i;
+
+/**
+ * When a forecast entry is for: an instant, or a date for a day. Some services start every day at midnight UTC,
+ * wherever the home is, and as an instant that is the evening before in America. Some give no offset: that is the
+ * time at home.
+ */
+function timeOf(datetime: string, isDay: boolean): string | null {
+	const [, date, clock, offset] = WRITTEN.exec(datetime) ?? [];
+	if (!date) return null;
+	const isUtc = !!offset && /^(Z|[+-]00:?00)$/i.test(offset);
+	try {
+		if (isDay && (!offset || (isUtc && clock === "00:00")))
+			return Temporal.PlainDate.from(date).toString();
+		const at = offset
+			? Temporal.Instant.from(datetime)
+			: Temporal.PlainDateTime.from(datetime)
+					.toZonedDateTime(Temporal.Now.timeZoneId())
+					.toInstant();
+		return at.toString();
+	} catch {
+		return null;
 	}
-	return out;
 }
 
 export function weatherCurrent(
 	state: HaState,
-	today: WeatherForecastEntry | undefined,
 	nowIso: string,
 ): WeatherCurrent | null {
 	const unit = state.attributes.temperature_unit;
@@ -93,16 +144,11 @@ export function weatherCurrent(
 		state.state === "unknown"
 	)
 		return null;
-	const current: WeatherCurrent = {
+	return {
 		condition: mapCondition(state.state),
 		temperature,
 		updatedAt: state.last_updated ?? nowIso,
 	};
-	if (today) {
-		current.high = today.temperature;
-		if (today.low !== undefined) current.low = today.low;
-	}
-	return current;
 }
 
 export interface HaCalendarEvent {

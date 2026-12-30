@@ -37,7 +37,7 @@ import {
 	travel,
 	weatherCurrent,
 	type HaCalendarEvent,
-	type HaForecastEntry,
+	type HaForecast,
 	type HaState,
 	calendarHealth,
 	errorText,
@@ -152,8 +152,8 @@ const subscribe = <E>(
 interface Followed {
 	entity: string;
 	what: string;
-	/** The entity can give it when its `supported_features` have this. */
-	feature: number;
+	/** The entity can give it when its `supported_features` have one of these, or when this is 0. */
+	features: number;
 	following: Pick<Following<never>, "is" | "follow" | "leave">;
 	state?: HaState;
 	/** The log says once why there is nothing to follow. */
@@ -162,7 +162,12 @@ interface Followed {
 const followed: Followed[] = [];
 
 /** `WeatherEntityFeature` flags (homeassistant/components/weather/const.py). */
-const FORECAST_FEATURES = { daily: 1, hourly: 2 } as const;
+const FORECAST_FEATURES = { daily: 1, hourly: 2, twice_daily: 4 } as const;
+/** What the hours and the days come from: the first that the entity has. */
+const FORECASTS = {
+	hourly: ["hourly"],
+	daily: ["daily", "twice_daily"],
+} as const satisfies Record<string, HaForecast["type"][]>;
 
 /** Publish what there is, once Home Assistant has told every state. */
 let publishAgain: (() => void) | null = null;
@@ -297,7 +302,7 @@ async function start(ctx: PluginContext): Promise<void> {
 		if (!settings.weather) return;
 		const state = latest[settings.weather] as unknown as HaState | undefined;
 		const current = state
-			? weatherCurrent(state, daily[0], new Date().toISOString())
+			? weatherCurrent(state, new Date().toISOString())
 			: null;
 		if (current) publishChanged("weather.current", current);
 		if (hourly.length || daily.length)
@@ -313,12 +318,12 @@ async function start(ctx: PluginContext): Promise<void> {
 		entity: string,
 		on: (hear: (event: E) => void) => Promise<() => unknown>,
 		hear: (event: E) => void,
-		feature = 0,
+		features = 0,
 	) =>
 		followed.push({
 			entity,
 			what,
-			feature,
+			features,
 			following: new Following<E>({
 				connected: isConnected,
 				subscribe: on,
@@ -347,26 +352,29 @@ async function start(ctx: PluginContext): Promise<void> {
 		);
 	const { weather } = settings;
 	if (weather)
-		for (const type of ["hourly", "daily"] as const)
-			follow<{ forecast?: HaForecastEntry[] | null }>(
-				`the ${type} forecast`,
+		for (const kind of ["hourly", "daily"] as const) {
+			const types: readonly HaForecast["type"][] = FORECASTS[kind];
+			follow<HaForecast>(
+				`the ${kind} forecast`,
 				weather,
 				(on) =>
 					subscribe(on, weather, "weather/subscribe_forecast", {
-						forecast_type: type,
+						forecast_type: types.find(
+							(type) => featuresOf(latest[weather]) & FORECAST_FEATURES[type],
+						),
 					}),
-				({ forecast }) => {
+				(given) => {
 					const entries = forecastEntries(
-						forecast ?? [],
+						given,
 						latest[weather]?.attributes.temperature_unit,
-						type === "hourly" ? 24 : 14,
 					);
-					if (type === "hourly") hourly = entries;
+					if (kind === "hourly") hourly = entries;
 					else daily = entries;
 					publishWeather();
 				},
-				FORECAST_FEATURES[type],
+				types.reduce((all, type) => all | FORECAST_FEATURES[type], 0),
 			);
+		}
 
 	const cameraEntities = [
 		...settings.cameras,
@@ -547,6 +555,9 @@ function publishTodo(ctx: PluginContext): void {
 	);
 }
 
+const featuresOf = (state: Pick<HaState, "attributes"> | undefined): number =>
+	Number(state?.attributes.supported_features ?? 0) || 0;
+
 /** Follow a list or a forecast while Home Assistant has its entity, whose state is this now. */
 function see(
 	ctx: PluginContext,
@@ -555,9 +566,7 @@ function see(
 ): void {
 	const isKnown = !!state && state.state !== "unavailable";
 	const canGive =
-		isKnown &&
-		(Number(state.attributes.supported_features ?? 0) & f.feature) ===
-			f.feature;
+		isKnown && (!f.features || (featuresOf(state) & f.features) !== 0);
 	if (!canGive && (isKnown || !state) && !f.told) {
 		f.told = true;
 		ctx.log("warn", `Cannot follow ${f.what}`, {
