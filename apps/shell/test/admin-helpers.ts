@@ -214,6 +214,12 @@ export async function harness(
 				},
 				dockPx: 184,
 				sounds: [{ id: "bell.mp3", name: "bell" }],
+				timers: {
+					list: null,
+					why: "no-assistant",
+					assistant: false,
+					lists: [],
+				},
 			}),
 		},
 		widgets: {

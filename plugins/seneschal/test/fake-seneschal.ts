@@ -40,13 +40,14 @@ const CHECKED: Record<string, string> = {
 	"lists.update": "ListsUpdate",
 	"offers.update": "OffersUpdate",
 };
-/** What it tells a client of its assistant: the schema, and who is told. */
+/** What it tells a client by itself: the schema, and who is told. */
 const TOLD: Record<string, [schema: string, ...to: string[]]> = {
 	"assistant.character": ["CharacterInfo", "avatar", "captions"],
 	"assistant.no_character": ["NoCharacter", "avatar", "captions"],
 	"assistant.state": ["AssistantState", "avatar", "captions", "media"],
 	"assistant.heard": ["AssistantHeard", "captions"],
 	"assistant.reply": ["AssistantReply", "captions"],
+	"display.place": ["Place", "display"],
 };
 interface Offer {
 	id: string;
@@ -143,7 +144,7 @@ export async function fakeSeneschal() {
 			problems.push(...answerProblems({ id: "an offer", outcomes }, answer));
 			return answer;
 		},
-		/** Tell the panel what its assistant does, if that is for a client like it. */
+		/** Tell the panel something, such as what its assistant does, if that is for a client like it. */
 		tells(method: string, params: object = {}) {
 			const [name, ...to] = TOLD[method]!;
 			problems.push(...schemaProblems(name, params));

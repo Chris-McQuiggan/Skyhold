@@ -867,6 +867,45 @@
 				"fanfare": "Fanfare"
 			}
 		},
+		"timerSource": {
+			"title": "Where timers are kept",
+			"automatic": "Automatic (recommended)",
+			"hub": "This hub",
+			"lists": "Timer lists",
+			"ownList": "{name} (the panel's own satellite)",
+			"sameName": "{name} ({id})",
+			"missing": "{name} (not found now)",
+			"own": "This is the panel's own voice satellite",
+			"ownHint": "The hub then puts its timers back when Home Assistant has lost them, such as after a restart.",
+			"hint": "A voice satellite has a list of timers in Home Assistant. On the list of the panel's own satellite, timers set by voice and on the panel are the same ones. Automatic uses that list while a voice assistant is set up, and this hub otherwise.",
+			"now": {
+				"hub": {
+					"chosen": "Now kept by this hub, as chosen.",
+					"no-assistant": "Now kept by this hub: no voice assistant is set up.",
+					"no-satellite": "Now kept by this hub: the voice assistant knows of no satellite that is the panel's own.",
+					"no-list": "Now kept by this hub: the panel's own voice satellite has no timer list.",
+					"waiting": "Now kept by this hub, until the voice assistant and the timer lists can be reached.",
+					"until": "Now kept by this hub, until no timer runs or rings."
+				},
+				"list": {
+					"chosen": "Now on the list {name}, as chosen.",
+					"satellite": "Now on the list {name}, of the panel's own voice satellite.",
+					"waiting": "Now on the list {name}, as before, until the voice assistant and the timer lists can be reached.",
+					"until": "Now on the list {name}, until no timer runs or rings."
+				},
+				"next": {
+					"satellite": "Then on the list {name}, of the panel's own voice satellite.",
+					"no-assistant": "Then kept by this hub: no voice assistant is set up.",
+					"no-satellite": "Then kept by this hub: the voice assistant knows of no satellite that is the panel's own.",
+					"no-list": "Then kept by this hub: the panel's own voice satellite has no timer list."
+				},
+				"away": "That list cannot be reached now. The panel's timers run on and ring on time, and the list is told when it is back.",
+				"another": "It belongs to another satellite, so its timers show on the panel only while that list can be reached.",
+				"silences": "Stopping a timer on the panel also stops the satellite ringing, and the other way round.",
+				"cannotSilence": "That satellite cannot be stopped from here: when a timer rings on both, stop it on both.",
+				"byVoice": "Timers that people set by voice stay with their satellite, and do not show on the panel."
+			}
+		},
 		"media": {
 			"title": "Books and episodes",
 			"intro": "How far the skip buttons go in an audiobook or an episode. Music goes to the previous or next track instead.",

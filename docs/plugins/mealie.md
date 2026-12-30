@@ -455,6 +455,8 @@ Checked against a fake server only (not yet against a real Mealie server):
   answers by sending `timers.suggest`. The core keeps offers at `timers.suggestions`, and
   **Start** is the UI-only `timer.suggestion.accept`, which starts the timer with the widget and
   step as origin ([core contracts](../../packages/core/README.md#timers)).
+- **Names for timers.** On a satellite's list in Home Assistant (ADR-049), a recipe's timer goes by the recipe's name
+  alone, because Home Assistant finds a timer only by its whole name: "how long is left on the fish pie timer?"
 - **Labels.** A timer offer's label is the recipe name, shortened to fit, and the step number
   ("Chicken and leek pie · 2"), with the range for a text range ("… · 3 · 10–12 min").
 - **List polling.** Every 5 minutes, and every 30 seconds for 10 minutes after a list change made

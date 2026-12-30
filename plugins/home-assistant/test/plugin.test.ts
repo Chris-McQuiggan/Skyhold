@@ -45,6 +45,13 @@ class FakeConnection {
 			return () => {};
 		},
 	);
+	subscribeEvents = vi.fn(
+		async (cb: (event: unknown) => void, type: string) => {
+			if (this.failSubscribe.has(type)) throw new Error("not supported");
+			this.subscriptions.set(type, cb);
+			return () => {};
+		},
+	);
 }
 
 const ws = vi.hoisted(() => ({
@@ -526,6 +533,102 @@ describe("Home Assistant to-do lists", () => {
 	});
 });
 
+describe("Home Assistant timer lists", () => {
+	const KEY = "timer_list/item/subscribe:timer_list.kitchen";
+	const list = () => ({
+		"timer_list.kitchen": state("timer_list.kitchen", "0", {
+			friendly_name: "Kitchen Timers",
+			supported_features: 63,
+		}),
+	});
+
+	it("follows the satellites' lists, and changes them through timer list actions", async () => {
+		conn.answers["config/entity_registry/list"] = [
+			{ entity_id: "timer_list.kitchen", device_id: "d1" },
+		];
+		conn.answers["config/device_registry/list"] = [
+			{ id: "d1", name: "Kitchen", area_id: "kitchen" },
+		];
+		const c = context();
+		await plugin.start!(c.ctx);
+		ws.onEntities!(list());
+		await settle();
+		conn.subscriptions.get(KEY)!({ type: "timers", timers: [] });
+		const now = () =>
+			(c.latest("timers") as { lists: Array<Record<string, unknown>> })
+				.lists[0];
+		expect(now()).toMatchObject({
+			id: "timer_list.kitchen",
+			name: "Kitchen",
+			satellite: "d1",
+			live: true,
+			timers: [],
+		});
+		ws.callService.mockResolvedValueOnce({
+			response: { "timer_list.kitchen": { timer_id: "T1" } },
+		});
+		expect(
+			await plugin.commands!["timers.start"]!(
+				{ list: "timer_list.kitchen", durationMs: 60_000, name: "Eggs" },
+				{} as never,
+			),
+		).toEqual({ id: "T1" });
+		expect(ws.callService).toHaveBeenCalledWith(
+			conn,
+			"timer_list",
+			"create_timer",
+			{ name: "Eggs", duration: { seconds: 60 } },
+			{ entity_id: "timer_list.kitchen" },
+			true,
+		);
+
+		// After a restart it is subscribed to again here, once Home Assistant has it.
+		conn.listeners.get("disconnected")!(conn);
+		expect(now()).toMatchObject({ live: false });
+		conn.failSubscribe.add(KEY);
+		conn.listeners.get("ready")!(conn);
+		await settle();
+		conn.failSubscribe.clear();
+		await vi.advanceTimersByTimeAsync(10_000);
+		conn.subscriptions.get(KEY)!({ type: "timers", timers: [] });
+		expect(now()).toMatchObject({ live: true });
+		expect(
+			conn.subscribeMessage.mock.calls.map((call) => call.slice(1)),
+		).toContainEqual([
+			{ type: "timer_list/item/subscribe", entity_id: "timer_list.kitchen" },
+			{ resubscribe: false },
+		]);
+	});
+
+	it("hears when a satellite is given another name", async () => {
+		conn.failSubscribe.add("entity_registry_updated");
+		const c = context();
+		await plugin.start!(c.ctx);
+		ws.onEntities!(list());
+		conn.answers["config/entity_registry/list"] = [
+			{ entity_id: "timer_list.kitchen", device_id: "d1" },
+		];
+		conn.answers["config/device_registry/list"] = [
+			{ id: "d1", name: "Kitchen", name_by_user: "Galley" },
+		];
+		conn.subscriptions.get("device_registry_updated")!({});
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(c.latest("timers")).toMatchObject({ lists: [{ name: "Galley" }] });
+		expect(c.logs).toContainEqual([
+			"warn",
+			"Cannot follow what changes in a registry",
+			{ kind: "entity", error: "Error: not supported" },
+		]);
+	});
+
+	it("says that there are none", async () => {
+		const c = context();
+		await plugin.start!(c.ctx);
+		ws.onEntities!({});
+		expect(c.latest("timers")).toEqual({ version: 1, lists: [] });
+	});
+});
+
 describe("Home Assistant calendars", () => {
 	const event = {
 		summary: "Dentist",
@@ -606,5 +709,11 @@ describe("Home Assistant without a connection", () => {
 				{} as never,
 			),
 		).rejects.toThrow();
+		await expect(
+			plugin.commands!["timers.start"]!(
+				{ list: "timer_list.kitchen", durationMs: 60_000 },
+				{} as never,
+			),
+		).rejects.toMatchObject({ code: "unavailable" });
 	});
 });

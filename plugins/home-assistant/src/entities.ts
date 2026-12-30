@@ -91,6 +91,8 @@ export interface RegistryEntry {
 	disabled_by?: string | null;
 	area_id?: string | null;
 	device_id?: string | null;
+	/** What its integration calls it. */
+	original_name?: string | null;
 }
 
 /** The effective access: overrides apply, but never below confirmation for floor domains. */

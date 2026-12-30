@@ -11,7 +11,9 @@ import type { MediaRef } from "./media-ref";
 import {
 	colour,
 	exactly,
+	id,
 	list,
+	nullable,
 	oneOf,
 	opt,
 	ref,
@@ -43,6 +45,12 @@ export interface AssistantPresence {
 	state: AssistantState;
 	/** Absent while nobody has answered here. */
 	character?: AssistantCharacter;
+	/**
+	 * The voice satellite that is the panel's own, by its ID in the system that has it: the hub
+	 * looks for its timers there (`timers`, ADR-049). Null when it has none, absent while that is not
+	 * known.
+	 */
+	satellite?: string | null;
 }
 
 /** Bounds on an assistant's presence (ADR-041). */
@@ -57,6 +65,7 @@ export const ASSISTANT_PRESENCE_SPEC: Spec<AssistantPresence> = {
 		picture: opt(ref()),
 		pictures: opt(list(ref(), ASSISTANT_LIMITS.pictures)),
 	}),
+	satellite: opt(nullable(id(200))),
 };
 
 export function mapAssistantRefs(

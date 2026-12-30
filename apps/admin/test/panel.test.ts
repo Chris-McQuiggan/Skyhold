@@ -59,6 +59,7 @@ beforeEach(() => {
 			showUnavailableApps: false,
 			timerPresetsMin: [1, 3, 5],
 			timerSound: "default",
+			timerSource: { use: "automatic" },
 			skipBackSec: 10,
 			skipForwardSec: 30,
 		},
@@ -79,6 +80,7 @@ beforeEach(() => {
 			},
 			dockPx: 184,
 			sounds: [{ id: "bell.mp3", name: "bell" }],
+			timers: { list: null, why: "no-assistant", assistant: false, lists: [] },
 		},
 		"widgets.read": {
 			configured: [
@@ -208,6 +210,167 @@ describe("Panel page", () => {
 			skipForwardSec: 60,
 		});
 		w.unmount();
+	});
+
+	describe("where timers are kept", () => {
+		const kitchen = { id: "home/kitchen", name: "Kitchen satellite" };
+		const hall = { id: "home/hall", name: "Hall satellite" };
+		const withTimers = async (
+			view: object,
+			timerSource: object = { use: "automatic" },
+		) => {
+			Object.assign(results["settings.read"] as object, { timerSource });
+			Object.assign(results["panel.read"] as object, { timers: view });
+			const page = await open();
+			return {
+				...page,
+				now: () =>
+					page.w.findAll("[data-timer-source-now] li").map((li) => li.text()),
+				choices: () =>
+					page.w
+						.findAll("[data-timer-source] option")
+						.map((o) => o.text().trim()),
+			};
+		};
+
+		it("offers each list, and says which is in use and why", async () => {
+			const { w, save, now, choices } = await withTimers({
+				list: { ...kitchen, own: true },
+				why: "satellite",
+				silences: true,
+				assistant: true,
+				lists: [
+					{ ...hall, provider: "home", own: false },
+					{ ...kitchen, provider: "home", own: true },
+				],
+			});
+			expect(choices()).toEqual([
+				"Automatic (recommended)",
+				"This hub",
+				"Hall satellite",
+				"Kitchen satellite (the panel's own satellite)",
+			]);
+			expect(now()).toEqual([
+				"Now on the list Kitchen satellite, of the panel's own voice satellite.",
+				"Stopping a timer on the panel also stops the satellite ringing, and the other way round.",
+			]);
+			await w.get("[data-timer-source]").setValue(hall.id);
+			// The assistant has said whose it is.
+			expect(w.find("[data-timer-source-own]").exists()).toBe(false);
+			await save();
+			expect(sent("settings.update")).toEqual({
+				timerSource: { use: "list", list: hall.id },
+			});
+			w.unmount();
+		});
+
+		it("asks whose a list is when no assistant says so", async () => {
+			const { w, save, now } = await withTimers(
+				{
+					list: { ...hall, own: false },
+					why: "chosen",
+					away: true,
+					assistant: false,
+					lists: [{ ...hall, provider: "home" }],
+				},
+				{ use: "list", list: hall.id },
+			);
+			expect(now()).toEqual([
+				"Now on the list Hall satellite, as chosen.",
+				"That list cannot be reached now. The panel's timers run on and ring on time, and the list is told when it is back.",
+				"It belongs to another satellite, so its timers show on the panel only while that list can be reached.",
+			]);
+			const own = w.get("[data-timer-source-own]");
+			await own.setValue(true);
+			await own.setValue(false);
+			expect(w.find("[data-panel-unsaved]").exists()).toBe(false);
+			await own.setValue(true);
+			await save();
+			expect(sent("settings.update")).toEqual({
+				timerSource: { use: "list", list: hall.id, own: true },
+			});
+			w.unmount();
+		});
+
+		it("says what happens to timers set by voice when this hub keeps its own", async () => {
+			const { w, now } = await withTimers(
+				{ list: null, why: "chosen", assistant: true, lists: [] },
+				{ use: "hub" },
+			);
+			expect(now()).toEqual([
+				"Now kept by this hub, as chosen.",
+				"Timers that people set by voice stay with their satellite, and do not show on the panel.",
+			]);
+			w.unmount();
+		});
+
+		it("says where they go next, and keeps a chosen list that has gone, marked", async () => {
+			const gone = await withTimers(
+				{
+					list: { ...kitchen, own: true },
+					why: "chosen",
+					away: true,
+					assistant: true,
+					lists: [],
+				},
+				{ use: "list", list: kitchen.id },
+			);
+			expect(gone.w.get("[data-timer-source-missing]").text()).toBe(
+				"Kitchen satellite (not found now)",
+			);
+			gone.w.unmount();
+			const base = { assistant: true, lists: [] };
+			const toList = await withTimers({
+				...base,
+				list: null,
+				why: "satellite",
+				next: { ...kitchen, own: true },
+			});
+			expect(toList.now()).toEqual([
+				"Now kept by this hub, until no timer runs or rings.",
+				"Then on the list Kitchen satellite, of the panel's own voice satellite.",
+			]);
+			toList.w.unmount();
+			const toHub = await withTimers({
+				...base,
+				list: { ...kitchen, own: true },
+				why: "no-assistant",
+				next: "hub",
+			});
+			expect(toHub.now().slice(0, 2)).toEqual([
+				"Now on the list Kitchen satellite, until no timer runs or rings.",
+				"Then kept by this hub: no voice assistant is set up.",
+			]);
+			toHub.w.unmount();
+		});
+
+		it("tells lists of one name apart", async () => {
+			const other = { id: "home/study", name: kitchen.name };
+			const third = { id: "home/attic", name: kitchen.name };
+			const { w, now, choices } = await withTimers({
+				list: { ...other, own: false },
+				why: "satellite",
+				next: { ...kitchen, own: true },
+				assistant: true,
+				lists: [
+					{ ...kitchen, provider: "home", own: true },
+					{ ...other, provider: "home", own: false },
+					{ ...third, provider: "home", own: false },
+				],
+			});
+			expect(choices().slice(2)).toEqual([
+				"Kitchen satellite (the panel's own satellite)",
+				"Kitchen satellite (home/study)",
+				"Kitchen satellite (home/attic)",
+			]);
+			// The one that they are on now is not the panel's own.
+			expect(now().slice(0, 3)).toEqual([
+				"Now on the list Kitchen satellite, until no timer runs or rings.",
+				"Then on the list Kitchen satellite, of the panel's own voice satellite.",
+				"It belongs to another satellite, so its timers show on the panel only while that list can be reached.",
+			]);
+			w.unmount();
+		});
 	});
 
 	it("keeps a chosen sound file that has gone, marked", async () => {

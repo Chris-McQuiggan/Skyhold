@@ -1,11 +1,8 @@
 /**
  * Home Assistant datasource plugin (docs/plugins/home-assistant.md). Runs in its own utility
- * process. It subscribes to state, weather forecasts and to-do items over the WebSocket API and
- * reads calendars over the REST API. The only actions it calls are the `todo.*` item actions,
- * for the `lists.*` commands the core routes to it (ADR-023).
- *
- * Provides: weather.current, weather.forecast, calendar.events, presence, travel.time,
- * transit.status, lists.
+ * process. It subscribes to state, weather forecasts, to-do items and timer lists over the
+ * WebSocket API and reads calendars over the REST API. The actions it calls are those of the commands
+ * that the core routes to it: for to-do items (ADR-023), entities, and timers (ADR-049).
  */
 import {
 	assertNetworkAllowed,
@@ -63,6 +60,7 @@ import {
 	type HaTodoItem,
 	type TodoListInput,
 } from "./todo";
+import { TimerLists, type HaDevice, type HaTimerEvent } from "./timers";
 import packageJson from "../package.json";
 
 /** The plugin's version: its package.json `version` (ADR-035). */
@@ -79,6 +77,7 @@ const PROVIDES: CapabilityId[] = [
 	"lists",
 	"camera.stream",
 	"entities",
+	"timers",
 ];
 
 let connection: Connection | null = null;
@@ -128,7 +127,54 @@ const areas = new Map<string, string>();
 /** To-do lists by entity id, as last pushed by Home Assistant. */
 const todoLists = new Map<string, TodoListInput>();
 
+let context: PluginContext | null = null;
+
+/** The entity and device registries, which say what belongs together. Read-only. */
+async function readRegistries(): Promise<{
+	entries: RegistryEntry[];
+	devices: HaDevice[];
+}> {
+	const [entries, devices] = await Promise.all([
+		connected().sendMessagePromise<RegistryEntry[]>({
+			type: "config/entity_registry/list",
+		}),
+		connected().sendMessagePromise<HaDevice[]>({
+			type: "config/device_registry/list",
+		}),
+	]);
+	return { entries, devices };
+}
+
+function connected(): Connection {
+	if (!connection) throw new Error("not connected");
+	return connection;
+}
+
+const timerLists = new TimerLists({
+	connected: () => connection?.connected === true,
+	// Not subscribed to again by itself: after a restart the list may not be there yet.
+	subscribe: (entity, on) =>
+		connected().subscribeMessage<HaTimerEvent>(
+			on,
+			{ type: "timer_list/item/subscribe", entity_id: entity },
+			{ resubscribe: false },
+		),
+	call: (domain, service, data, entity, answers) =>
+		callService(
+			connected(),
+			domain,
+			service,
+			data,
+			{ entity_id: entity },
+			answers,
+		),
+	registries: readRegistries,
+	publish: (state) => context?.publish("timers", state),
+	log: (level, message, fields) => context?.log(level, message, fields),
+});
+
 async function start(ctx: PluginContext): Promise<void> {
+	context = ctx;
 	let settings: HaSettings;
 	try {
 		settings = parseSettings(ctx.settings);
@@ -172,11 +218,13 @@ async function start(ctx: PluginContext): Promise<void> {
 	ctx.log("info", "Connected to Home Assistant", {
 		version: connection.haVersion,
 	});
-	connection.addEventListener("disconnected", () =>
-		ctx.health("degraded", hubReasons.reconnecting("Home Assistant")),
-	);
+	connection.addEventListener("disconnected", () => {
+		timerLists.disconnected();
+		ctx.health("degraded", hubReasons.reconnecting("Home Assistant"));
+	});
 	connection.addEventListener("ready", () => {
 		ctx.health("ok");
+		timerLists.reconnected();
 		void refreshCalendars(ctx, settings, token);
 	});
 	connection.addEventListener("reconnect-error", (_c, err) => {
@@ -243,19 +291,24 @@ async function start(ctx: PluginContext): Promise<void> {
 	];
 	let lastCameras = "";
 	let lastEntities = "";
+	for (const kind of ["entity", "device"])
+		void connection
+			.subscribeEvents(() => timerLists.changed(), `${kind}_registry_updated`)
+			.catch((error) =>
+				ctx.log("warn", "Cannot follow what changes in a registry", {
+					kind,
+					error: String(error),
+				}),
+			);
 	// Registry metadata for visibility (hidden, disabled, diagnostic) and areas. Read-only.
 	try {
-		const [entries, areaList, devices] = await Promise.all([
-			connection.sendMessagePromise<RegistryEntry[]>({
-				type: "config/entity_registry/list",
-			}),
+		const [{ entries, devices }, areaList] = await Promise.all([
+			readRegistries(),
 			connection.sendMessagePromise<Array<{ area_id: string; name: string }>>({
 				type: "config/area_registry/list",
 			}),
-			connection.sendMessagePromise<
-				Array<{ id: string; area_id?: string | null }>
-			>({ type: "config/device_registry/list" }),
 		]);
+		timerLists.know(entries, devices);
 		// An entity without its own area is in its device's area.
 		const deviceArea = new Map(devices.map((d) => [d.id, d.area_id]));
 		for (const e of entries)
@@ -311,6 +364,7 @@ async function start(ctx: PluginContext): Promise<void> {
 			}
 		}
 		if (updateTodoMeta(settings, entities)) publishTodo(ctx);
+		timerLists.states(entities);
 		publishWeather();
 		if (settings.presence.length) {
 			const p = presence(
@@ -609,6 +663,7 @@ export function createHomeAssistantPlugin(): PluginDefinition {
 					});
 				},
 			),
+			...timerLists.commands,
 			// Routed by the core after its policy checks; checked again against what was published.
 			"entities.call": async (args) => {
 				const { domain, service, entity, data } = actionFor(args, published);
@@ -622,6 +677,7 @@ export function createHomeAssistantPlugin(): PluginDefinition {
 		stop() {
 			if (calendarTimer) clearInterval(calendarTimer);
 			if (calendarRetry) clearTimeout(calendarRetry);
+			timerLists.stop();
 			connection?.close();
 		},
 	};

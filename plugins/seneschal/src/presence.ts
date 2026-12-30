@@ -1,7 +1,8 @@
 /**
  * Who answers where the panel is, what they do, and what was heard and is said: from Seneschal's
  * messages (`protocol/surface/README.md`, The assistant's presence) to the hub's own shape
- * (ADR-047). The words go to the hub and nowhere else: this logs none of them.
+ * (ADR-047), with which voice satellite is the panel's own (ADR-049). The words go to the hub and
+ * nowhere else: this logs none of them.
  */
 import { createHash } from "node:crypto";
 import {
@@ -49,6 +50,8 @@ export class Presence {
 	private character: Character | null = null;
 	private state: AssistantState = "idle";
 	private mood: string | undefined;
+	/** The panel's own satellite, or null without one. Not known until Seneschal says so. */
+	private satellite: string | null | undefined;
 	/** The exchange that the words are of. */
 	private turn: unknown;
 	private words: VoiceWords = {};
@@ -74,6 +77,11 @@ export class Presence {
 					ASSISTANT_STATES.find((state) => state === params.state) ?? "idle";
 				this.mood = typeof params.mood === "string" ? params.mood : undefined;
 				return this.publish();
+			case "display.place": {
+				const { id } = (params.satellite ?? {}) as { id?: unknown };
+				this.satellite = typeof id === "string" ? id : null;
+				return this.publish();
+			}
 			case "assistant.heard":
 				this.turn = params.turn;
 				return this.say({ heard: String(params.text ?? "") });
@@ -114,6 +122,7 @@ export class Presence {
 			version: 1,
 			state: this.state,
 			...(this.character ? { character: this.shown(this.character) } : {}),
+			...(this.satellite === undefined ? {} : { satellite: this.satellite }),
 		};
 		const text = JSON.stringify(presence);
 		if (text === this.published) return;

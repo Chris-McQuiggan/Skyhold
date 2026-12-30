@@ -179,7 +179,7 @@ export function panelOperations({ services }: OperationDeps) {
 				return layoutError(() => services.layouts.fitZones(boundaries));
 			},
 		},
-		// --- The panel: mounting, zones and sound files, for its settings (read only) --------
+		// --- The panel: mounting, zones, sound files and timer lists, for its settings (read only) ---
 		"panel.read": {
 			args: NONE,
 			audit: false,

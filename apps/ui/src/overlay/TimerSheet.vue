@@ -61,10 +61,6 @@ function digit(d: string) {
 	const next = `${custom.value ?? ""}${d}`.replace(/^0+/, "");
 	if (next.length <= MAX_DIGITS) custom.value = next;
 }
-async function addMinute(timer: Timer) {
-	emit("close");
-	await actions.plusOne(timer, Date.now());
-}
 async function stop(timer: Timer) {
 	emit("close");
 	await actions.stop(timer);
@@ -140,7 +136,7 @@ async function stop(timer: Timer) {
 					<SkyButton
 						size="large"
 						:label="t('timers.plusMinute')"
-						@click="addMinute(managed)"
+						@click="actions.plusOne(managed)"
 					/>
 					<SkyButton
 						class="sheet__solid-icon"

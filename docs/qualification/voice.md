@@ -15,6 +15,7 @@ satellite. No release waits for them (design 12).
 - Music Assistant with some music, and Audiobookshelf with several books, of which two or more are by one author.
 - A speaker in the room that Home Assistant controls, besides the hub.
 - A second person, for V2.3 and V4.2.
+- A second satellite in another room, for V8.8.
 
 | Item                              | Value |
 | --------------------------------- | ----- |
@@ -127,10 +128,32 @@ satellite. No release waits for them (design 12).
       on in Seneschal and both voices enrolled there. Each of them says "open YouTube", and gets their own. A third
       person gets the one last used. Note how often a voice was taken for the other's.
 
-## 8. A day of use
+## 8. Timers
 
-- [ ] **V8.1** After a day, **Health** has been good throughout, and the log names nothing that anyone said.
-- [ ] **V8.2** Note what people said that was not understood, or that did something else.
+The hub has the Home Assistant plugin, and Seneschal knows the panel's satellite.
+
+- [ ] **V8.1** On the admin remote's **Panel** page, **Where timers are kept** says that they are on the list of the
+      panel's own satellite. Nobody had to choose that.
+- [ ] **V8.2** "Set a timer for ten minutes": it is on the panel by the time that the assistant has answered.
+- [ ] **V8.3** Pause it on the panel, give it another minute and let it go on. Ask "how long is left on the timer?"
+      after each. The answer is what the panel shows.
+- [ ] **V8.4** By voice, pause it, let it go on, add five minutes and cancel it. The panel follows each at once.
+- [ ] **V8.5** Start a timer from a recipe's step by touch. "How long is left on the … timer?", with the whole name
+      of the recipe, gives its time.
+- [ ] **V8.6** Let a timer ring. Both the satellite and the panel do. Stop it on the panel, and the satellite is quiet.
+      Let another ring and say "stop", and the panel is quiet. Note the kind of satellite, and whether its page in
+      Home Assistant has a **Timer ringing** switch: without one, each is stopped by itself.
+- [ ] **V8.7** With two timers running, restart Home Assistant. Both go on on the panel. Afterwards ask for the time
+      left on each. It is right, and there is one of each. Then restart Skyhold with a timer running, which is there
+      again with the right time.
+- [ ] **V8.8** A timer that is set in another room is not on this panel.
+- [ ] **V8.9** Choose **This hub** while a timer runs. It goes on. A timer that is set by voice is now only on the
+      satellite. Choose **Automatic** again.
+
+## 9. A day of use
+
+- [ ] **V9.1** After a day, **Health** has been good throughout, and the log names nothing that anyone said.
+- [ ] **V9.2** Note what people said that was not understood, or that did something else.
 
 ## Problems found
 

@@ -502,6 +502,30 @@ describe("many timers", () => {
 		core.stop();
 	});
 
+	it("gives a timer a minute more each time that is pressed", async () => {
+		const { wrapper, core } = await mountApp();
+		await core.invoke("timer.start", { durationMs: 300_000, label: "Tea" }, ui);
+		await settle();
+		const timers = () => Object.values(core.state.get("timers.items"));
+		const { id } = timers()[0]!;
+		await wrapper
+			.get('[data-widget-type="ambient-timers"] .timer__text')
+			.trigger("click");
+		await settle();
+		const more = buttonByText(wrapper, "+1 min");
+		await more.trigger("click");
+		await buttonByText(wrapper, "Pause").trigger("click");
+		await settle();
+		await more.trigger("click");
+		await settle();
+		expect(timers()).toMatchObject([
+			{ id, state: "paused", durationMs: 300_000, totalMs: 420_000 },
+		]);
+		// Its controls stay, with the time that it has now.
+		expect(wrapper.get('[role="dialog"] output').text()).toMatch(/^0?7:00$/);
+		core.stop();
+	});
+
 	it("shows two timers in the dock and the rest behind +n, which lists them all", async () => {
 		const { wrapper, core } = await mountApp();
 		await startFive(core);

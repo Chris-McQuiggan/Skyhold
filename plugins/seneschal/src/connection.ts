@@ -190,6 +190,8 @@ export class Connection {
 		ctx.log("info", "Connected to Seneschal", {
 			version: String(surface.welcome.core).slice(0, 40),
 		});
+		// Where the panel is, as it says again whenever that changes.
+		notice("display.place", surface.welcome.place ?? {});
 		this.tell();
 	}
 

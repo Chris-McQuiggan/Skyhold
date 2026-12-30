@@ -193,6 +193,7 @@ export function panelView(
 		zones: state.get("layout.zones") ?? null,
 		dockPx: state.get("layout.dockPx") ?? 0,
 		sounds: state.get("settings.sounds")?.files ?? [],
+		timers: state.get("timers.source"),
 	};
 }
 

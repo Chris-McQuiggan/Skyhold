@@ -42,7 +42,7 @@ If the Overview page then recommends removing the first password from the hub, d
 | Apps            | The apps the panel offers: names, icons and which services each one uses                      |
 | App order       | The order of the panel's Apps menu                                                            |
 | Layout          | The default home screen layout that the panel's **Reset to default** puts back                |
-| Panel           | The household settings the panel also has: mounting height, reach zones, dock and timers      |
+| Panel           | Mounting height, reach zones, dock and timers, as on the panel, and where timers are kept     |
 | Wi-Fi           | The guest Wi-Fi network the panel shows as a QR code                                          |
 | Kiosk           | Screen output, rotation, resolution, scale and touch offset                                   |
 | Updates         | Install Skyhold updates or roll one back, and see the operating system's update state         |

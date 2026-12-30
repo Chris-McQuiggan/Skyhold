@@ -3,7 +3,7 @@
  * Panel: the household settings the panel also changes in its own Settings (design 4.5, 8,
  * ADR-024, ADR-030), so the administrator can set them without walking to it: the mounting height
  * and reach zones, the dock, timers and skip lengths. Nothing changes on the panel until the page
- * is saved; the last save wins, here or there.
+ * is saved; the last save wins, here or there. Where timers are kept (ADR-049) is chosen only here.
  *
  * Reach zones set by hand are shown, and saved, on the panel's canvas as it is now. The core checks
  * the zones as for the panel: the shared zone must hold the dock, and where a saved layout fits
@@ -31,6 +31,7 @@ import { useTypeName } from "../appNames";
 import { useUnsavedGuard } from "../guard";
 import { copy, useAction, useOp } from "../use";
 import OrderedList, { type OrderedRow } from "./OrderedList.vue";
+import TimerSourceFields from "./TimerSourceFields.vue";
 
 const KEYS = [
 	"mounting",
@@ -39,6 +40,7 @@ const KEYS = [
 	"showUnavailableApps",
 	"timerPresetsMin",
 	"timerSound",
+	"timerSource",
 	"skipBackSec",
 	"skipForwardSec",
 ] as const satisfies ReadonlyArray<keyof Settings>;
@@ -522,6 +524,10 @@ function discard() {
 				</select>
 			</label>
 			<p class="muted">{{ t("panel.timers.soundHint") }}</p>
+			<TimerSourceFields
+				v-model="draft.timerSource"
+				:view="panel.data.value!.timers"
+			/>
 		</div>
 
 		<div class="card" data-panel-media>

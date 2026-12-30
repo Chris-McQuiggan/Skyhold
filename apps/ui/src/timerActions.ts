@@ -2,6 +2,8 @@
 import type { Timer } from "@skyhold/core";
 import { useInvoke } from "./bridge/useCore";
 
+const MINUTE_MS = 60_000;
+
 export function useTimerActions() {
 	const invoke = useInvoke();
 	return {
@@ -19,25 +21,21 @@ export function useTimerActions() {
 			invoke(timer.state === "paused" ? "timer.resume" : "timer.pause", {
 				timerId: timer.id,
 			}),
-		/** +1 min: a finished timer starts again for a minute; a running one gets a minute more. */
-		plusOne: async (timer: Timer, nowMs: number) => {
-			const left =
-				timer.state === "running"
-					? Math.max(0, (timer.endsAt ?? 0) - nowMs)
-					: timer.state === "paused"
-						? (timer.remainingMs ?? 0)
-						: 0;
-			const origin: Record<string, string> = {};
-			if (timer.origin.widgetId) origin.widgetId = timer.origin.widgetId;
-			if (timer.origin.step) origin.step = timer.origin.step;
-			await invoke(
-				timer.state === "finished" ? "timer.dismiss" : "timer.cancel",
-				{ timerId: timer.id },
-			);
+		/** +1 min: a timer gets a minute more, and one that has finished starts again for a minute. */
+		plusOne: async (timer: Timer) => {
+			if (timer.state !== "finished") {
+				await invoke("timer.extend", { timerId: timer.id, byMs: MINUTE_MS });
+				return;
+			}
+			const { widgetId, step } = timer.origin;
+			await invoke("timer.dismiss", { timerId: timer.id });
 			await invoke("timer.start", {
-				durationMs: Math.round(left / 1000) * 1000 + 60_000,
+				durationMs: MINUTE_MS,
 				...(timer.label ? { label: timer.label } : {}),
-				origin,
+				origin: {
+					...(widgetId ? { widgetId } : {}),
+					...(step ? { step } : {}),
+				},
 			});
 		},
 	};

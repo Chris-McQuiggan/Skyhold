@@ -29,6 +29,19 @@ page.
 - **Is it the right room?** A request is for the panel in the room where it was made. **Test connection** says in
   which room Seneschal has this panel. Seneschal's **Display clients** page changes it.
 
+## A timer set by voice is not on the panel
+
+On the admin remote's **Panel** page, **Where timers are kept** says where they are now, and why:
+
+- **No voice assistant,** or no satellite that is the panel's own: in Seneschal, open **Display clients** and choose
+  the satellite that stands with this panel. Its room alone is not enough.
+- **The satellite has no timer list:** the hub needs the [Home Assistant](services.md#home-assistant) plugin, and
+  Home Assistant 2026.12 or later.
+- **Until no timer runs or rings:** the panel changes over when the timers that it has now are done.
+- **Kept by this hub, as chosen:** choose **Automatic** to share them.
+
+A timer that was set in another room is on that room's satellite only.
+
 ## The admin remote does not load
 
 1. **Use the address shown on the panel**, under **Apps › Settings › System › Advanced › Admin

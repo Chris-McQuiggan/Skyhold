@@ -161,7 +161,7 @@ interface CommandDef<A = unknown, R = unknown> {
 }
 ```
 
-Initial commands: `widget.open|close|move|resize|focus|fullscreen`, `layout.apply|edit`, `media.play|pause|seek|volume|stop|next|previous|mute|enqueue|shuffle|repeat`, `audio.refresh|volume`, `timer.start|pause|resume|cancel|dismiss`, `timer.suggestion.accept`, `recipe.step|read`, `results.open`, `notify.raise|dismiss|silence`, `display.wake|sleep|brightness`, `entities.call`, `photos.next|previous|pause|resume|show|restore`, `lists.add|check|uncheck|remove`, `plugin.restart`, `wipe.start`. Direct drawing is deliberately not a command.
+Initial commands: `widget.open|close|move|resize|focus|fullscreen`, `layout.apply|edit`, `media.play|pause|seek|volume|stop|next|previous|mute|enqueue|shuffle|repeat`, `audio.refresh|volume`, `timer.start|pause|resume|extend|cancel|dismiss`, `timer.suggestion.accept`, `recipe.step|read`, `results.open`, `notify.raise|dismiss|silence`, `display.wake|sleep|brightness`, `entities.call`, `photos.next|previous|pause|resume|show|restore`, `lists.add|check|uncheck|remove`, `plugin.restart`, `wipe.start`. Direct drawing is deliberately not a command.
 
 `exposure` controls which channels may request a command. Plugin requests use the SDK and must
 pass both the command's `plugin` exposure and the instance's `grants` (section 5.1); a plugin
@@ -450,6 +450,14 @@ microwave: 1, 3, 0 reads 01:30), and tapping a chip starts the timer with `timer
 label is optional and can be added afterwards from the running timer. Tapping a running timer
 in the dock opens its controls: pause or resume, add a minute, or cancel.
 
+**Where timers are kept.** Timers come from one source at a time
+([ADR-049](adr/ADR-049-one-timer-source.md)): this hub alone, or a list that a provider keeps, such as
+the one that the hub's voice satellite has in Home Assistant. On that list, the timers that people set by
+voice and on the panel are the same ones, and are changed and stopped from either. The administrator
+chooses on the admin remote. **Automatic**, the default, is the satellite's list while a voice assistant is set
+up, and this hub otherwise. The hub counts and rings for its timers by itself whatever the source, so they
+carry on while Home Assistant is away.
+
 **Alarm sounds.** Skyhold ships six timer sounds, synthesised in-house so no sound file is
 bundled: the default beeps, **Chime**, **Marimba**, **Kitchen bell**, **Cuckoo** and **Fanfare**. A
 recorded sound would be authored in-house or clearly licensed and recorded in the licence report.
@@ -690,7 +698,7 @@ key is given ([ADR-043](adr/ADR-043-health-text-in-locale-files.md)).
 
 ### 5.5 Home Assistant plugin (first plugin)
 
-Uses `home-assistant-js-websocket`. Provides `entities`, `calendar.events`, `weather.current`, `weather.forecast`, `camera.stream`, `presence`, `travel.time` (commute sensors) and `lists` (Home Assistant to-do lists). Entity actions are issued through `entities.call`. Entity access and visibility have per-domain defaults with per-entity overrides. Doorbell events received over the WebSocket path may request `notify.raise` through the SDK under the configured plugin grant. Camera behaviour, entity access policy, doorbell routing and best-effort visibility filtering are specified in [the Home Assistant plugin document](plugins/home-assistant.md).
+Uses `home-assistant-js-websocket`. Provides `entities`, `calendar.events`, `weather.current`, `weather.forecast`, `camera.stream`, `presence`, `travel.time` (commute sensors), `lists` (Home Assistant to-do lists) and `timers` (the timer lists of its voice satellites). Entity actions are issued through `entities.call`. Entity access and visibility have per-domain defaults with per-entity overrides. Doorbell events received over the WebSocket path may request `notify.raise` through the SDK under the configured plugin grant. Camera behaviour, entity access policy, doorbell routing and best-effort visibility filtering are specified in [the Home Assistant plugin document](plugins/home-assistant.md).
 
 ## 6. MQTT interface
 

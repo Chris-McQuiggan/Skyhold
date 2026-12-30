@@ -20,14 +20,21 @@
 			"transit.status",
 			"lists",
 			"camera.stream",
-			"entities"
+			"entities",
+			"timers"
 		],
 		"commands": [
 			"lists.add",
 			"lists.check",
 			"lists.uncheck",
 			"lists.remove",
-			"entities.call"
+			"entities.call",
+			"timers.start",
+			"timers.pause",
+			"timers.resume",
+			"timers.extend",
+			"timers.cancel",
+			"timers.silence"
 		],
 		"commandRequests": [
 			"notify.raise:interrupt"

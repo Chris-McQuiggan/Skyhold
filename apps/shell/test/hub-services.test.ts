@@ -335,6 +335,18 @@ describe("views of the core's state for the admin remote", () => {
 		});
 	});
 
+	it("gives the panel where its timers are kept, as the core says it", () => {
+		const state = new StateTree();
+		const timers = {
+			list: null,
+			why: "no-assistant",
+			assistant: false,
+			lists: [],
+		} as const;
+		state.set("timers.source", { ...timers, lists: [] });
+		expect(panelView(state, { angle: 0 } as never).timers).toEqual(timers);
+	});
+
 	it("lists configurable app types, glance-only ones marked, and what sources offer", () => {
 		const state = new StateTree();
 		state.set("widgets.types", {
