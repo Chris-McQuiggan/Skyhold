@@ -15,6 +15,7 @@
  * `Temporal.PlainDate` (ADR-007). Times are whole seconds.
  */
 import type { MediaRef } from "./media-ref";
+import { meantBy } from "./names";
 import {
 	bool,
 	check,
@@ -178,7 +179,17 @@ export interface RecipesState {
 // ---- Queries --------------------------------------------------------------------------------
 
 export interface RecipeFilter {
+	/**
+	 * Words to look for: a recipe has all of them, in its name, its description, what it is filed under
+	 * or what goes into it. Those with them in the name come first.
+	 */
 	text?: string;
+	/**
+	 * What a recipe is called, or a part of it, to find the one that is meant. A provider looks only at
+	 * names here: those with all of these words, whether for one or several of a thing. When there is
+	 * none, those with words much like them.
+	 */
+	name?: string;
 	category?: string;
 	tag?: string;
 	tool?: string;
@@ -246,6 +257,7 @@ export function checkRecipesState(data: unknown): string | null {
 
 const FILTER_KEYS = [
 	"text",
+	"name",
 	"category",
 	"tag",
 	"tool",
@@ -265,8 +277,9 @@ export function checkRecipesQuery(
 		case "recipes.search": {
 			for (const k of Object.keys(params))
 				if (!FILTER_KEYS.includes(k)) return `unknown parameter ${k}`;
-			if (!optStr(params.text, RECIPES_LIMITS.searchText))
-				return "text is too long";
+			for (const k of ["text", "name"])
+				if (!optStr(params[k], RECIPES_LIMITS.searchText))
+					return `${k} is too long`;
 			for (const k of ["category", "tag", "tool", "cookbook", "cursor"])
 				if (params[k] !== undefined && !isId(params[k]))
 					return `${k} must be an id`;
@@ -463,13 +476,103 @@ export function mapRecipesRefs(
 	}
 }
 
-// ---- Scaling (shared by consumers) ----------------------------------------------------------
+// ---- What a consumer shows, and has read aloud ----------------------------------------------
+
+/**
+ * Of the recipes that a provider found for a name, those that someone may mean by it, in the order
+ * found: the closest in name, or all of them when no name is close.
+ */
+export function recipesCalled<T extends { name: string }>(
+	name: string,
+	found: readonly T[],
+): readonly T[] {
+	const close = meantBy(name, found, (recipe) => recipe.name);
+	return close.length ? close : found;
+}
 
 /** An ingredient's quantity at a scale, or null when it is not parsed and so not scaled. */
 export function scaledQuantity(i: Ingredient, scale: number): number | null {
 	return i.quantity === undefined || i.quantity === 0
 		? null
 		: i.quantity * scale;
+}
+
+const FRACTIONS: Array<[number, string]> = [
+	[0.25, "¼"],
+	[1 / 3, "⅓"],
+	[0.5, "½"],
+	[2 / 3, "⅔"],
+	[0.75, "¾"],
+];
+
+/** A quantity as a cook writes it: whole numbers and common fractions, else two decimals. */
+export function formatQuantity(q: number, locale: string): string {
+	const whole = Math.floor(q + 1e-9);
+	const rest = q - whole;
+	if (rest < 0.02) return new Intl.NumberFormat(locale).format(whole);
+	if (q < 10) {
+		const near = FRACTIONS.find(([v]) => Math.abs(rest - v) < 0.02);
+		if (near)
+			return whole
+				? `${new Intl.NumberFormat(locale).format(whole)}${near[1]}`
+				: near[1];
+	}
+	return new Intl.NumberFormat(locale, {
+		maximumFractionDigits: q < 10 ? 2 : 0,
+	}).format(q);
+}
+
+/** An ingredient's line at a scale. Unparsed ingredients are shown as written. */
+export function ingredientLine(
+	i: Ingredient,
+	scale: number,
+	locale: string,
+): { text: string; scaled: boolean } {
+	const quantity = scaledQuantity(i, scale);
+	if (quantity === null || (!i.food && !i.unit))
+		return { text: i.display, scaled: false };
+	if (scale === 1) return { text: i.display, scaled: true };
+	const parts = [formatQuantity(quantity, locale), i.unit, i.food].filter(
+		Boolean,
+	);
+	return {
+		text: i.note ? `${parts.join(" ")}, ${i.note}` : parts.join(" "),
+		scaled: true,
+	};
+}
+
+/** The ingredients a step uses, or every ingredient when no step of the recipe cites any. */
+export function stepIngredients(
+	recipe: Recipe,
+	step: RecipeStep,
+): Ingredient[] {
+	const anyRefs = recipe.steps.some((s) => s.ingredients.length > 0);
+	if (!anyRefs) return recipe.ingredients;
+	const refs = new Set(step.ingredients);
+	return recipe.ingredients.filter((i) => refs.has(i.ref));
+}
+
+/**
+ * Where to resume: the step with the saved id, else the saved index (clamped). `changed` is true
+ * when the recipe no longer matches what was saved.
+ */
+export function resumeStep(
+	recipe: Recipe,
+	stepId: string | undefined,
+	stepIndex: number | undefined,
+): { index: number; changed: boolean } {
+	if (recipe.steps.length === 0)
+		return { index: 0, changed: stepId !== undefined };
+	if (stepId !== undefined) {
+		const byId = recipe.steps.findIndex((s) => s.id === stepId);
+		if (byId >= 0)
+			return {
+				index: byId,
+				changed: stepIndex !== undefined && byId !== stepIndex,
+			};
+	}
+	const index = Math.min(Math.max(stepIndex ?? 0, 0), recipe.steps.length - 1);
+	return { index, changed: stepId !== undefined };
 }
 
 // ---- Projection (ADR-041) -------------------------------------------------------------------

@@ -2,12 +2,15 @@
  * A fake `recipes` provider for the browser development harness and UI tests: two recipes,
  * today's dinner, and timer offers for steps with a duration. No images.
  */
-import type {
-	PlanEntry,
-	PluginDefinition,
-	Recipe,
-	RecipeSummary,
-	RecipesState,
+import {
+	stemOf,
+	wordsOf,
+	type PlanEntry,
+	type PluginDefinition,
+	type Recipe,
+	type RecipeFilter,
+	type RecipeSummary,
+	type RecipesState,
 } from "@skyhold/sdk";
 
 const PIE: Recipe = {
@@ -117,11 +120,12 @@ export function fakeRecipesPlugin(
 		provides: ["recipes"],
 		queries: {
 			"recipes.search": (p) => {
-				const text = String((p as { text?: string }).text ?? "").toLowerCase();
+				const { name, text } = p as RecipeFilter;
+				const words = wordsOf(name ?? text ?? "").map(stemOf);
 				return {
-					items: ALL.filter((r) => r.name.toLowerCase().includes(text)).map(
-						summary,
-					),
+					items: ALL.filter((r) =>
+						words.every((w) => r.name.toLowerCase().includes(w)),
+					).map(summary),
 				};
 			},
 			"recipes.get": (p) => {

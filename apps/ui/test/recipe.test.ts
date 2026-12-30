@@ -1,13 +1,7 @@
 import { inProcessLauncher } from "@skyhold/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeRecipesPlugin } from "../src/dev/fake-recipes";
-import {
-	formatQuantity,
-	htmlToText,
-	ingredientLine,
-	parseMarkdown,
-	resumeStep,
-} from "../src/widgets/recipe/model";
+import { htmlToText } from "../src/widgets/recipe/model";
 import { buttonByText, mountApp, settle } from "./helpers";
 
 afterEach(() => {
@@ -15,6 +9,9 @@ afterEach(() => {
 });
 
 const ui = { channel: "ui", source: "ui" } as const;
+
+/** As someone who asks by voice; only what is granted is not looked at here. */
+const voice = { channel: "voice", source: "voice:test" } as const;
 
 async function openRecipes() {
 	await import("../src/widgets/recipe/RecipeWidget.vue");
@@ -129,6 +126,67 @@ describe("Recipe widget", () => {
 		core.stop();
 	});
 
+	it("starts from the first step again once the dish is done", async () => {
+		const { frame, core, widgetId } = await openRecipes();
+		const press = async (label: string) => {
+			await buttonByText(frame() as never, label).trigger("click");
+			await settle();
+		};
+		await frame().get(".card").trigger("click");
+		await settle();
+		await frame().get('.recipe [role="checkbox"]').trigger("click");
+		await settle();
+		await press("Start");
+		await press("Next step");
+		await press("Next step");
+		await press("Done");
+		expect(core.state.get(`widgets.instances.${widgetId}.snapshot`)).toEqual({
+			recipe: "dev/pie",
+			view: "overview",
+		});
+		await press("Start");
+		expect(frame().text()).toContain("Step 1 of 3");
+		core.stop();
+	});
+
+	it("shows the step that someone goes to by voice, also in place of all of them", async () => {
+		const { frame, core, widgetId } = await openRecipes();
+		await frame().get(".card").trigger("click");
+		await settle();
+		await buttonByText(frame() as never, "Start").trigger("click");
+		await settle();
+		await buttonByText(frame() as never, "All steps").trigger("click");
+		expect(frame().findAll(".recipe__all > li")).toHaveLength(3);
+		const at = core.widgets.instance(widgetId)!.snapshot as object;
+		core.widgets.setSnapshot(widgetId, { ...at, stepId: "s2", stepIndex: 1 });
+		await settle();
+		expect(frame().find(".recipe__all").exists()).toBe(false);
+		expect(frame().text()).toContain("Step 2 of 3");
+		core.stop();
+	});
+
+	it("comes back to a recipe at its step after another one", async () => {
+		const { frame, core } = await openRecipes();
+		const open = async (recipe: string) => {
+			await core.widgets.openWithArgs({ type: "recipes", recipe }, voice);
+			await settle();
+		};
+		await open("chicken pie");
+		await buttonByText(frame() as never, "Start").trigger("click");
+		await settle();
+		await buttonByText(frame() as never, "Next step").trigger("click");
+		await settle();
+		await open("lentil soup");
+		expect(frame().text()).toContain("Lentil soup");
+		// By touch too: back home, and on to the pie.
+		await buttonByText(frame() as never, "Back").trigger("click");
+		await settle();
+		await frame().get(".card").trigger("click");
+		await settle();
+		expect(frame().text()).toContain("Step 2 of 3");
+		core.stop();
+	});
+
 	it("reopens at the same step after being minimised", async () => {
 		const { frame, core, widgetId } = await openRecipes();
 		await core.invoke(
@@ -160,57 +218,6 @@ describe("Recipe widget", () => {
 });
 
 describe("recipe helpers", () => {
-	it("formats quantities as cooks write them", () => {
-		expect(formatQuantity(1.5, "en-GB")).toBe("1½");
-		expect(formatQuantity(0.25, "en-GB")).toBe("¼");
-		expect(formatQuantity(3, "en-GB")).toBe("3");
-		expect(formatQuantity(450, "en-GB")).toBe("450");
-		expect(formatQuantity(1.37, "en-GB")).toBe("1.37");
-	});
-
-	it("scales parsed ingredients only", () => {
-		expect(
-			ingredientLine(
-				{ ref: "a", display: "2 eggs", quantity: 2, food: "eggs" },
-				1.5,
-				"en-GB",
-			),
-		).toEqual({ text: "3 eggs", scaled: true });
-		expect(ingredientLine({ ref: "b", display: "Salt" }, 2, "en-GB")).toEqual({
-			text: "Salt",
-			scaled: false,
-		});
-	});
-
-	it("resumes by step id, then index", () => {
-		const recipe = {
-			steps: [
-				{ id: "a", text: "", ingredients: [] },
-				{ id: "b", text: "", ingredients: [] },
-			],
-		} as never;
-		expect(resumeStep(recipe, "b", 1)).toEqual({ index: 1, changed: false });
-		expect(resumeStep(recipe, "gone", 1)).toEqual({ index: 1, changed: true });
-		expect(resumeStep(recipe, "gone", 9)).toEqual({ index: 1, changed: true });
-	});
-
-	it("renders limited Markdown without links or HTML", () => {
-		expect(
-			parseMarkdown("Mix **well**.\n\n- one\n- [two](http://x)\n<b>x</b>"),
-		).toEqual([
-			{
-				kind: "p",
-				inline: [
-					{ text: "Mix " },
-					{ text: "well", strong: true },
-					{ text: "." },
-				],
-			},
-			{ kind: "ul", items: [[{ text: "one" }], [{ text: "two" }]] },
-			{ kind: "p", inline: [{ text: "x" }] },
-		]);
-	});
-
 	it("reduces provider HTML to its text with a real parser, never leaving markup", () => {
 		// A malformed tag is an element named `scr<script` (HTML spec), so its text is just text.
 		expect(htmlToText("<scr<script>x</script>ipt>alert(1)</script>")).toBe(

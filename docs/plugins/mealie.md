@@ -36,7 +36,7 @@ recorded in [ADR-023](../adr/ADR-023-list-commands.md).
 | D3  | The `lists` capability has no write commands yet (design 8.4 defers them to the Lists widget). Mealie's shopping list is mostly useful if items can be ticked and added from the hub                                                                                                             | **Provider-neutral core commands `lists.add`, `lists.check`, `lists.uncheck` and `lists.remove`, UI-only in v1** ([ADR-023](../adr/ADR-023-list-commands.md)). MQTT exposure (for example "add milk" from a Home Assistant automation) is a separate later decision; Home Assistant's own Mealie integration already does that. Updates the v1 exposure table                                                                                                                                                                            |
 | D4  | Adding a recipe's ingredients to a shopping list. Generic `lists.add` per item would work, but loses Mealie's link between list items and the recipe (which lets Mealie remove them together and show "for: Chicken pie")                                                                        | **A plugin command, `plugin.mealie.add-recipe-to-list`** (ADR-011), UI-only, offered on the Recipe widget when the recipe's provider is a Mealie instance. Arguments: recipe, list, scale, and the ingredients chosen (default all not ticked in the recipe)                                                                                                                                                                                                                                                                             |
 | D5  | What else the hub may change in Mealie                                                                                                                                                                                                                                                           | **Nothing else in v1.** Recipes, meal plans, ratings and "last made" are read-only from the native widgets; changes happen in the `mealie` web widget, signed in as a person, or on a phone                                                                                                                                                                                                                                                                                                                                              |
-| D6  | Opening a recipe remotely (for example a Home Assistant automation at 17:30 opening tonight's dinner, or v2 voice "open the pie recipe")                                                                                                                                                         | **Arguments on `widget.open`, not a new command:** `widget: recipe` with `recipe` (a `recipes` id or name) or `meal` (`today:<entryType>`, for example `today:dinner`). Exposure is unchanged (`ui`, `mqtt`); like the zone arguments (design 4.2) this changes arguments only. A name that matches several recipes fails with the candidates, and opens nothing                                                                                                                                                                         |
+| D6  | Opening a recipe remotely (for example a Home Assistant automation at 17:30 opening tonight's dinner, or v2 voice "open the pie recipe")                                                                                                                                                         | **Arguments on `widget.open`, not a new command:** `widget: recipe` with `recipe` (a `recipes` id or name) or `meal` (`today:<entryType>`, for example `today:dinner`). Exposure is unchanged (`ui`, `mqtt`); like the zone arguments (design 4.2) this changes arguments only. A name that matches several recipes fails with the candidates, and opens nothing. By voice ([ADR-047](../adr/ADR-047-voice-through-a-plugin.md)) it opens on those that match, to choose from, and `search` is open too                                  |
 | D7  | Showing the meal plan in the ambient view                                                                                                                                                                                                                                                        | **Not in v1.** The Recipe widget's home shows today and the week. An ambient "Today's meals" element is [future work](#future-work) and would change design 8.1. Mealie's iCal feed is not used: its link works without authentication, so it is a credential that would sit in a calendar provider's configuration                                                                                                                                                                                                                      |
 
 ## Manifest summary
@@ -99,12 +99,12 @@ available, from the server version).
 
 Queries (ADR-020):
 
-| Query            | Purpose                                                                                                                |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `recipes.search` | Text search and filters (category, tag, tool, cookbook, favourites, total time up to N minutes), paged and sorted      |
-| `recipes.get`    | One recipe in full: summary, times, yield, ingredients with sections, steps with sections, notes, nutrition (if shown) |
-| `recipes.plan`   | Meal plan entries for a date range, including whole-week entries                                                       |
-| `recipes.recent` | Recently added and recently made recipes, for the widget's home                                                        |
+| Query            | Purpose                                                                                                                                                                    |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `recipes.search` | [Search](#searching) by words, or by a name as someone would say it, and filters (category, tag, tool, cookbook, favourites, total time up to N minutes), paged and sorted |
+| `recipes.get`    | One recipe in full: summary, times, yield, ingredients with sections, steps with sections, notes, nutrition (if shown)                                                     |
+| `recipes.plan`   | Meal plan entries for a date range, including whole-week entries                                                                                                           |
+| `recipes.recent` | Recently added and recently made recipes, for the widget's home                                                                                                            |
 
 A recipe carries an id, name, description, image refs by size, servings and yield, prep, cook
 and total time in seconds, categories, tags and tools. An ingredient carries an optional parsed
@@ -143,7 +143,9 @@ they are state rather than queries.
 - **Plan:** the meal plan by day, this week and next, with whole-week entries at the top of the
   week. An entry without a recipe (Mealie allows a title and note only) is shown as text.
 - **Search:** one box with the on-screen keyboard; filters for category, tag, tool and "ready in
-  30 minutes" (total time). Results show image, name and total time.
+  30 minutes" (total time). Results show image, name and total time. Every word has to be in the
+  recipe, and those with the words in their names come first ([Searching](#searching)).
+- **Back** from a recipe leads to the list it was chosen from, and from there home.
 - Times use `Intl` duration formatting (ADR-007); layout uses logical CSS properties. Touch
   targets follow the reach-zone sizes (ADR-015).
 
@@ -191,7 +193,8 @@ This is the working layout's reference case (design 8.2):
   from the recipe and step ("Pie · step 4", editable afterwards) and the recipe step as origin.
   A suggestion already started or dismissed for that step is not offered again while the recipe
   stays open. The offer never starts anything by itself (design 4.5).
-- **Notes** from the recipe are shown after the last step, and **Done** returns to the overview.
+- **Notes** from the recipe are shown after the last step, and **Done** returns to the overview. The
+  step and the ticks are then forgotten, so that the recipe starts afresh the next time.
 - **Back to recipe** returns to the overview from any step, and ends the hold. The step is kept, so
   **Start** carries on from it. In a short space it is its icon alone, so the navigation keeps to
   one row.
@@ -203,7 +206,10 @@ This is the working layout's reference case (design 8.2):
 - The resume window is the design's recipe rule: kept until every timer the recipe started has
   finished and been dismissed, and 3 hours have passed since it closed (design 4.2).
 - The snapshot holds the provider instance, recipe id, view, current step id and index, scale and
-  ticked ingredients. It is persisted, so it survives a restart (design 16).
+  ticked ingredients, and the list that the recipe was chosen from. It is persisted, so it survives
+  a restart (design 16).
+- A recipe left in the middle for another one comes back at its step, with its scale and its ticks,
+  when it is opened again within 3 hours. The last three are kept.
 - Resuming re-fetches the recipe. If Mealie changed it meanwhile, the widget finds the step by id,
   then by index, and says "This recipe changed since you left it". If Mealie is unreachable, the
   plugin's cached copy is shown with its age.
@@ -226,14 +232,15 @@ The Lists widget is specified with its own work (design 8.4). For Mealie lists:
 Provider-neutral, approved with D3 and D6 and listed in the design's v1
 exposure table ([design 4.1](../skyhold.md#41-state-and-commands)); the `lists.*` contract is
 [ADR-023](../adr/ADR-023-list-commands.md). The core routes a `lists.*` command to the provider
-of that list's id.
+of that list's id. What can be done with recipes by voice is in
+[the Seneschal plugin](seneschal.md#recipes).
 
-| Command                        | Arguments                              | Exposure                 | Behaviour                                     |
-| ------------------------------ | -------------------------------------- | ------------------------ | --------------------------------------------- |
-| `lists.add`                    | `list`, `text`                         | `ui`                     | Adds an unchecked item at the end of the list |
-| `lists.check`, `lists.uncheck` | `list`, `item`                         | `ui`                     | Sets the item's checked state                 |
-| `lists.remove`                 | `list`, `item`                         | `ui`                     | Deletes the item                              |
-| `widget.open` (arguments)      | `widget: recipe`, `recipe?` or `meal?` | unchanged (`ui`, `mqtt`) | Opens the Recipe widget on that recipe (D6)   |
+| Command                        | Arguments                                         | Exposure                                      | Behaviour                                                              |
+| ------------------------------ | ------------------------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------- |
+| `lists.add`                    | `list`, `text`                                    | `ui`                                          | Adds an unchecked item at the end of the list                          |
+| `lists.check`, `lists.uncheck` | `list`, `item`                                    | `ui`                                          | Sets the item's checked state                                          |
+| `lists.remove`                 | `list`, `item`                                    | `ui`                                          | Deletes the item                                                       |
+| `widget.open` (arguments)      | `type: recipes`, and `recipe`, `meal` or `search` | `ui`, `mqtt`, `voice`; `search` not over MQTT | Opens the Recipe widget on that recipe (D6), or on what a search finds |
 
 ### Plugin command (D4)
 
@@ -308,19 +315,19 @@ Release notes that affect the plugin:
   of the hub user's household.
 - 3.25.0 changed session token refresh; long-lived API tokens are not affected.
 
-| Purpose                     | Endpoint                                                                                                                       |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Reachability and version    | `GET /api/app/about`                                                                                                           |
-| Identity and household      | `GET /api/users/self` (household, permissions), `GET /api/households/self`                                                     |
-| Organisers                  | `GET /api/organizers/categories`, `/tags`, `/tools`; `GET /api/households/cookbooks`                                           |
-| Search and lists of recipes | `GET /api/recipes` (`search`, `categories`, `tags`, `tools`, `cookbook`, `queryFilter`, `orderBy`, `page`, `perPage`)          |
-| Favourites                  | `GET /api/users/self/favorites`                                                                                                |
-| One recipe                  | `GET /api/recipes/{slug}` (accepts the slug or id)                                                                             |
-| Meal plan                   | `GET /api/households/mealplans` (`start_date`, `end_date`, `include_week_entries`), `GET /api/households/mealplans/today`      |
-| Images                      | `GET /api/media/recipes/{recipe_id}/images/{tiny-original.webp\|min-original.webp\|original.webp}`                             |
-| Shopping lists              | `GET /api/households/shopping/lists`, `GET /api/households/shopping/lists/{id}` (items and label settings)                     |
-| Item changes (D3)           | `POST /api/households/shopping/items`, `PUT /api/households/shopping/items/{id}`, `DELETE /api/households/shopping/items/{id}` |
-| Add a recipe (D4)           | `POST /api/households/shopping/lists/{id}/recipe` (`recipeId`, `recipeIncrementQuantity`, `recipeIngredients`)                 |
+| Purpose                     | Endpoint                                                                                                                                                                  |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reachability and version    | `GET /api/app/about`                                                                                                                                                      |
+| Identity and household      | `GET /api/users/self` (household, permissions), `GET /api/households/self`                                                                                                |
+| Organisers                  | `GET /api/organizers/categories`, `/tags`, `/tools`; `GET /api/households/cookbooks`                                                                                      |
+| Search and lists of recipes | `GET /api/recipes` (`search`, `categories`, `tags`, `tools`, `cookbook`, `queryFilter`, `orderBy`, `page`, `perPage`). [Searching](#searching) says when `search` is used |
+| Favourites                  | `GET /api/users/self/favorites`                                                                                                                                           |
+| One recipe                  | `GET /api/recipes/{slug}` (accepts the slug or id)                                                                                                                        |
+| Meal plan                   | `GET /api/households/mealplans` (`start_date`, `end_date`, `include_week_entries`), `GET /api/households/mealplans/today`                                                 |
+| Images                      | `GET /api/media/recipes/{recipe_id}/images/{tiny-original.webp\|min-original.webp\|original.webp}`                                                                        |
+| Shopping lists              | `GET /api/households/shopping/lists`, `GET /api/households/shopping/lists/{id}` (items and label settings)                                                                |
+| Item changes (D3)           | `POST /api/households/shopping/items`, `PUT /api/households/shopping/items/{id}`, `DELETE /api/households/shopping/items/{id}`                                            |
+| Add a recipe (D4)           | `POST /api/households/shopping/lists/{id}/recipe` (`recipeId`, `recipeIncrementQuantity`, `recipeIngredients`)                                                            |
 
 ### Mapping
 
@@ -344,6 +351,26 @@ Release notes that affect the plugin:
   dates in the household's calendar, handled as `Temporal.PlainDate`.
 - **Lists:** `ShoppingListOut.listItems` with `display`, `checked`, `position`, `label` and
   `recipeReferences`; label order from `labelSettings`.
+
+### Searching
+
+Mealie's own `search` finds the recipes with **any** of the words, and only as they are written: "leek pie" finds
+every pie, and "leeks" not the leek pie. With PostgreSQL it also finds what is spelled much alike. So the plugin
+looks for each word by itself, with `queryFilter`:
+
+- **Every word has to be in the recipe,** for one or several of a thing: "leeks" finds "leek", and "lasagna"
+  "lasagne".
+- **Names come first,** then recipes that have the words in the description, the tags and categories, or the
+  ingredients. A recipe may have one word here and another there: "vegetarian lasagne" finds a lasagne that is
+  tagged Vegetarian.
+- **When no name has the words,** names that are spelled much alike come first.
+- **Short words,** of up to three letters, have to be words by themselves: "pea" is not looked for in "peanut",
+  nor in a description at all. A longer word may be part of one, as in "cheesecake".
+- **At most four words** are looked for, two of them short, so that the request does not get longer than a proxy in
+  front of Mealie takes (8,000 characters is usual).
+- **Words in other than Latin letters** go to Mealie's own search.
+
+A search for a **name,** as when someone says which recipe to open, looks at names only.
 
 ### Timer suggestions
 

@@ -8,71 +8,34 @@
  */
 import {
 	AMBIENT_LAYOUT,
-	type VoiceResult,
+	type VoiceOffer,
+	type VoiceOpened,
 	type VoiceState,
 } from "@skyhold/sdk";
-import { ownKey, type OwnReply } from "./text";
-
-/** What a reply says: its type, which is the key the characters word it under, and its facts. */
-export interface Said {
-	outcome: string;
-	facts?: Record<string, string>;
-}
-
-/**
- * The answer to a request: done; shown on the screen, with nothing to add; refused, which ends it;
- * or passed on, when the hub has nothing to do with it now, to whatever else may.
- */
-export type Answer = Partial<Said> & {
-	status: "done" | "shown" | "refused" | "passed";
-};
-
-/** The hub, as an action sees it. */
-export interface Panel {
-	state: VoiceState;
-	/** What an app is called on the screen, by its id. */
-	nameOf(id: string): string | undefined;
-	/** Ask the hub for a core command. */
-	ask(commandId: string, args: object): Promise<VoiceResult>;
-}
-
-type Args = Record<string, unknown>;
-
-interface Action {
-	/** The core commands it takes: it is offered while voice may use at least one of them. */
-	uses: readonly string[];
-	/** Why there is nothing for it to do now; nothing while there is. */
-	idle?(state: VoiceState): Said | undefined;
-	run(args: Args, panel: Panel): Promise<Answer>;
-}
+import {
+	appFor,
+	done,
+	failed,
+	GONE,
+	NO_MORE,
+	NOTHING_PLAYING,
+	notOpened,
+	passed,
+	refused,
+	type Action,
+	type Answer,
+	type Args,
+	type Known,
+	type Panel,
+	type Said,
+} from "./action";
+import { RECIPES } from "./recipes";
 
 /** How much louder or quieter "a bit" is. */
 const VOLUME_STEP = 10;
 
-const own = (reply: OwnReply): Said => ({ outcome: ownKey(reply) });
-const done = (said?: Said): Answer => ({ status: "done", ...said });
-const refused = (said: Said): Answer => ({ status: "refused", ...said });
-const passed = (said: Said): Answer => ({ status: "passed", ...said });
-
-const NOTHING_PLAYING: Said = { outcome: "core.media.nothing_playing" };
 const NOTHING_PAUSED: Said = { outcome: "core.media.nothing_paused" };
 const NOTHING_SOUNDING: Said = { outcome: "core.sound.nothing_sounding" };
-const NO_MORE: Said = { outcome: "core.screen.no_more" };
-
-/** The answer when a command did not go through: by its failure's code, if `known` has it. */
-function failed(
-	result: Exclude<VoiceResult, { status: "ok" }>,
-	known: Record<string, Answer> = {},
-): Answer {
-	if (result.status === "pending")
-		return refused({ outcome: "core.screen.confirm" });
-	if (result.status === "failed" && Object.hasOwn(known, result.code))
-		return known[result.code]!;
-	const forbidden =
-		result.status === "rejected" &&
-		(result.reason === "not-exposed" || result.reason === "not-granted");
-	return refused(own(forbidden ? "not_allowed" : "failed"));
-}
 
 /** One command whose success needs no words of its own, or always the same. */
 const just =
@@ -80,7 +43,7 @@ const just =
 		commandId: string,
 		args: (given: Args) => object,
 		then: Answer = done(),
-		known?: Record<string, Answer>,
+		known?: Known,
 	): Action["run"] =>
 	async (given, panel) => {
 		const result = await panel.ask(commandId, args(given));
@@ -96,7 +59,7 @@ const playback = (
 	commandId: string,
 	args: (given: Args) => object = nothing,
 	then?: Answer,
-	known?: Record<string, Answer>,
+	known?: Known,
 ): Action => ({
 	uses: [commandId],
 	idle: whilePlaying,
@@ -133,10 +96,7 @@ export const ACTIONS: Record<string, Action> = {
 			const result = await panel.ask("widget.open", { configured: id });
 			return result.status === "ok"
 				? done({ outcome: "core.app.opened", facts })
-				: failed(result, {
-						"unknown-widget": refused({ outcome: "core.app.unknown", facts }),
-						"zone-busy": refused({ outcome: "core.screen.in_use" }),
-					});
+				: failed(result, notOpened(facts.app));
 		},
 	},
 	"core.app.close": {
@@ -166,12 +126,28 @@ export const ACTIONS: Record<string, Action> = {
 			});
 		},
 	},
+	"core.list.open": {
+		uses: ["widget.open"],
+		app: "lists",
+		run: async ({ list }, panel) => {
+			const { id, name } = appFor(panel, "lists");
+			const result = await panel.ask("widget.open", { configured: id, list });
+			if (result.status !== "ok")
+				return failed(result, { ...notOpened(name), "unknown-list": GONE });
+			const { opened } = result.value as { opened: VoiceOpened };
+			// The characters say that it is a list.
+			const called = opened.name.replace(/\s+list$/i, "");
+			return done({ outcome: "core.list.opened", facts: { list: called } });
+		},
+	},
 	"core.screen.home": {
 		uses: ["layout.apply"],
 		run: just("layout.apply", () => ({ layoutId: AMBIENT_LAYOUT }), {
 			status: "shown",
 		}),
 	},
+
+	...RECIPES,
 
 	"core.media.pause": playback("media.pause"),
 	"core.media.resume": {
@@ -250,3 +226,24 @@ export const ACTIONS: Record<string, Action> = {
 		},
 	},
 };
+
+/** How long an offered timer runs, in seconds. */
+export const secondsOf = ({ durationMs }: VoiceOffer) =>
+	Math.round(durationMs / 1000);
+
+/** The core command that starts an offered timer. */
+export const ACCEPT_OFFER = "timer.suggestion.accept";
+
+/** Start a timer that was offered. Seneschal has the words for that too: "start the timer". */
+export async function acceptOffer(id: string, panel: Panel): Promise<Answer> {
+	const offer = panel.state.offers?.find((one) => one.id === id);
+	const result = await panel.ask(ACCEPT_OFFER, { suggestionId: id });
+	if (result.status !== "ok")
+		return failed(result, { "unknown-suggestion": GONE, "not-offered": GONE });
+	if (!offer) return done();
+	const { name } = offer;
+	return done({
+		outcome: "core.timer.started",
+		facts: { duration: secondsOf(offer), ...(name ? { name } : {}) },
+	});
+}

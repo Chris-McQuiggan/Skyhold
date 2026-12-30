@@ -6,6 +6,7 @@ import type {
 	VoiceState,
 } from "@skyhold/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { cookbook } from "../../../packages/core/test/cookbook";
 import manifest from "../package.json";
 import { ACTIONS } from "../src/actions";
 import { TIMES, type Times } from "../src/connection";
@@ -39,7 +40,16 @@ const library = (): PluginDefinition => ({
 	pluginId: "library",
 	version: "1",
 	provides: ["photos", "lists", "calendar.events"],
-	start() {},
+	start(ctx) {
+		ctx.publish("lists", {
+			version: 1,
+			lists: [
+				{ id: "shop", name: "Shopping list", kind: "shopping", items: [] },
+				{ id: "jobs", name: "Jobs", kind: "todo", items: [] },
+			],
+			updatedAt: "2026-11-21T07:00:00Z",
+		});
+	},
 });
 
 /** A phone that plays a song on the hub. */
@@ -72,6 +82,7 @@ const TYPE_NAMES: Record<string, string> = {
 	draw: "Draw",
 	lists: "Lists",
 	photos: "Photos",
+	recipes: "Recipes",
 };
 
 async function start(
@@ -90,12 +101,18 @@ async function start(
 ) {
 	const logged: unknown[] = [];
 	const caller = phone();
+	const book = cookbook({
+		dinner: [["pie", 2]],
+		lunch: [["soup"], ["toast"]],
+		breakfast: "Leftovers",
+	});
 	const core = createCore({
 		instanceId: "kitchen-hub.example",
 		logSink: (entry) => logged.push(entry),
 		pluginLauncher: inProcessLauncher(
 			{
 				library,
+				cookbook: book.definition,
 				phone: caller.definition,
 				seneschal: () => createSeneschalPlugin(times),
 			},
@@ -117,6 +134,7 @@ async function start(
 			...more,
 		});
 	add("library");
+	add("cookbook");
 	add("phone");
 	await wait(20);
 	add("seneschal", {
@@ -140,7 +158,7 @@ async function start(
 		return r.value.widgetId;
 	};
 	const apps = () => core.widgets.openApps().map((w) => w.configured ?? w.type);
-	return { core, logged, health, open, apps, play: caller.play };
+	return { core, logged, health, open, apps, book, play: caller.play };
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -152,6 +170,14 @@ const connected = (seneschal: FakeSeneschal) =>
 const hold = (core: Core, widgetId: string) =>
 	core.invoke("widget.hold", { widgetId, holds: true }, ui);
 const own = (key: string) => `plugins.seneschal.health.${key}`;
+/** What Seneschal knows of one of the panel's lists: the names, by their values. */
+const listed = (seneschal: FakeSeneschal, list: string) =>
+	Object.fromEntries(
+		(seneschal.lists[list]?.values ?? []).map(({ value, names }) => [
+			value,
+			names,
+		]),
+	);
 
 describe("what Seneschal is told", () => {
 	it("who the panel is, what it can do and its apps by name, once it is welcome", async () => {
@@ -171,12 +197,20 @@ describe("what Seneschal is told", () => {
 		expect([...seneschal.commands.keys()].sort()).toEqual(
 			Object.keys(ACTIONS).sort(),
 		);
-		expect(seneschal.apps).toEqual([
-			{ value: "photos", names: ["Photos"] },
-			{ value: "agenda", names: ["Calendar"] },
-			{ value: "lists", names: ["Lists"] },
-			{ value: "draw", names: ["Draw"] },
-		]);
+		expect(listed(seneschal, "app")).toEqual({
+			photos: ["Photos"],
+			agenda: ["Calendar"],
+			lists: ["Lists"],
+			recipes: ["Recipes"],
+			draw: ["Draw"],
+		});
+		expect(listed(seneschal, "list")).toEqual({
+			"library/shop": ["Shopping list"],
+			"library/jobs": ["Jobs"],
+		});
+		expect(seneschal.lists.recipe).toEqual({ wildcard: true });
+		expect(seneschal.lists.item).toEqual({ values: [] });
+		expect(seneschal.offers).toEqual([]);
 		expect(Object.keys(seneschal.unavailable)).toContain("core.app.close");
 		expect(health()).toEqual(["ok", undefined]);
 		// Only what changed is sent again.
@@ -184,9 +218,9 @@ describe("what Seneschal is told", () => {
 			widgets: [{ id: "photos", type: "photos", name: "Frames" }],
 		});
 		await until(() =>
-			expect(seneschal.apps[0]!.names).toEqual(["Frames", "Photos"]),
+			expect(listed(seneschal, "app").photos).toEqual(["Frames", "Photos"]),
 		);
-		expect(seneschal.updates.slice(3)).toEqual(["lists.update"]);
+		expect(seneschal.updates.slice(4)).toEqual(["lists.update"]);
 	});
 
 	it("only what this instance may do", async () => {
@@ -194,7 +228,9 @@ describe("what Seneschal is told", () => {
 		const { core } = await start(seneschal, { allowed: ["media.pause"] });
 		await connected(seneschal);
 		expect([...seneschal.commands.keys()]).toEqual(["core.media.pause"]);
-		expect(seneschal.apps).toEqual([]);
+		expect(listed(seneschal, "app")).toEqual({});
+		expect(listed(seneschal, "list")).toEqual({});
+		expect(seneschal.lists.recipe).toEqual({ wildcard: false });
 		// It says itself that it cannot, if it is asked all the same.
 		await expect(
 			seneschal.ask("core.app.open", { app: "lists" }),
@@ -366,6 +402,182 @@ describe("asking the panel", () => {
 			outcome: "core.sound.stopped",
 		});
 		expect(core.state.get("timers.items")).toEqual({});
+	});
+
+	it("opens a list, and a meal at the scale it is planned for", async () => {
+		const seneschal = await seneschalHere();
+		const { core, apps } = await start(seneschal);
+		await connected(seneschal);
+		expect(
+			await seneschal.ask("core.list.open", { list: "library/jobs" }),
+		).toEqual({
+			status: "done",
+			outcome: "core.list.opened",
+			facts: { list: "Jobs" },
+		});
+		expect(core.widgets.openApps()[0]!.snapshot).toEqual({
+			list: "library/jobs",
+		});
+		expect(await seneschal.ask("core.meal.open", { meal: "dinner" })).toEqual({
+			status: "done",
+			outcome: "core.recipe.opened",
+			facts: { recipe: "Chicken and leek pie" },
+		});
+		expect(apps()).toEqual(["recipes"]);
+		// Lunch is two recipes: the one chosen is opened.
+		const { status, argument, choices } = await seneschal.ask(
+			"core.meal.open",
+			{ meal: "lunch" },
+		);
+		expect([status, argument, choices!.map((c) => c.names[0])]).toEqual([
+			"ask",
+			"meal",
+			["Lentil soup", "Toast"],
+		]);
+		expect(
+			await seneschal.ask("core.meal.open", { meal: choices![1]!.value }),
+		).toMatchObject({ facts: { recipe: "Toast" } });
+		expect(
+			await seneschal.ask("core.meal.open", { meal: "breakfast" }),
+		).toEqual({
+			status: "refused",
+			outcome: "core.meal.no_recipe",
+			facts: { meal: "breakfast", title: "Leftovers" },
+		});
+	});
+
+	it("is cooked from: which one, its steps and amounts, and the timer of a step", async () => {
+		const seneschal = await seneschalHere();
+		const { core } = await start(seneschal);
+		await connected(seneschal);
+		const recipe = "Chicken and leek pie";
+		const untilIt = (id: string, can: boolean) =>
+			until(() =>
+				can
+					? expect(seneschal.unavailable).not.toHaveProperty([id])
+					: expect(seneschal.unavailable).toHaveProperty([id]),
+			);
+		expect(seneschal.unavailable).toHaveProperty(["core.recipe.next"]);
+
+		// Which one is asked, and the panel says what it shows meanwhile.
+		const asked = await seneschal.ask("core.recipe.open", { recipe: "pie" });
+		expect(asked.choices!.map((c) => c.names)).toEqual([
+			[recipe],
+			["Apple pie"],
+		]);
+		await core.invoke(
+			"widget.results",
+			{
+				widgetId: core.widgets.openApps()[0]!.id,
+				results: [{ id: "cookbook/pie", name: recipe }],
+			},
+			ui,
+		);
+		await until(() =>
+			expect(listed(seneschal, "item")).toEqual({ "cookbook/pie": [recipe] }),
+		);
+		expect(
+			await seneschal.ask("core.item.open", { item: "cookbook/pie" }),
+		).toEqual({
+			status: "done",
+			outcome: "core.recipe.opened",
+			facts: { recipe },
+		});
+
+		await untilIt("core.recipe.next", true);
+		await untilIt("core.screen.back", false);
+		const said = async (id: string, args?: Record<string, unknown>) => {
+			const { outcome, facts } = await seneschal.ask(id, args);
+			return [outcome, facts];
+		};
+		expect(await said("core.screen.next")).toEqual([
+			"core.recipe.step",
+			{
+				recipe,
+				step: 1,
+				steps: 3,
+				text: "For the pastry: Rub the butter into the flour. Keep it cold. Be quick.",
+			},
+		]);
+		await untilIt("core.screen.back", true);
+		expect(await said("core.recipe.back")).toEqual([
+			"core.recipe.first_step",
+			{ recipe },
+		]);
+		expect(await said("core.recipe.go", { step: 3 })).toMatchObject([
+			"core.recipe.step",
+			{ step: 3 },
+		]);
+		expect(await said("core.recipe.go", { step: 4 })).toEqual([
+			"core.recipe.no_such_step",
+			{ recipe, steps: 3 },
+		]);
+		expect(await said("core.recipe.back")).toMatchObject([
+			"core.recipe.step",
+			{ step: 2 },
+		]);
+		expect(await said("core.recipe.ingredients", { step: true })).toEqual([
+			"core.recipe.ingredients",
+			{ recipe, ingredients: ["2 leeks, sliced", "50 g butter"] },
+		]);
+		expect(await said("core.recipe.amount", { ingredient: "sugar" })).toEqual([
+			"core.recipe.no_ingredient",
+			{ recipe, ingredient: "sugar" },
+		]);
+
+		// The panel shows the step, whose source then offers a timer for it.
+		await core.queries.query("recipes", "recipes.showing", {
+			recipe: "cookbook/pie",
+			step: "s2",
+		});
+		await until(() =>
+			expect(seneschal.offers).toEqual([
+				{
+					id: expect.any(String),
+					kind: "timer",
+					names: [recipe],
+					duration: 600,
+				},
+			]),
+		);
+		const { id } = seneschal.offers[0]!;
+		expect(await seneschal.accept(id)).toEqual({
+			status: "done",
+			outcome: "core.timer.started",
+			facts: { duration: 600, name: recipe },
+		});
+		expect(core.timers.list()).toMatchObject([{ durationMs: 600_000 }]);
+		await until(() => expect(seneschal.offers).toEqual([]));
+		expect(await seneschal.accept(id)).toEqual({
+			status: "refused",
+			outcome: "core.screen.gone",
+		});
+	});
+
+	it("says that recipes do not answer, and that a search goes on", async () => {
+		const seneschal = await seneschalHere();
+		const { book, apps } = await start(seneschal);
+		await connected(seneschal);
+		book.broken = true;
+		expect(await seneschal.ask("core.recipe.search", { query: "pie" })).toEqual(
+			{
+				status: "passed",
+				outcome: "core.service.unreachable",
+				facts: { service: "Recipes" },
+			},
+		);
+		expect(apps()).toEqual([]);
+		book.broken = false;
+		book.slowMs = 3000;
+		expect(await seneschal.ask("core.recipe.search", { query: "pie" })).toEqual(
+			{
+				status: "done",
+				outcome: "core.search.running",
+				facts: { app: "Recipes", query: "pie" },
+			},
+		);
+		// Before there is an answer.
+		expect(apps()).toEqual(["recipes"]);
 	});
 
 	it("knows nothing else, and says so", async () => {
@@ -573,9 +785,10 @@ describe("the connection", () => {
 		expect(seneschal.updates).toEqual([
 			"commands.update",
 			"lists.update",
+			"offers.update",
 			"commands.availability",
 		]);
-		expect(seneschal.apps).toHaveLength(4);
+		expect(Object.keys(listed(seneschal, "app"))).toHaveLength(5);
 		expect(await seneschal.ask("core.app.close")).toMatchObject({
 			status: "done",
 		});
@@ -765,8 +978,8 @@ describe("with a hub that the test plays", () => {
 	});
 
 	it("keeps to what Seneschal takes, however often something changes", async () => {
-		// Three updates a round at the most, and Seneschal takes ten a second.
-		expect((3 * 1000) / TIMES.betweenUpdatesMs).toBeLessThan(10);
+		// Four updates a round at the most, and Seneschal takes ten a second.
+		expect((4 * 1000) / TIMES.betweenUpdatesMs).toBeLessThan(10);
 		const { seneschal, hear } = await alone({ betweenUpdatesMs: 100 });
 		hear(IDLE);
 		await connected(seneschal);
@@ -775,12 +988,15 @@ describe("with a hub that the test plays", () => {
 		// Another name each time, so that every round has something to tell.
 		const name = (i: number) => `Recipes ${i}`;
 		for (let i = 0; i < 40; i++) {
-			hear({ ...IDLE, apps: [{ id: "recipes", names: [name(i)] }] });
+			hear({
+				...IDLE,
+				apps: [{ id: "recipes", type: "recipes", names: [name(i)] }],
+			});
 			await wait(10);
 		}
 		// It has how things ended.
 		await until(() =>
-			expect(seneschal.apps).toEqual([{ value: "recipes", names: [name(39)] }]),
+			expect(listed(seneschal, "app")).toEqual({ recipes: [name(39)] }),
 		);
 		const rounds = seneschal.updates.length - before;
 		expect(rounds).toBeGreaterThan(1);
@@ -799,6 +1015,10 @@ describe("with a hub that the test plays", () => {
 		expect(await slow.seneschal.ask("core.media.pause")).toEqual({
 			status: "shown",
 		});
+		// Some have words for that.
+		expect(
+			await slow.seneschal.ask("core.recipe.open", { recipe: "pie" }),
+		).toMatchObject({ outcome: "core.search.running" });
 		settle({ status: "ok" });
 		const failing = await alone({}, () =>
 			Promise.reject(new Error("The hub is stopping")),

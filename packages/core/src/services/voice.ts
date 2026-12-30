@@ -3,20 +3,21 @@
  * told, so that it offers only what the hub can do now.
  *
  * A plugin of kind `voice` asks for a command for someone who spoke. It runs on the `voice` channel
- * with that instance's grants, which the command registry checks. Opening an app also wakes the
- * display, since it is something to look at.
+ * with that instance's grants, which the command registry checks. What there is then to look at also
+ * wakes the display: an app, the next step of a recipe, a timer.
  *
  * `VoiceState` goes to an assistant as it starts, and again whenever it changes. Each part of it is
  * there only with a grant for a command that needs it, and it says neither which app is open nor
  * what plays. What an assistant says of itself is for `assistant.ts`.
  */
-import type { VoiceApp, VoiceState } from "@skyhold/sdk";
+import type { VoiceApp, VoiceNamed, VoiceState } from "@skyhold/sdk";
 import type { Clock } from "../clock";
 import type { CommandRegistry, CommandResult } from "../commands/registry";
 import type { PluginHost } from "../plugins/host";
 import type { StatePath, StateTree } from "../state";
 import type { WidgetService } from "../widgets/service";
 import type { HubMedia } from "./media-session";
+import type { OpenRecipe } from "./open-recipe";
 
 export interface VoiceSources {
 	state: StateTree;
@@ -25,6 +26,12 @@ export interface VoiceSources {
 	plugins: PluginHost;
 	widgets: WidgetService;
 	media: HubMedia;
+	/** The recipe on the screen, and the timers offered with it. */
+	recipe: Pick<OpenRecipe, "stage" | "offers">;
+	/** What is on the screen to choose from. */
+	results: () => VoiceNamed[];
+	/** The lists that a Lists app shows. */
+	lists: (configured: string) => VoiceNamed[];
 	/** The timers that ring now, and whether the doorbell or another alarm sounds. */
 	sounding: () => { timers: string[]; notifications: boolean };
 	/** What a widget type is called in a language, as the panel shows it. */
@@ -40,17 +47,28 @@ const WATCHED: StatePath[] = [
 	"settings.widgets",
 	"widgets.available",
 	"widgets.instances",
+	"widgets.results",
 	"widgets.webStatus",
+	"plugins.byInstance",
 	"media.web",
 	"media.video",
 	"media.cast",
 	"media.hubPlayer",
 	"media.cleared",
 	"timers.items",
+	"timers.suggestions",
 	"notifications.active",
 	"notifications.ringing",
 	"notifications.chime",
 ];
+
+/** What these leave on the screen is there to be looked at. */
+const WAKING = new Set([
+	"widget.open",
+	"results.open",
+	"recipe.step",
+	"timer.suggestion.accept",
+]);
 
 const ENGLISH = "en-GB";
 const same = (name: string) => name.trim().toLocaleLowerCase();
@@ -78,7 +96,7 @@ export class VoiceService {
 			source: `voice:${instanceId}`,
 			pluginInstanceId: instanceId,
 		});
-		if (result.status === "ok" && commandId === "widget.open")
+		if (result.status === "ok" && WAKING.has(commandId))
 			void this.s.commands.invoke(
 				"display.wake",
 				{},
@@ -117,7 +135,7 @@ export class VoiceService {
 	}
 
 	private stateFor(instanceId: string): VoiceState {
-		const { commands, plugins, widgets, media } = this.s;
+		const { commands, plugins, widgets, media, recipe } = this.s;
 		const allowed = Object.entries(commands.exposureTable()).flatMap(
 			([id, channels]) =>
 				channels.includes("voice") && plugins.isGranted(instanceId, id)
@@ -129,8 +147,15 @@ export class VoiceService {
 			commands: allowed,
 			words: this.s.state.get("settings.core").assistantWords,
 		};
-		if (may("widget.open")) state.apps = this.apps();
+		if (may("widget.open")) {
+			state.apps = this.apps();
+			const lists = state.apps.find(({ type }) => type === "lists");
+			state.lists = lists ? this.s.lists(lists.id) : [];
+		}
 		if (may("widget.close")) state.appOpen = widgets.openApps().length > 0;
+		if (may("recipe.step") || may("recipe.read")) state.recipe = recipe.stage();
+		if (may("results.open")) state.results = this.s.results();
+		if (may("timer.suggestion.accept")) state.offers = recipe.offers();
 		if (allowed.some((id) => id.startsWith("media.") || id === "audio.volume"))
 			state.media = {
 				playing: media.playing(),
@@ -166,6 +191,7 @@ export class VoiceService {
 				: [];
 			return {
 				id: w.id,
+				type: w.type,
 				names: [w.shown, ...new Map(others.map((n) => [same(n), n])).values()],
 			};
 		});

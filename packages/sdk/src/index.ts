@@ -2,6 +2,8 @@ export * from "./capabilities";
 export * from "./capability-data";
 export * from "./media-ref";
 export * from "./photos";
+export * from "./names";
+export * from "./markdown";
 export * from "./lists";
 export * from "./recipes";
 export * from "./media-capabilities";

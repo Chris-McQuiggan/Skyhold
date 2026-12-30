@@ -6,7 +6,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { inProcessLauncher } from "../src/plugins/in-process";
 import type { PluginInstanceConfig } from "../src/plugins/host";
-import { makeCore, mqtt, ui } from "./helpers";
+import { addPlugin, assistant, makeCore, mqtt, ui } from "./helpers";
 
 afterEach(() => vi.useRealTimers());
 
@@ -209,6 +209,99 @@ describe("lists commands (ADR-023)", () => {
 		expect(
 			await core.invoke("lists.add", { list: "mealie/shop", text: "x" }, ui),
 		).toMatchObject({ status: "failed", code: "unavailable" });
+		core.stop();
+	});
+});
+
+describe("opening the Lists app on a list by voice (ADR-047)", () => {
+	const LISTS = { version: 1, updatedAt: "2026-11-23T08:00:00Z" } as const;
+	/** A provider with a list for each of the names. */
+	const lists = (pluginId: string, ...names: string[]) => ({
+		[pluginId]: (): PluginDefinition => ({
+			pluginId,
+			version: "1",
+			provides: ["lists"],
+			start(ctx) {
+				ctx.publish("lists", {
+					...LISTS,
+					lists: names.map((name) => ({
+						id: name.toLowerCase(),
+						name,
+						kind: "todo",
+						readOnly: false,
+						groups: [],
+						items: [],
+					})),
+				} satisfies ListsState);
+			},
+		}),
+	});
+
+	async function setupVoice() {
+		const speaker = assistant();
+		const core = makeCore({
+			pluginLauncher: inProcessLauncher({
+				...lists("meals", "Shopping", "Party"),
+				...lists("home", "Jobs"),
+				assistant: speaker.definition,
+			}),
+		});
+		for (const id of ["meals", "home"]) addPlugin(core, id);
+		addPlugin(core, "assistant", ["widget.open"]);
+		await vi.advanceTimersByTimeAsync(200);
+		return { core, speaker };
+	}
+
+	it("tells an assistant the lists it shows, and opens on one of them", async () => {
+		const { core, speaker } = await setupVoice();
+		expect(speaker.now()!.lists).toEqual([
+			{ id: "home/jobs", name: "Jobs" },
+			{ id: "meals/shopping", name: "Shopping" },
+			{ id: "meals/party", name: "Party" },
+		]);
+		const open = (args: object) =>
+			speaker.ask("widget.open", { configured: "lists", ...args });
+		expect(await open({ list: "meals/party" })).toMatchObject({
+			status: "ok",
+			value: { opened: { name: "Party" } },
+		});
+		expect(core.widgets.openApps()[0]!.snapshot).toEqual({
+			list: "meals/party",
+		});
+		expect(await open({ list: "meals/gone" })).toMatchObject({
+			code: "unknown-list",
+		});
+		expect(await open({ recipe: "pie" })).toMatchObject({
+			code: "unsupported-args",
+		});
+		core.stop();
+	});
+
+	it("keeps to the lists that the app is set up with", async () => {
+		const { core, speaker } = await setupVoice();
+		core.settings.update({
+			widgets: [
+				{
+					id: "lists",
+					type: "lists",
+					sources: { lists: { mode: "all", instances: ["home"] } },
+				},
+			],
+		});
+		await vi.advanceTimersByTimeAsync(200);
+		expect(speaker.now()!.lists).toEqual([{ id: "home/jobs", name: "Jobs" }]);
+		expect(
+			await speaker.ask("widget.open", {
+				configured: "lists",
+				list: "meals/party",
+			}),
+		).toMatchObject({ code: "unknown-list" });
+		core.settings.update({
+			widgets: [{ id: "lists", type: "lists", hidden: true }],
+		});
+		await vi.advanceTimersByTimeAsync(200);
+		// No Lists app is offered.
+		expect(speaker.now()!.lists).toEqual([]);
 		core.stop();
 	});
 });

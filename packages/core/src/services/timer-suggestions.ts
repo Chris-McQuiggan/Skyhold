@@ -1,9 +1,9 @@
 /**
  * Timer suggestions (design 4.5): a plugin offers a timer with the `timers.suggest` SDK
  * operation, for example a recipe step with a duration. The core keeps the offer at
- * `timers.suggestions`; the UI shows it as a button, and only a person's tap starts a timer
- * (`timer.suggestion.accept`, UI-only). An offer is one origin and duration, so a step can offer
- * several timers; one accepted or dismissed is not offered again while the core runs.
+ * `timers.suggestions`; the UI shows it as a button, and only a person starts a timer, by a tap or by
+ * voice (`timer.suggestion.accept`). An offer is one origin and duration, so a step can offer several
+ * timers; one accepted or dismissed is not offered again while the core runs.
  */
 import { normaliseText, type TimersSuggestParams } from "@skyhold/sdk";
 import type { Clock } from "../clock";
@@ -36,6 +36,11 @@ const idArg = { type: "string", minLength: 1, maxLength: 300 } as const;
 export class TimerSuggestions {
 	private readonly items = new Map<string, TimerSuggestion>();
 	private counter = 0;
+	/**
+	 * The app that shows what a timer is for, which its timers keep for resuming: the one it is
+	 * started from, when nobody touched one. Set by the core.
+	 */
+	appShowing: (recipe: string) => string | undefined = () => undefined;
 
 	constructor(
 		private readonly state: StateTree,
@@ -107,7 +112,7 @@ export class TimerSuggestions {
 			{ timerId: string }
 		>({
 			commandId: "timer.suggestion.accept",
-			exposure: ["ui"],
+			exposure: ["ui", "voice"],
 			args: {
 				type: "object",
 				additionalProperties: false,
@@ -120,6 +125,8 @@ export class TimerSuggestions {
 			},
 			handler: ({ suggestionId, widgetId, label }, ctx) => {
 				const s = this.require(suggestionId);
+				const { recipe } = s.origin;
+				const from = widgetId ?? (recipe && this.appShowing(recipe));
 				if (s.status !== "offered")
 					throw new CommandError(
 						"not-offered",
@@ -129,7 +136,7 @@ export class TimerSuggestions {
 					s.durationMs,
 					label ?? s.label,
 					{
-						...(widgetId ? { widgetId } : {}),
+						...(from ? { widgetId: from } : {}),
 						...(s.origin.step ? { step: s.origin.step.slice(0, 64) } : {}),
 					},
 					ctx,

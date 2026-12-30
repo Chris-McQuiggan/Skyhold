@@ -1,69 +1,16 @@
 import type { VoiceResult, VoiceState } from "@skyhold/sdk";
 import { describe, expect, it } from "vitest";
-import manifest from "../package.json";
-import { ACTIONS, type Panel } from "../src/actions";
-import { updatesFor } from "../src/offer";
-import {
-	ACTIONS as THEIRS,
-	commandProblems,
-	saidProblems,
-	schemaProblems,
-	type Command,
-} from "./check";
+import { ACCEPT_OFFER, acceptOffer, ACTIONS } from "../src/actions";
+import { RECIPES } from "../src/recipes";
+import { EVERY, hubWith, idle, not, offered, ok, run, updates } from "./ask";
+import { commandProblems, schemaProblems, type Value } from "./check";
 
-const EVERY = manifest.skyhold.commandRequests;
-const NAMES: Record<string, string> = { lists: "Lists", agenda: "Calendar" };
-
-const ok = (value?: unknown): VoiceResult => ({ status: "ok", value });
-const not = (code: string): VoiceResult => ({
-	status: "failed",
-	code,
-	message: "The core's own words, which are never said",
-});
-
-const updates = (state: Partial<VoiceState>) =>
-	updatesFor({ commands: EVERY, words: false, ...state });
-const offered = (state: Partial<VoiceState> = {}) =>
-	(updates(state)["commands.update"] as { commands: Command[] }).commands;
-const idle = (state: Partial<VoiceState>) =>
+const listsOf = (state: Partial<VoiceState>) =>
 	(
-		updates(state)["commands.availability"] as {
-			outcomes: Record<string, { outcome: string }>;
+		updates(state)["lists.update"] as {
+			lists: Record<string, { values?: Value[]; wildcard?: boolean }>;
 		}
-	).outcomes;
-const command = (id: string) => offered().find((c) => c.id === id)!;
-
-/** Ask for one, with the hub's answers by command; everything it says is checked. */
-async function run(
-	id: string,
-	args: Record<string, unknown> = {},
-	hub: Record<string, VoiceResult> = {},
-	state: Partial<VoiceState> = {},
-) {
-	const asked: Array<[string, object]> = [];
-	const read = new Set<string>();
-	const panel: Panel = {
-		state: { commands: EVERY, words: false, ...state },
-		nameOf: (app) => NAMES[app],
-		ask: async (commandId, given) => {
-			asked.push([commandId, given]);
-			return hub[commandId] ?? ok();
-		},
-	};
-	const answer = await ACTIONS[id]!.run(
-		new Proxy(args, {
-			get: (all, name) => (read.add(String(name)), all[String(name)]),
-		}),
-		panel,
-	);
-	expect(schemaProblems("CommandResult", answer)).toEqual([]);
-	expect(saidProblems(command(id), answer)).toEqual([]);
-	// It uses nothing that Seneschal does not send with that request.
-	expect(Object.keys(THEIRS.get(id)!.arguments ?? {})).toEqual(
-		expect.arrayContaining([...read]),
-	);
-	return { asked, answer };
-}
+	).lists;
 
 const playing = { media: { playing: true, paused: false, muted: false } };
 const paused = { media: { playing: false, paused: true, muted: false } };
@@ -78,6 +25,7 @@ describe("what is offered", () => {
 		for (const [method, name] of [
 			["commands.update", "CommandsUpdate"],
 			["lists.update", "ListsUpdate"],
+			["offers.update", "OffersUpdate"],
 			["commands.availability", "Availability"],
 		] as const)
 			expect(
@@ -88,14 +36,20 @@ describe("what is offered", () => {
 
 	it("takes the commands that the manifest asks for, and no others", () => {
 		const uses = new Set(Object.values(ACTIONS).flatMap((a) => a.uses));
-		expect([...uses].sort()).toEqual([...EVERY].sort());
+		expect([...uses, ACCEPT_OFFER].sort()).toEqual([...EVERY].sort());
 	});
 
 	it("is only what voice may use here", () => {
 		const ids = (...commands: string[]) =>
 			offered({ commands }).map((c) => c.id);
 		expect(ids()).toEqual([]);
-		expect(ids("widget.open")).toEqual(["core.app.open"]);
+		expect(ids("widget.open")).toEqual([
+			"core.app.open",
+			"core.list.open",
+			"core.recipe.open",
+			"core.meal.open",
+			"core.recipe.search",
+		]);
 		expect(ids("media.mute")).toEqual([
 			"core.volume.mute",
 			"core.volume.unmute",
@@ -106,23 +60,40 @@ describe("what is offered", () => {
 	});
 
 	it("is the same whatever is on the screen", () => {
-		expect(offered({ ...playing, appOpen: true, apps: [] })).toEqual(
+		const cooking: Partial<VoiceState> = {
+			recipe: "cooking",
+			results: [{ id: "r", name: "Pie" }],
+			offers: [{ id: "s", durationMs: 60_000 }],
+		};
+		expect(offered({ ...playing, ...cooking, appOpen: true })).toEqual(
 			offered(silent),
 		);
 	});
 
+	it("is about recipes and lists only while there is an app for them", () => {
+		const about = (apps: VoiceState["apps"]) =>
+			offered({ apps })
+				.map((c) => c.id)
+				.filter((id) => id in RECIPES || id === "core.list.open");
+		const lists = { id: "todo", type: "lists", names: ["Lists"] };
+		const recipes = { id: "food", type: "recipes", names: ["Food"] };
+		expect(about([])).toEqual([]);
+		expect(about([lists])).toEqual(["core.list.open"]);
+		expect(about([recipes]).sort()).toEqual(Object.keys(RECIPES).sort());
+		// It is not told of the apps when it may not open any.
+		expect(about(undefined)).toContain("core.recipe.next");
+	});
+
 	it("names the apps within Seneschal's limits", () => {
-		const values = (apps: VoiceState["apps"]) => {
-			const { lists } = updates({ apps })["lists.update"] as {
-				lists: { app: { values: Array<{ value: string; names: string[] }> } };
-			};
-			return lists.app.values;
-		};
+		const values = (apps: Array<{ id: string; names: string[] }> | undefined) =>
+			listsOf({ apps: apps?.map((app) => ({ ...app, type: "x" })) }).app!
+				.values;
 		expect(values(undefined)).toEqual([]);
 		expect(
 			values([
 				{ id: "a", names: [" Lists ", "", "  "] },
 				{ id: "blank", names: [" "] },
+				{ id: "x".repeat(201), names: ["Too long to send"] },
 				{ id: "long", names: ["🎵".repeat(120)] },
 				{ id: "many", names: Array.from({ length: 12 }, (_, i) => `n${i}`) },
 			]),
@@ -139,6 +110,49 @@ describe("what is offered", () => {
 			names: [`App ${i}`],
 		}));
 		expect(values(lots)).toHaveLength(200);
+	});
+
+	it("has the lists, and what is on the screen to choose from, in the same order", () => {
+		const { list, item, recipe } = listsOf({
+			lists: [
+				{ id: "todo/2", name: "Shopping" },
+				{ id: "todo/1", name: "Jobs" },
+			],
+			results: [{ id: "mealie/9", name: "Leek pie" }],
+		});
+		expect(list!.values).toEqual([
+			{ value: "todo/2", names: ["Shopping"] },
+			{ value: "todo/1", names: ["Jobs"] },
+		]);
+		expect(item!.values).toEqual([{ value: "mealie/9", names: ["Leek pie"] }]);
+		// The hub looks up any words itself, if it has recipes at all.
+		expect(recipe).toEqual({ wildcard: true });
+		expect(listsOf({ apps: [] }).recipe).toEqual({ wildcard: false });
+		expect(listsOf({}).item!.values).toEqual([]);
+	});
+
+	it("has the timers that are offered, by what they are for and how long", () => {
+		const offers = (state: Partial<VoiceState>) =>
+			(updates(state)["offers.update"] as { offers: object[] }).offers;
+		expect(offers({})).toEqual([]);
+		expect(
+			offers({
+				offers: [
+					{ id: "s-1", durationMs: 720_400, name: "Leek pie" },
+					{ id: "s-2", durationMs: 60_000 },
+				],
+			}),
+		).toEqual([
+			{ id: "s-1", kind: "timer", names: ["Leek pie"], duration: 720 },
+			{ id: "s-2", kind: "timer", names: [], duration: 60 },
+		]);
+		const lots = Array.from({ length: 20 }, (_, i) => ({
+			id: `s-${i}`,
+			durationMs: 1000,
+		}));
+		// The newest of them.
+		expect(offers({ offers: lots })).toHaveLength(16);
+		expect(offers({ offers: lots }).at(-1)).toMatchObject({ id: "s-19" });
 	});
 });
 
@@ -313,6 +327,20 @@ const FAILING: Array<
 		{ app: "lists" },
 	],
 	[
+		"core.list.open",
+		"widget.open",
+		"unknown-list",
+		{ status: "refused", outcome: "core.screen.gone" },
+		{ list: "todo/1" },
+	],
+	[
+		"core.list.open",
+		"widget.open",
+		"zone-busy",
+		{ status: "refused", outcome: "core.screen.in_use" },
+		{ list: "todo/1" },
+	],
+	[
 		"core.app.close",
 		"widget.close",
 		"none-open",
@@ -386,9 +414,13 @@ describe("each request", () => {
 		expect(done).toEqual({ asked: [asked], answer });
 	});
 
-	it("has an example above", () => {
-		const shown = new Set(PLAIN.map(([id]) => id));
+	it("has an example above, or tests of its own", () => {
+		const shown = new Set([
+			...PLAIN.map(([id]) => id),
+			...Object.keys(RECIPES),
+		]);
 		expect(Object.keys(ACTIONS).filter((id) => !shown.has(id))).toEqual([
+			"core.list.open",
 			"core.sound.silence",
 		]);
 	});
@@ -412,7 +444,16 @@ describe("each request", () => {
 				const hub = Object.fromEntries(
 					ACTIONS[id]!.uses.map((commandId) => [commandId, result]),
 				);
-				return (await run(id, { app: "lists", percent: 5 }, hub, state)).answer;
+				const args = {
+					...{ app: "lists", list: "todo/1", item: "mealie/1", percent: 5 },
+					...{
+						recipe: "pie",
+						meal: "dinner",
+						query: "pie",
+						ingredient: "leeks",
+					},
+				};
+				return (await run(id, args, hub, state)).answer;
 			};
 			expect(await all({ status: "pending", requestId: "r" })).toEqual({
 				status: "refused",
@@ -424,7 +465,7 @@ describe("each request", () => {
 					outcome: "skyhold.not_allowed",
 				});
 			for (const broken of [
-				not("unavailable"),
+				not("provider-error"),
 				not("constructor"),
 				{ status: "rejected", reason: "invalid-args", message: "" } as const,
 			])
@@ -459,6 +500,25 @@ describe("some requests", () => {
 				)
 			).answer,
 		).toMatchObject({ facts: { app: "crossword" } });
+	});
+
+	it("say which list was opened, without the word for it", async () => {
+		const opened = (name: string) =>
+			run(
+				"core.list.open",
+				{ list: "todo/1" },
+				{ "widget.open": ok({ widgetId: "w", opened: { name } }) },
+			);
+		expect(await opened("Shopping list")).toMatchObject({
+			asked: [["widget.open", { configured: "lists", list: "todo/1" }]],
+			answer: {
+				status: "done",
+				outcome: "core.list.opened",
+				facts: { list: "Shopping" },
+			},
+		});
+		for (const name of ["Jobs", "List", "Checklist"])
+			expect((await opened(name)).answer.facts).toEqual({ list: name });
 	});
 
 	it("leave “carry on” to the rest of the room while the hub plays", async () => {
@@ -509,5 +569,43 @@ describe("quieting what sounds", () => {
 			).toEqual(nothing);
 		for (const state of [{}, sounding([], false)])
 			expect(await silence({}, state)).toEqual({ asked: [], answer: nothing });
+	});
+});
+
+describe("a timer that is offered", () => {
+	const offers = [
+		{ id: "s-1", durationMs: 720_000, name: "Leek pie" },
+		{ id: "s-2", durationMs: 60_000 },
+	];
+	const accept = async (
+		id: string,
+		result: VoiceResult = ok({ timerId: "t" }),
+	) => {
+		const { asked, panel } = hubWith({ [ACCEPT_OFFER]: result }, { offers });
+		return { asked, answer: await acceptOffer(id, panel) };
+	};
+
+	it("starts, and is said to by its length and what it is for", async () => {
+		expect(await accept("s-1")).toEqual({
+			asked: [[ACCEPT_OFFER, { suggestionId: "s-1" }]],
+			answer: {
+				status: "done",
+				outcome: "core.timer.started",
+				facts: { duration: 720, name: "Leek pie" },
+			},
+		});
+		expect((await accept("s-2")).answer).toMatchObject({
+			facts: { duration: 60 },
+		});
+		// It was offered a moment ago.
+		expect((await accept("s-0")).answer).toEqual({ status: "done" });
+	});
+
+	it("is said to be gone when someone else had it", async () => {
+		for (const code of ["not-offered", "unknown-suggestion"])
+			expect((await accept("s-1", not(code))).answer).toEqual({
+				status: "refused",
+				outcome: "core.screen.gone",
+			});
 	});
 });

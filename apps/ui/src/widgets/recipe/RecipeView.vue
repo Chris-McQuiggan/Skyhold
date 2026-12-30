@@ -5,8 +5,14 @@
  * overview" and "cooking". Everything the widget must keep for resuming is in the snapshot the
  * parent saves; this component reports changes with `save`.
  */
-import type { Recipe, ShoppingList } from "@skyhold/sdk";
-import type { RecipeSnapshot, TimerSuggestion } from "@skyhold/core";
+import {
+	ingredientLine,
+	resumeStep,
+	stepIngredients,
+	type Recipe,
+	type ShoppingList,
+} from "@skyhold/sdk";
+import type { ShownRecipe, TimerSuggestion } from "@skyhold/core";
 import { SkyButton, SkyDialog, SkyIcon, SkyScrollArea } from "@skyhold/ui-kit";
 import { computed, inject, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -17,17 +23,12 @@ import { useNow } from "../../time";
 import { useLists } from "../lists/useLists";
 import { WIDGET_CONTEXT } from "../context";
 import MarkdownText from "./MarkdownText.vue";
-import {
-	formatDuration,
-	ingredientLine,
-	resumeStep,
-	stepIngredients,
-} from "./model";
+import { formatDuration } from "./model";
 import { useToast } from "../../toast";
 import { useRecipeQuery } from "./useRecipes";
 
-const props = defineProps<{ snapshot: RecipeSnapshot; widgetId: string }>();
-const emit = defineEmits<{ save: [snapshot: RecipeSnapshot]; back: [] }>();
+const props = defineProps<{ snapshot: ShownRecipe; widgetId: string }>();
+const emit = defineEmits<{ save: [snapshot: ShownRecipe]; back: [] }>();
 const { t } = useI18n();
 const settings = useSettings();
 const now = useNow();
@@ -60,9 +61,9 @@ async function load() {
 }
 watch(() => props.snapshot.recipe, load, { immediate: true });
 
-function save(patch: Partial<RecipeSnapshot>) {
-	const next: RecipeSnapshot = { ...props.snapshot, ...patch };
-	for (const k of Object.keys(next) as Array<keyof RecipeSnapshot>)
+function save(patch: Partial<ShownRecipe>) {
+	const next: ShownRecipe = { ...props.snapshot, ...patch };
+	for (const k of Object.keys(next) as Array<keyof ShownRecipe>)
 		if (next[k] === undefined) delete next[k];
 	emit("save", next);
 }
@@ -115,6 +116,8 @@ const index = computed(() =>
 );
 const step = computed(() => recipe.value?.steps[index.value]);
 const showAll = ref(false);
+// Someone may move on by voice while every step shows: then that step is what they want to see.
+watch(index, () => (showAll.value = false));
 const forStep = computed(() =>
 	recipe.value && step.value ? stepIngredients(recipe.value, step.value) : [],
 );
@@ -140,6 +143,16 @@ function startCooking() {
 function stopCooking() {
 	showAll.value = false;
 	save({ view: "overview" });
+}
+/** The dish is made: the next time begins at the first step, with nothing got out. */
+function done() {
+	showAll.value = false;
+	save({
+		view: "overview",
+		stepId: undefined,
+		stepIndex: undefined,
+		ticked: undefined,
+	});
 }
 
 // The provider is told which step shows, and may offer a timer for it (design 4.5).
@@ -410,7 +423,7 @@ const time = (seconds?: number, text?: string) =>
 						variant="primary"
 						icon="check"
 						:label="t('widgets.recipe.done')"
-						@click="stopCooking"
+						@click="done"
 					/>
 				</div>
 			</div>

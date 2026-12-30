@@ -190,6 +190,11 @@ describe("v1 exposure table (design 4.1)", () => {
 		"timer.resume": ["ui", "mqtt"],
 		"timer.cancel": ["ui", "mqtt"],
 		"timer.dismiss": ["ui", "mqtt", "voice"],
+		// ADR-047: starting an offered timer, and cooking from the recipe on the screen.
+		"timer.suggestion.accept": ["ui", "voice"],
+		"recipe.step": ["voice"],
+		"recipe.read": ["voice"],
+		"results.open": ["voice"],
 		"notify.raise": ["ui", "mqtt", "plugin"],
 		"notify.dismiss": ["ui", "mqtt"],
 		"notify.silence": ["ui", "voice"],

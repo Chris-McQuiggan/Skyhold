@@ -2,27 +2,38 @@
 /**
  * The Recipe widget's home, browse, plan and search views (docs/plugins/mealie.md, "Recipe
  * widget: home and browse"). Everything here reads the `recipes` capability; opening a recipe
- * is the parent's job. Navigation (the tabs, or Back from results) is at the bottom, within
+ * is the parent's job, and so is keeping which list of recipes shows, since it may come from
+ * someone who asked by voice. Navigation (the tabs, or Back from results) is at the bottom, within
  * reach; the content scrolls above it.
  */
-import type {
-	Organiser,
-	PlanEntry,
-	RecipeFilter,
-	RecipeSummary,
-	RecipesState,
+import { CALLED_LIMIT, type RecipeResults } from "@skyhold/core";
+import {
+	recipesCalled,
+	type Organiser,
+	type PlanEntry,
+	type RecipeFilter,
+	type RecipeSummary,
+	type RecipesState,
 } from "@skyhold/sdk";
 import { SkyButton, SkyScrollArea, SkyTabs, SkyToggle } from "@skyhold/ui-kit";
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useCapability } from "../../capabilities";
 import { useSettings } from "../../settings";
 import TextField from "../TextField.vue";
 import { useSideNav } from "../context";
+import { useListed } from "../useListed";
 import RecipeCard from "./RecipeCard.vue";
 import { useRecipeQuery } from "./useRecipes";
 
-const emit = defineEmits<{ open: [recipe: string, scale?: number] }>();
+const props = defineProps<{
+	/** What was searched for or browsed: its recipes show in place of the tabs. */
+	results?: RecipeResults;
+}>();
+const emit = defineEmits<{
+	open: [recipe: string, scale?: number];
+	list: [results?: RecipeResults];
+}>();
 const { t } = useI18n();
 const sideNav = useSideNav();
 const settings = useSettings();
@@ -71,34 +82,51 @@ async function loadHome() {
 
 // ---- Browse and search --------------------------------------------------------------------
 
-const filter = ref<RecipeFilter | null>(null);
-const filterName = ref("");
-const results = ref<RecipeSummary[]>([]);
+const found = ref<RecipeSummary[]>([]);
 const next = ref<string | undefined>();
 const loading = ref(false);
+/** Tells one list from another: the snapshot it comes from is a new object at each change. */
+const searched = computed(() => JSON.stringify(props.results?.filter));
 async function runSearch(more = false) {
-	if (!filter.value) return;
+	const filter = props.results?.filter;
+	if (!filter) return;
+	const current = searched.value;
 	loading.value = true;
+	failed.value = false;
 	const outcome = await query("recipes.search", {
-		...filter.value,
-		limit: 24,
+		...filter,
+		limit: filter.name === undefined ? 24 : CALLED_LIMIT,
 		...(more && next.value ? { cursor: next.value } : {}),
 	});
+	// Something else is searched for by now.
+	if (current !== searched.value) return;
 	loading.value = false;
 	failed.value = !outcome.ok;
 	if (!outcome.ok) return;
-	results.value = more
-		? [...results.value, ...outcome.result.items]
-		: outcome.result.items;
-	next.value = outcome.result.next;
+	const before = more ? found.value : [];
+	// Something of an earlier page may come again.
+	const had = new Set(before.map(({ id }) => id));
+	const items = outcome.result.items.filter(({ id }) => !had.has(id));
+	found.value = [...before, ...items];
+	next.value = filter.name === undefined ? outcome.result.next : undefined;
 }
-function browse(f: RecipeFilter, name: string) {
-	filter.value = f;
-	filterName.value = name;
-	results.value = [];
-	next.value = undefined;
-	void runSearch();
-}
+watch(
+	searched,
+	() => {
+		found.value = [];
+		next.value = undefined;
+		void runSearch();
+	},
+	{ immediate: true },
+);
+/** By name: those that someone may mean, which are the ones they were asked about. */
+const listed = computed(() => {
+	const name = props.results?.filter.name;
+	return name === undefined ? found.value : recipesCalled(name, found.value);
+});
+useListed(() => listed.value);
+const browse = (filter: RecipeFilter, name: string) =>
+	emit("list", { filter, name });
 
 /** Organisers shown before "Show all": the most used, so a long tag list stays tidy. */
 const BROWSE_FIRST = 12;
@@ -182,13 +210,14 @@ const planDays = computed(() => {
 	};
 });
 
-watch(tab, (next) => {
-	filter.value = null;
-	results.value = [];
-	if (next === "plan") void loadPlan();
-	if (next === "home") void loadHome();
-});
-onMounted(() => void loadHome());
+watch(
+	() => (props.results ? "results" : tab.value),
+	(shows) => {
+		if (shows === "plan") void loadPlan();
+		if (shows === "home") void loadHome();
+	},
+	{ immediate: true },
+);
 
 const openEntry = (e: PlanEntry) =>
 	e.recipe && emit("open", e.recipe.id, e.scale);
@@ -202,14 +231,14 @@ const openEntry = (e: PlanEntry) =>
 
 		<SkyScrollArea class="home__body">
 			<!-- Results of browsing or searching replace the tab's content. -->
-			<section v-if="filter">
-				<h3>{{ filterName }}</h3>
-				<p v-if="!loading && results.length === 0" class="home__empty">
-					{{ t("widgets.recipe.noResults") }}
+			<section v-if="results">
+				<h3>{{ results.name }}</h3>
+				<p v-if="!listed.length && !failed" class="home__empty">
+					{{ t(`widgets.recipe.${loading ? "searching" : "noResults"}`) }}
 				</p>
 				<div class="home__grid">
 					<RecipeCard
-						v-for="r in results"
+						v-for="r in listed"
 						:key="r.id"
 						:recipe="r"
 						@open="emit('open', r.id)"
@@ -377,11 +406,11 @@ const openEntry = (e: PlanEntry) =>
 		</SkyScrollArea>
 		<nav class="home__nav" :class="{ 'side-nav__nav': sideNav }">
 			<SkyButton
-				v-if="filter"
+				v-if="results"
 				class="side-nav__labelled"
 				icon="chevronStart"
 				:label="t('widgets.recipe.back')"
-				@click="filter = null"
+				@click="emit('list')"
 			/>
 			<SkyTabs
 				v-else

@@ -5,6 +5,7 @@
  */
 import type { AlarmRinging } from "./services/alarm-ringer";
 import type { PendingConfirmation } from "./commands/confirmations";
+import type { VoiceNamed } from "@skyhold/sdk";
 import type { StatePath } from "./state";
 import type {
 	CurrentLayout,
@@ -72,6 +73,8 @@ export interface StatePaths {
 	/** By widget id: capability to the items its app chose. */
 	"widgets.items": Record<string, Record<string, SourceItem[]>>;
 	"widgets.available": string[];
+	/** By widget id: what an open app lists to choose from now, in its order. */
+	"widgets.results": Record<string, VoiceNamed[]>;
 	"widgets.web": Record<string, WebView>;
 	"widgets.webStatus": Record<string, WebStatus>;
 	"widgets.webSuspended": string[];

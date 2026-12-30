@@ -3,11 +3,14 @@
  * core routes to the provider instance owning the list, as `command.invoke` with the provider's
  * own ids. The provider stays authoritative: the core changes nothing in its stored lists, and the
  * provider's next `state.update` confirms or contradicts the change.
+ *
+ * Also `widget.open` with `list`, which opens a Lists app on one of the lists that it shows.
  */
 import {
 	LISTS_LIMITS,
 	type ListCommandId,
 	type ListsState,
+	type VoiceNamed,
 } from "@skyhold/sdk";
 import { CommandError, type CommandRegistry } from "../commands/registry";
 import type { Logger } from "../log";
@@ -15,6 +18,7 @@ import type { CapabilityStore } from "../plugins/capability-store";
 import type { PluginHost } from "../plugins/host";
 import { splitId } from "../plugins/queries";
 import type { JsonSchema } from "../schema";
+import type { Opening, OpenResolver } from "../widgets/model";
 
 const ID: JsonSchema = { type: "string", minLength: 3, maxLength: 300 };
 
@@ -133,5 +137,49 @@ export class ListsService {
 				"The list's provider refused the change",
 			);
 		}
+	}
+}
+
+/** What the Lists app is on (its snapshot, design 4.2). */
+export interface ListsSnapshot {
+	/** A list that it shows, else the first one. */
+	list?: string;
+}
+
+export class ListsOpener implements OpenResolver {
+	readonly takes = ["list"] as const;
+
+	constructor(
+		private readonly capabilities: CapabilityStore,
+		/** The instances that an app takes a capability from, when it is not the default. */
+		private readonly sourcesOf: (
+			configured: string,
+		) => Record<string, string[]> | undefined,
+	) {}
+
+	/** The lists that an app shows, in its order. */
+	shownBy(configured: string): VoiceNamed[] {
+		const sources = this.sourcesOf(configured)?.lists;
+		return this.capabilities
+			.shownEntries("lists", sources)
+			.sort((a, b) => (a.provider < b.provider ? -1 : 1))
+			.flatMap((entry) => (entry.data as ListsState).lists)
+			.map(({ id, name }) => ({ id, name }));
+	}
+
+	resolve({
+		configured,
+		list,
+	}: {
+		configured: string;
+		list?: string;
+	}): Opening {
+		const shown = this.shownBy(configured).find(({ id }) => id === list);
+		if (!shown)
+			throw new CommandError("unknown-list", "That list is not on this hub");
+		return {
+			name: shown.name,
+			snapshot: () => ({ list: shown.id }) satisfies ListsSnapshot,
+		};
 	}
 }

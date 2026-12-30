@@ -13,19 +13,18 @@ import {
 	takeFrames,
 } from "../../../packages/sdk/test/websocket-frames";
 import {
+	answerProblems,
 	commandProblems,
+	nameProblems,
 	saidProblems,
 	schemaProblems,
+	type Answer,
 	type Command,
 	type Said,
+	type Value,
 } from "./check";
 
 export const TOKEN = "a-token-of-this-panel";
-
-export interface Answer extends Said {
-	status: string;
-	[more: string]: unknown;
-}
 
 interface Message {
 	id?: number;
@@ -39,6 +38,7 @@ const CHECKED: Record<string, string> = {
 	"commands.update": "CommandsUpdate",
 	"commands.availability": "Availability",
 	"lists.update": "ListsUpdate",
+	"offers.update": "OffersUpdate",
 };
 /** What it tells a client of its assistant: the schema, and who is told. */
 const TOLD: Record<string, [schema: string, ...to: string[]]> = {
@@ -48,6 +48,14 @@ const TOLD: Record<string, [schema: string, ...to: string[]]> = {
 	"assistant.heard": ["AssistantHeard", "captions"],
 	"assistant.reply": ["AssistantReply", "captions"],
 };
+interface Offer {
+	id: string;
+	kind: string;
+	names: string[];
+	duration: number;
+}
+type List = { values?: Value[]; wildcard?: boolean };
+
 /** Updates taken at once, and a second after that. */
 const BURST = 20;
 const RATE = 10;
@@ -82,7 +90,8 @@ export async function fakeSeneschal() {
 		fetched,
 		/** What it has been told, as it keeps it. */
 		commands: new Map<string, Command>(),
-		apps: [] as Array<{ value: string; names: string[] }>,
+		lists: {} as Record<string, List>,
+		offers: [] as Offer[],
 		unavailable: {} as Record<string, Said>,
 		/** How it answers a hello, or an update, instead. */
 		refuse: null as null | {
@@ -101,26 +110,24 @@ export async function fakeSeneschal() {
 		/** How many connections there are, down to those that never got as far as a request. */
 		connections: () => open.size,
 		/** It is connected and has been told all that the panel can do. */
-		ready: () => socket !== undefined && updates.length >= 3,
+		ready: () => socket !== undefined && updates.length >= 4,
 		/** Ask the panel for something, even something that it has not offered. */
-		ask(command: string, args: Record<string, unknown> = {}) {
-			const id = ++lastId;
-			send({
-				id,
-				method: "command.invoke",
-				params: { command, arguments: args },
+		async ask(command: string, args: Record<string, unknown> = {}) {
+			const answer = await request("command.invoke", {
+				command,
+				arguments: args,
 			});
-			return new Promise<Answer>((resolve, reject) => {
-				waiting.set(id, ({ result, error }) => {
-					if (!result) return reject(new Error(error?.message));
-					const declared = seneschal.commands.get(command);
-					problems.push(
-						...schemaProblems("CommandResult", result),
-						...(declared ? saidProblems(declared, result) : []),
-					);
-					resolve(result);
-				});
-			});
+			const declared = seneschal.commands.get(command);
+			if (declared) problems.push(...answerProblems(declared, answer));
+			return answer;
+		},
+		/** Accept what the panel offers. The answer may be any that one of its commands has. */
+		async accept(id: string) {
+			const answer = await request("offer.accept", { id });
+			const commands = [...seneschal.commands.values()];
+			const outcomes = commands.flatMap((c) => c.outcomes ?? []);
+			problems.push(...answerProblems({ id: "an offer", outcomes }, answer));
+			return answer;
 		},
 		/** Tell the panel what its assistant does, if that is for a client like it. */
 		tells(method: string, params: object = {}) {
@@ -151,6 +158,15 @@ export async function fakeSeneschal() {
 	const send = (message: object) =>
 		socket?.write(frame(1, JSON.stringify({ jsonrpc: "2.0", ...message })));
 
+	const request = (method: string, params: object) =>
+		new Promise<Answer>((resolve, reject) => {
+			const id = ++lastId;
+			waiting.set(id, ({ result, error }) =>
+				result ? resolve(result) : reject(new Error(error?.message)),
+			);
+			send({ id, method, params });
+		});
+
 	function hello(id: number | undefined, params: Record<string, unknown>) {
 		hellos.push(params);
 		problems.push(...schemaProblems("Hello", params));
@@ -179,13 +195,16 @@ export async function fakeSeneschal() {
 			problems.push(...commands.flatMap(commandProblems));
 			seneschal.commands = new Map(commands.map((c) => [c.id, c]));
 		} else if (method === "lists.update") {
-			const { app } = params.lists as {
-				app: { values: typeof seneschal.apps };
-			};
-			for (const { value, names } of app.values)
-				if (!names.length || names.some((n) => !n.trim() || n.length > 100))
-					problems.push(`${value} has a name that will not do`);
-			seneschal.apps = app.values;
+			const lists = params.lists as Record<string, List>;
+			problems.push(
+				...Object.values(lists).flatMap(({ values = [] }) =>
+					nameProblems(values),
+				),
+			);
+			// One that is not named stays as it was.
+			seneschal.lists = { ...seneschal.lists, ...lists };
+		} else if (method === "offers.update") {
+			seneschal.offers = params.offers as Offer[];
 		} else {
 			const outcomes = params.outcomes as Record<string, Said>;
 			for (const [id, said] of Object.entries(outcomes))
@@ -252,7 +271,8 @@ export async function fakeSeneschal() {
 			// It knows a panel only while that is connected.
 			socket = undefined;
 			seneschal.commands.clear();
-			seneschal.apps = [];
+			seneschal.lists = {};
+			seneschal.offers = [];
 			seneschal.unavailable = {};
 			updates.length = 0;
 		});

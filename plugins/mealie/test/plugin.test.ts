@@ -147,7 +147,6 @@ describe("Mealie plugin: recipes", () => {
 			ok: true,
 			result: {
 				items: [{ name: "Lentil soup", totalText: "about an hour" }],
-				total: 1,
 			},
 		});
 		const id = (found as { result: { items: Array<{ id: string }> } }).result

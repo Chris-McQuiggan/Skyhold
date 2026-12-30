@@ -10,6 +10,8 @@ satellite. No release waits for them (design 12).
 
 - Seneschal beside a Home Assistant whose voice assistant works from a satellite in the panel's room.
 - The hub with a web app such as YouTube, something to play music from, and a doorbell.
+- Mealie with a dozen recipes or more, of which some have words in common ("pie") and one has times in its steps.
+  Something is planned for today's dinner.
 - A speaker in the room that Home Assistant controls, besides the hub.
 - A second person, for V2.3 and V4.2.
 
@@ -82,10 +84,26 @@ satellite. No release waits for them (design 12).
       no words. Turn it on again.
 - [ ] **V5.9** Turn Seneschal off. The Assistant element says that it cannot be reached. Turn it on again.
 
-## 6. A day of use
+## 6. Cooking
 
-- [ ] **V6.1** After a day, **Health** has been good throughout, and the log names nothing that anyone said.
-- [ ] **V6.2** Note what people said that was not understood, or that did something else.
+- [ ] **V6.1** "Open the pie recipe", or whatever several of yours have in common: they are on the screen, and you
+      are asked which. "The second one" opens it. Then ask for one by its whole name: it opens at once.
+- [ ] **V6.2** "What's for dinner?" opens what is planned for today, at the planned servings.
+- [ ] **V6.3** "Start cooking", "next step", "go back a step", "go to step three". The panel follows as the assistant
+      begins to read the step. Amounts and temperatures are said in full, such as "one and a half tablespoons".
+- [ ] **V6.4** Change the servings on the panel, then ask "how much butter do I need?" for something in the
+      recipe. You hear the amount that is on the screen.
+- [ ] **V6.5** At a step with a time, "start the timer". It runs in the dock. When it rings, "stop" ends it, and
+      the recipe is still at its step.
+- [ ] **V6.6** With the display off in the middle of a recipe, "next step" wakes it on that step.
+- [ ] **V6.7** "What can I make with …?", with something that you have. What is listed has it. Open one by name.
+- [ ] **V6.8** "Show me the shopping list" opens the Lists app on it.
+- [ ] **V6.9** Cook a whole recipe without touching the panel. Note what was misheard, and what you missed.
+
+## 7. A day of use
+
+- [ ] **V7.1** After a day, **Health** has been good throughout, and the log names nothing that anyone said.
+- [ ] **V7.2** Note what people said that was not understood, or that did something else.
 
 ## Problems found
 

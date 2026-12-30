@@ -89,6 +89,17 @@ export class CapabilityStore {
 			: undefined;
 	}
 
+	/**
+	 * Of a capability that shows its providers side by side, what an app shows: the entries of the
+	 * instances it takes it from, or all but the restricted ones.
+	 */
+	shownEntries(capability: string, sources?: string[]): CapabilityEntry[] {
+		const ids = sources ?? [...(this.entries.get(capability)?.keys() ?? [])];
+		return ids.flatMap((id) =>
+			sources || !this.restricted(id) ? (this.entry(capability, id) ?? []) : [],
+		);
+	}
+
 	/** Every provider's entry whose ids may be used (`isReachable`), not only the selected one. */
 	reachableEntries(capability: string): CapabilityEntry[] {
 		return [...(this.entries.get(capability)?.values() ?? [])].filter((e) =>
