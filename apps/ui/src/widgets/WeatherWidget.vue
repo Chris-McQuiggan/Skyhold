@@ -326,29 +326,40 @@ const { dragPx, dragging, down, move, end, click } = useSwipe(viewport, {
 .weather__viewport--moving .weather__page {
 	transition: transform var(--sky-motion-medium) var(--sky-ease);
 }
-/* Dots in a thin row; what can be pressed reaches up over the page, which has no controls. */
+/*
+ * Dots in the middle of a thin row; what can be pressed reaches up over the page, which has no
+ * controls. In a narrow widget the age moves the dots aside.
+ */
 .weather__nav {
+	container-type: inline-size;
 	position: relative;
+	display: grid;
 	flex: none;
+	grid-template: 100% / minmax(0, 1fr) minmax(var(--sky-hit-min), 128px) minmax(
+			max-content,
+			1fr
+		);
+	align-items: end;
 	block-size: 20px;
 }
 .weather__nav .weather__age {
-	position: absolute;
-	inset-block-end: 0;
-	inset-inline-end: var(--sky-space-2);
+	grid-area: 1 / 3;
+	box-sizing: border-box;
+	max-inline-size: calc(100cqi - var(--sky-hit-min));
+	padding-inline: var(--sky-space-2);
+	overflow-x: clip;
 	line-height: 1;
+	text-align: end;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 .weather__flip {
-	position: absolute;
-	inset-block-end: 0;
-	inset-inline: 0;
 	display: flex;
+	grid-area: 1 / 2;
 	align-items: flex-end;
 	justify-content: center;
 	gap: 12px;
-	inline-size: 128px;
 	block-size: var(--sky-hit-min);
-	margin-inline: auto;
 	padding: 0 0 3px;
 	border: 0;
 	background: none;
