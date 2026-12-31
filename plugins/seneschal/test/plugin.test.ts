@@ -1376,6 +1376,18 @@ describe("alarms and reminders (ADR-051)", () => {
 		expect(JSON.stringify(logged)).not.toContain("Private");
 	});
 
+	it("leaves out what is of a kind it does not know", async () => {
+		const { core, seneschal, says } = await reminded();
+		const lights = { ...bins, id: "lights", kind: "future" };
+		says({ ...COMING, reminders: [lights, wake] });
+		await until(() => expect(entry(core)).toBeDefined());
+		expect(entry(core)!.data.coming.map(({ id }) => id)).toEqual([
+			"seneschal/wake",
+		]);
+		// The schema that this knows has no such kind.
+		expect(seneschal.problems.splice(0)).toHaveLength(1);
+	});
+
 	it("asks Seneschal for what somebody does on the panel", async () => {
 		const { core, seneschal, says } = await reminded();
 		says(COMING, { reminders: [cat] });

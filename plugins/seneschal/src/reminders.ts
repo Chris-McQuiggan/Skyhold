@@ -6,10 +6,12 @@
 import {
 	JSON_RPC_ERRORS,
 	PluginError,
+	REMINDER_KINDS,
 	REMINDER_PROBLEMS,
 	type PluginDefinition,
 	type ReminderCommandArgs,
 	type ReminderCommandId,
+	type ReminderKind,
 	type ReminderProblem,
 	type ReminderRoom,
 	type RemindersState,
@@ -38,7 +40,8 @@ interface Coming {
 	zone?: string;
 	reminders?: Array<{
 		id: string;
-		kind: "alarm" | "reminder";
+		/** A newer Seneschal may keep things of kinds that the hub does not know. */
+		kind: string;
 		text?: string;
 		at: string;
 		person?: string | null;
@@ -48,6 +51,9 @@ interface Coming {
 	}>;
 	rooms?: Array<Named & { alarms?: boolean }>;
 }
+
+const isKnown = (kind: string) =>
+	(REMINDER_KINDS as readonly string[]).includes(kind);
 
 /** Someone may have been added to Seneschal, or taken away, since they were last asked for. */
 const PEOPLE_FOR_MS = 10 * 60_000;
@@ -107,7 +113,10 @@ export class Reminders {
 		this.away = coming.state === "away";
 		// While it is away it says nothing of them, and what it said before stays.
 		if (!this.away) {
-			this.coming = coming;
+			this.coming = {
+				...coming,
+				reminders: coming.reminders?.filter(({ kind }) => isKnown(kind)),
+			};
 			this.known = coming.state === "ok" ? this.now() : 0;
 		}
 		if (coming.state === "ok") void this.askForPeople();
@@ -163,7 +172,7 @@ export class Reminders {
 			answered: due.answered ?? [],
 			coming: (coming.reminders ?? []).map((one) => ({
 				id: one.id,
-				kind: one.kind,
+				kind: one.kind as ReminderKind,
 				...(one.text ? { text: one.text } : {}),
 				at: one.at,
 				...(one.person ? { person: one.person } : {}),
