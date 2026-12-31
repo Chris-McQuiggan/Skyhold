@@ -113,6 +113,11 @@ export interface WidgetType {
 	/** Capabilities the widget needs. With no provider for one of them, the element is hidden. */
 	requires: CapabilityId[];
 	/**
+	 * The app is offered only while there is data for it, not already when something that could provide
+	 * it is set up.
+	 */
+	needsData?: boolean;
+	/**
 	 * Capabilities the widget uses when they are there and can do without (ADR-029). A
 	 * configured widget may map them like required ones.
 	 */
@@ -331,6 +336,19 @@ export const BUILTIN_WIDGET_TYPES: readonly WidgetType[] = [
 				rotate: { kind: "toggle", default: true },
 				rotateSec: { kind: "integer", min: 5, max: 300, default: 15 },
 			},
+		}),
+	}),
+	// The assistant's alarms and reminders (design 8.6).
+	t1("reminders", {
+		icon: "alarm",
+		requires: ["reminders"],
+		// An assistant may keep none, or not for this hub.
+		needsData: true,
+		launchable: true,
+		element: element(["adult", "shared"], {
+			minHeightPx: 200,
+			// It shows as many as fit, and the app the rest.
+			scroll: "unsupported",
 		}),
 	}),
 	// The providers' cameras as refreshed stills (design 8.5).

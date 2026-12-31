@@ -6,6 +6,12 @@
 	"waiting": "{count} weitere wartet | {count} weitere warten",
 	"at": "{title} · {time}",
 	"cameraLoading": "Kamera wird geladen …",
+	"reminder": {
+		"done": "Erledigt",
+		"again": "In 10 Minuten",
+		"forPerson": "Für {person}",
+		"failed": "Das hat nicht geklappt. Bitte erneut versuchen."
+	},
 	"center": {
 		"title": "Benachrichtigungen",
 		"none": "Keine Benachrichtigungen",

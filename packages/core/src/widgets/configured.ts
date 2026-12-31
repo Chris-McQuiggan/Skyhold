@@ -314,13 +314,17 @@ export class ConfiguredWidgets {
 		if (!w || !type?.launchable) return false;
 		if (showUnprovided) return true;
 		const instances = this.instances();
+		const published = this.state.get("plugins.providers") ?? {};
 		return type.requires.every((capability) => {
 			const m = w.sources[capability];
+			const having = published[capability] ?? [];
 			if (!m || m.mode === "default" || !m.instances.length)
-				return this.providers(capability).some(
+				return (type.needsData ? having : this.providers(capability)).some(
 					(i) => !this.capabilities.isRestricted(i),
 				);
-			return m.instances.some((i) => !!instances[i]);
+			return m.instances.some((i) =>
+				type.needsData ? having.includes(i) : !!instances[i],
+			);
 		});
 	}
 

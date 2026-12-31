@@ -2,7 +2,8 @@
  * Seneschal plugin (docs/plugins/seneschal.md): makes the panel one of Seneschal's displays, so
  * that people can ask it for things by voice (ADR-047). It offers what voice may do here and
  * carries out each request with the hub's own commands, on the hub's voice channel. It tells the hub
- * who answers where the panel is, what they do, and what was heard and is said.
+ * who answers where the panel is, what they do, and what was heard and is said; and which alarms and
+ * reminders there are, with what somebody at the panel does about them (ADR-051).
  */
 import {
 	hubReasons,
@@ -14,7 +15,7 @@ import {
 } from "@skyhold/sdk";
 import { own, refused, type Answer, type Panel } from "./action";
 import { acceptOffer, ACTIONS } from "./actions";
-import { lookup, probe } from "./admin";
+import { lookup, peopleOf, probe } from "./admin";
 import { ownedBy } from "./apps";
 import {
 	Connection,
@@ -23,6 +24,7 @@ import {
 	type Times,
 } from "./connection";
 import { Presence } from "./presence";
+import { reminderCommands, Reminders } from "./reminders";
 import { parseSettings, type Settings } from "./settings";
 import { fetchFrom, helloFrom, VERSION } from "./surface";
 import { reason } from "./text";
@@ -35,12 +37,13 @@ const MAX_PICTURE_BYTES = 1024 * 1024;
 const PICTURE_MAX_AGE = 30 * 86_400;
 
 /**
- * It shows who answers and makes way for them with its sound. The words it asks for only while the hub
+ * It shows who answers, and alarms and reminders, and makes way for them with its sound. The words it asks for only while the hub
  * shows them: Seneschal sends none otherwise.
  */
 const shownWith = (state: VoiceState) => [
 	"avatar",
 	"media",
+	"reminders",
 	...(state.words ? ["captions"] : []),
 ];
 
@@ -65,6 +68,17 @@ export function createSeneschalPlugin(
 			publish: (now) => ctx.publish("assistant.presence", now),
 			words: (words) => ctx.voice.words(words),
 		});
+		const reminders = new Reminders({
+			publish: (now) => ctx.publish("reminders", now),
+			away: (away) =>
+				away
+					? ctx.health("degraded", reason("remindersAway"), undefined, [
+							"reminders",
+						])
+					: ctx.health("ok"),
+			people: async () =>
+				(await peopleOf(settings, token)).map(({ name }) => name),
+		});
 		// Paired, so the panel has an assistant, also while that cannot be reached.
 		presence.quiet();
 		picture = createPictures(settings, token, (ref) => presence.pathOf(ref));
@@ -85,8 +99,15 @@ export function createSeneschalPlugin(
 					() => state,
 					times.answerWithinMs,
 				),
-				notice: (method, params) => presence.receive(method, params),
-				gone: () => presence.quiet(),
+				well: () => ctx.health("ok"),
+				notice: (method, params) => {
+					presence.receive(method, params);
+					reminders.receive(method, params);
+				},
+				gone: () => {
+					presence.quiet();
+					reminders.gone();
+				},
 			});
 			void connection.connect();
 		});
@@ -95,9 +116,13 @@ export function createSeneschalPlugin(
 	return {
 		pluginId: PLUGIN_ID,
 		version: VERSION,
-		provides: ["assistant.presence"],
+		provides: ["assistant.presence", "reminders"],
 		kinds: ["voice"],
 		media: (request) => picture(request),
+		commands: reminderCommands(async (method, params) => {
+			if (!connection) throw new Error("Seneschal is not connected");
+			return connection.request(method, params);
+		}),
 		start,
 		stop: () => connection?.stop(),
 		probe,

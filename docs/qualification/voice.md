@@ -150,10 +150,28 @@ The hub has the Home Assistant plugin, and Seneschal knows the panel's satellite
 - [ ] **V8.9** Choose **This hub** while a timer runs. It goes on. A timer that is set by voice is now only on the
       satellite. Choose **Automatic** again.
 
-## 9. A day of use
+## 9. Alarms and reminders
 
-- [ ] **V9.1** After a day, **Health** has been good throughout, and the log names nothing that anyone said.
-- [ ] **V9.2** Note what people said that was not understood, or that did something else.
+Seneschal has a calendar for them, and its **Display clients** page lets the panel show and change them.
+
+- [ ] **V9.1** "Remind me to take the bins out in two minutes", then let the display turn off. As the reminder is said,
+      the display comes on with it, and it can be read from about 3 m. Tap **Done**. It is not said again.
+- [ ] **V9.2** The same, and answer by voice: it goes from the panel. The same, and tap **In 10 minutes**: it is said
+      again then.
+- [ ] **V9.3** Leave one unanswered. It is in the notification centre, and counted on **Apps**.
+- [ ] **V9.4** Turn the satellite off before one is due. The panel chimes for it, also when the display was off.
+- [ ] **V9.5** In the **Reminders** app, set one for tomorrow. Note how many touches it took and what was in the way. Ask
+      "what reminders do I have?" and look in the calendar on a phone: it is in both.
+- [ ] **V9.6** Set an alarm for every weekday on the panel. Change only its next time, by voice. The panel shows both
+      times right. Remove it on the phone, and it goes from the panel.
+- [ ] **V9.7** Let an alarm ring. Both the panel and the satellite do. **Snooze** makes both quiet, and both ring again after ten minutes. **Stop** ends it.
+- [ ] **V9.8** Turn Seneschal off. The app says how old its list is, and nothing can be changed. An alarm in its last
+      minute rings all the same.
+
+## 10. A day of use
+
+- [ ] **V10.1** After a day, **Health** has been good throughout, and the log names nothing that anyone said.
+- [ ] **V10.2** Note what people said that was not understood, or that did something else.
 
 ## Problems found
 

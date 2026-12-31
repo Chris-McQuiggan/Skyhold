@@ -40,6 +40,13 @@ const CHECKED: Record<string, string> = {
 	"lists.update": "ListsUpdate",
 	"offers.update": "OffersUpdate",
 };
+/** What somebody at the panel may ask it for: the schema. */
+const REQUESTED: Record<string, string> = {
+	"reminders.answer": "ReminderAnswer",
+	"reminders.add": "ReminderAdd",
+	"reminders.change": "ReminderChange",
+	"reminders.cancel": "ReminderCancel",
+};
 /** What it tells a client by itself: the schema, and who is told. */
 const TOLD: Record<string, [schema: string, ...to: string[]]> = {
 	"assistant.character": ["CharacterInfo", "avatar", "captions"],
@@ -48,6 +55,8 @@ const TOLD: Record<string, [schema: string, ...to: string[]]> = {
 	"assistant.heard": ["AssistantHeard", "captions"],
 	"assistant.reply": ["AssistantReply", "captions"],
 	"display.place": ["Place", "display"],
+	"reminders.coming": ["RemindersComing", "reminders"],
+	"reminders.due": ["RemindersDue", "reminders"],
 };
 interface Offer {
 	id: string;
@@ -107,6 +116,10 @@ export async function fakeSeneschal() {
 			data?: Record<string, unknown>;
 		},
 		refuseUpdate: null as null | { code: number; message: string },
+		/** What it was asked to do about alarms and reminders, and what comes of that. */
+		requested: [] as Array<[string, object]>,
+		result: { done: true } as object,
+		refuseRequest: null as null | { code: number; message: string },
 		/** What it answers instead of agreeing to a WebSocket. */
 		status: null as null | string,
 		place: {
@@ -240,6 +253,13 @@ export async function fakeSeneschal() {
 		const { id, method, params = {} } = message;
 		if (method === undefined) return waiting.get(id!)?.(message);
 		if (method === "hello") return hello(id, params);
+		if (REQUESTED[method]) {
+			problems.push(...schemaProblems(REQUESTED[method], params));
+			seneschal.requested.push([method, params]);
+			const { refuseRequest: error, result } = seneschal;
+			problems.push(...schemaProblems("ReminderResult", result));
+			return send(error ? { id, error } : { id, result });
+		}
 		if (!CHECKED[method]) return problems.push(`It was sent ${method}`);
 		if (seneschal.refuseUpdate)
 			return send({ id, error: seneschal.refuseUpdate });

@@ -80,6 +80,7 @@ import {
 } from "./services/hub-player";
 import { PinService, type PinDocument } from "./services/pin";
 import { PhotosService, type PhotosDocument } from "./services/photos";
+import { RemindersService, type RemindersDocument } from "./services/reminders";
 import { TimerService, type TimersDocument } from "./services/timers";
 import { CapabilityStore } from "./plugins/capability-store";
 import { MediaService } from "./plugins/media";
@@ -212,6 +213,17 @@ const NOTIFICATIONS_DOC: DocumentType<NotificationHistoryDocument> = {
 		Array.isArray((v as NotificationHistoryDocument).items),
 };
 
+/** Which due reminders have been shown (ADR-051). Like the history, it is left out of backups. */
+const REMINDERS_DOC: DocumentType<RemindersDocument> = {
+	key: "reminders",
+	version: 1,
+	migrations: {},
+	isValid: (v): v is RemindersDocument =>
+		!!v &&
+		typeof v === "object" &&
+		Array.isArray((v as RemindersDocument).over),
+};
+
 /**
  * The update this hub skipped (ADR-045). It is about the version installed here, so like
  * `AUDIO_DOC` it is left out of `DOCUMENT_VERSIONS` and of backups.
@@ -319,6 +331,7 @@ export class Core {
 	/** Configured widgets and source mapping (ADR-029). */
 	readonly configuredWidgets: ConfiguredWidgets;
 	readonly lists: ListsService;
+	private readonly reminders: RemindersService;
 	readonly suggestions: TimerSuggestions;
 	private readonly listedTimers: ListedTimers;
 	private readonly timerSource: TimerSource;
@@ -498,6 +511,18 @@ export class Core {
 			this.log.child("lists"),
 		);
 		this.lists.registerCommands(this.commands);
+		this.reminders = new RemindersService({
+			state: this.state,
+			events: this.events,
+			log: this.log.child("reminders"),
+			now,
+			plugins: this.plugins,
+			capabilities: this.capabilities,
+			notifications: this.notifications,
+			chime: this.chime,
+			wake: () => this.wakeForAlert(),
+		});
+		this.reminders.registerCommands(this.commands);
 		this.listedTimers = new ListedTimers({
 			state: this.state,
 			clock: this.clock,
@@ -721,6 +746,7 @@ export class Core {
 		);
 		this.load(AUDIO_DOC, (v) => this.audioOutput.restore(v));
 		this.load(NOTIFICATIONS_DOC, (v) => this.notifications.restore(v));
+		this.load(REMINDERS_DOC, (v) => this.reminders.restore(v));
 		this.load(SKIPPED_UPDATE_DOC, (v) => this.system.restore(v));
 		// Timers that finished before a restart still need their alarm.
 		for (const t of this.timers.list())
@@ -742,6 +768,7 @@ export class Core {
 		this.notifications.setPersistence((v) =>
 			this.persist(NOTIFICATIONS_DOC, v),
 		);
+		this.reminders.setPersistence((v) => this.persist(REMINDERS_DOC, v));
 		this.system.setPersistence((v) => this.persist(SKIPPED_UPDATE_DOC, v));
 		this.settings.setPersistence((v) => this.persist(SETTINGS_DOC, v));
 		this.widgets.setPersistence((v) => this.persist(WIDGETS_DOC, v));
@@ -752,6 +779,7 @@ export class Core {
 		this.idle.start();
 		this.watchdog.start();
 		this.timerSource.start();
+		this.reminders.start();
 		void this.audioOutput.refresh();
 		this.health.report("core", "core", "ok");
 		this.log.info("Core started", { instanceId: this.instanceId });
@@ -789,6 +817,7 @@ export class Core {
 		this.assistant.dispose();
 		this.loudness.dispose();
 		this.alarmRinger.dispose();
+		this.reminders.dispose();
 		this.chime.dispose();
 		this.clock.clearTimeout(this.outputTimer);
 		this.notifications.dispose();
@@ -967,6 +996,14 @@ export class Core {
 			this.nowPlayingClear.observePlayer(id, item, playing);
 	}
 
+	private wakeForAlert(): void {
+		void this.commands.invoke(
+			"display.wake",
+			{},
+			{ channel: "ui", source: "core:notifications" },
+		);
+	}
+
 	/**
 	 * An alarm or interrupt turns the display on (design 4.4, qualification check 8.10): a doorbell
 	 * or a finished timer must be seen, whatever turned the display off. A ring again of one
@@ -975,12 +1012,7 @@ export class Core {
 	 * sound may go with its picture (ADR-044).
 	 */
 	private wireAlertWake(): void {
-		const wake = () =>
-			void this.commands.invoke(
-				"display.wake",
-				{},
-				{ channel: "ui", source: "core:notifications" },
-			);
+		const wake = () => this.wakeForAlert();
 		const alert = (e: { data: unknown }) => {
 			const urgency = (e.data as { urgency?: string }).urgency;
 			if (urgency === "alarm" || urgency === "interrupt") wake();

@@ -13,6 +13,7 @@ import ClockWidget from "./ClockWidget.vue";
 import StatusStrip from "./StatusStrip.vue";
 import LightsWidget from "./lights/LightsWidget.vue";
 import ListsWidget from "./lists/ListsWidget.vue";
+import RemindersWidget from "./reminders/RemindersWidget.vue";
 import CamerasWidget from "./cameras/CamerasWidget.vue";
 import NowPlayingWidget from "./music/NowPlayingWidget.vue";
 
@@ -47,6 +48,7 @@ const COMPONENTS: Record<string, Component> = {
 	"now-playing": NowPlayingWidget,
 	music: MusicWidget,
 	lists: ListsWidget,
+	reminders: RemindersWidget,
 	lights: LightsWidget,
 	cameras: CamerasWidget,
 	recipes: RecipeWidget,
@@ -66,5 +68,6 @@ export function componentFor(type: string): Component {
 export const OPENS_FULL_WIDGET: Record<string, string> = {
 	agenda: "agenda",
 	lists: "lists",
+	reminders: "reminders",
 	cameras: "cameras",
 };

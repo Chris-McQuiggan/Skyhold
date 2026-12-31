@@ -126,6 +126,8 @@ export interface StatePaths {
 		Record<string, CapabilityEntry> | undefined;
 	"timers.items": Record<string, Timer>;
 	"timers.recent": RecentTimer[];
+	/** The ids of the timers that are alarms of the assistant's (ADR-051). */
+	"timers.alarms": string[];
 	"timers.suggestions": Record<string, TimerSuggestion>;
 	/** Where the timers are kept, and why (ADR-049). */
 	"timers.source": TimerSourceView;

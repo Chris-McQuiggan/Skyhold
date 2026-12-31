@@ -6,6 +6,12 @@
 	"waiting": "{count} more waiting | {count} more waiting",
 	"at": "{title} · {time}",
 	"cameraLoading": "Camera loading…",
+	"reminder": {
+		"done": "Done",
+		"again": "In 10 minutes",
+		"forPerson": "For {person}",
+		"failed": "That did not go through. Try again."
+	},
 	"center": {
 		"title": "Notifications",
 		"none": "No notifications",

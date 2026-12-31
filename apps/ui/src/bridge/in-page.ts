@@ -15,12 +15,14 @@ import { fakeAssistantPlugin } from "../dev/fake-assistant";
 import { fakeLightsPlugin } from "../dev/fake-lights";
 import { fakeListsPlugin } from "../dev/fake-lists";
 import { fakeRecipesPlugin } from "../dev/fake-recipes";
+import { fakeRemindersPlugin } from "../dev/fake-reminders";
 
 const FAKES = {
 	"dev-assistant": () => fakeAssistantPlugin(),
 	"dev-lights": () => fakeLightsPlugin(),
 	"dev-lists": () => fakeListsPlugin(),
 	"dev-recipes": () => fakeRecipesPlugin(),
+	"dev-reminders": () => fakeRemindersPlugin(),
 };
 
 export function createInPageCore(): BridgeClient {

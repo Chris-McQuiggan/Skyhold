@@ -20,6 +20,7 @@ import { useCoreState, useInvoke } from "../bridge/useCore";
 import { useSettings } from "../settings";
 import { formatTime } from "../time";
 import CameraStill from "./CameraStill.vue";
+import { useReminderNotice } from "./reminderNotice";
 
 const props = withDefaults(
 	defineProps<{ dockTopPx: number; canvasHeightPx?: number }>(),
@@ -28,6 +29,7 @@ const props = withDefaults(
 const { t } = useI18n();
 const invoke = useInvoke();
 const settings = useSettings();
+const { when, whom, label, act } = useReminderNotice();
 const wiping = useCoreState<unknown>("display.wipe", null);
 const presented = useCoreState<PresentedNotifications>(
 	"notifications.presented",
@@ -122,8 +124,6 @@ const time = (ms: number) =>
 	);
 const dismiss = (n: ActiveNotification) =>
 	invoke("notify.dismiss", { id: n.id });
-const act = (n: ActiveNotification, actionId: string) =>
-	invoke("notify.act", { id: n.id, actionId });
 </script>
 
 <template>
@@ -212,6 +212,7 @@ const act = (n: ActiveNotification, actionId: string) =>
 				<div class="card__text">
 					<strong>{{ titleOf(n) }}</strong>
 					<span v-if="n.body" class="card__body">{{ n.body }}</span>
+					<span v-if="whom(n)" class="card__body">{{ whom(n) }}</span>
 					<img
 						v-if="pictures[n.id]"
 						class="card__picture"
@@ -229,12 +230,14 @@ const act = (n: ActiveNotification, actionId: string) =>
 						<SkyButton
 							v-for="a in n.actions ?? []"
 							:key="a.id"
-							:label="a.label"
+							:label="label(n, a)"
 							@click="act(n, a.id)"
 						/>
 					</div>
 				</div>
-				<time class="card__time">{{ time(n.raisedAt) }}</time>
+				<time class="card__time">{{
+					n.reminder ? when(n) : time(n.raisedAt)
+				}}</time>
 				<!-- Timer alarms have their own takeover, so every card dismisses the same way: a media
 				     stop square here read as "stop playback". -->
 				<SkyButton

@@ -91,6 +91,10 @@ export interface PluginContext {
 	settings: Record<string, unknown>;
 	credentials: Record<string, string>;
 	dataDir: string;
+	/**
+	 * What it has for a capability; null when it has nothing any more, as if it had never published:
+	 * nobody is to see what it had.
+	 */
 	publish(capability: string, data: unknown): void;
 	/**
 	 * Its health, with why (ADR-043): a {@link HealthReason} (`hubReasons`, `healthReason`), a

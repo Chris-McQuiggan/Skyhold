@@ -223,6 +223,11 @@ describe("v1 exposure table (design 4.1)", () => {
 		"lists.check": ["ui"],
 		"lists.uncheck": ["ui"],
 		"lists.remove": ["ui"],
+		"reminders.add": ["ui"],
+		"reminders.change": ["ui"],
+		"reminders.cancel": ["ui"],
+		"reminders.done": ["ui"],
+		"reminders.again": ["ui"],
 	};
 
 	it("registers implemented commands with exactly the approved exposure, and nothing else beyond ui", () => {

@@ -419,8 +419,10 @@ an explicitly allowlisted MQTT client.
 
 **Reminders.** A reminder from the voice assistant that is due is a notice with **Done** and **In 10
 minutes** ([ADR-051](adr/ADR-051-alarms-and-reminders-from-the-assistant.md), section 8.6). It turns the
-display on, which other notices do not. When nobody answers it, it goes to the notification center like any
-notice.
+display on, which other notices do not, and chimes once at the **Notifications** volume where nothing says it
+aloud. In a quiet time of the room, or when it was missed while the assistant was away, it does neither. It shows
+the time that it was for, and whom. Dismissing it is the same as **Done**. When somebody answers it by voice or on
+another display, it goes by itself. When nobody does, it goes to the notification center like any notice.
 
 **Camera content is time-critical.** For a doorbell, seeing who is there quickly matters more
 than picture quality, so camera content loads progressively and never waits on a slower step:
@@ -463,6 +465,9 @@ voice and on the panel are the same ones, and are changed and stopped from eithe
 chooses on the admin remote. **Automatic**, the default, is the satellite's list while a voice assistant is set
 up, and this hub otherwise. The hub counts and rings for its timers by itself whatever the source, so they
 carry on while Home Assistant is away.
+
+**Alarms.** An alarm that the voice assistant keeps (section 8.6) rings as a timer on that list. Such a timer
+offers **Snooze**, for ten minutes, in place of one more minute.
 
 **Alarm sounds.** Skyhold ships six timer sounds, synthesised in-house so no sound file is
 bundled: the default beeps, **Chime**, **Marimba**, **Kitchen bell**, **Cuckoo** and **Fanfare**. A
@@ -1114,8 +1119,8 @@ is vx.
 
 Alarms and reminders, set by voice, on the panel or on a phone, in a place of their own beside the calendars
 ([ADR-051](adr/ADR-051-alarms-and-reminders-from-the-assistant.md)). They bind to the provider-neutral
-`reminders` capability. The first provider is the voice assistant's plugin, and without one there is neither the app
-nor the element.
+`reminders` capability. The first provider is the voice assistant's plugin. The app and the element are offered
+only while the assistant keeps them for this hub.
 
 ```text
 +--------------------------------------------+
@@ -1137,12 +1142,15 @@ nor the element.
 
 - **What it shows:** every alarm and reminder once, at its next time, under today, tomorrow or its day. An alarm has a
   bell beside it. Those of this room are marked.
-- **Adding one:** what it is, the time, the day or the days of the week, the room, and for whom. It starts with this
-  room, the next full hour, and nobody in particular.
+- **Adding one:** what it is, the time, the day or the days of the week, the rooms, and for whom. It starts with this
+  room, the next full hour, and nobody in particular. The time is typed without a colon, "730" for 7:30. An alarm can
+  only be set for a room that has something to ring it.
 - **Changing and cancelling:** a tap opens it with the same fields. One that repeats asks whether only the next time is
-  meant, or every time.
+  meant, or every time. A change of its days is for every time.
 - **Element:** the next ones, as many as fit. A tap opens the app.
 - **The assistant away:** what is known stays, marked with its age, and cannot be changed.
+- **Only to look at:** the assistant's administrator may let the panel only show them. The app then says that they are
+  changed by voice or on a phone, and a notice has no buttons but the one that closes it.
 
 ## 9. Fail-soft and health
 

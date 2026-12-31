@@ -16,15 +16,13 @@ import { SkyButton, SkyDialog, SkyIcon } from "@skyhold/ui-kit";
 import { computed, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useCoreState, useInvoke } from "../bridge/useCore";
-import { useSettings } from "../settings";
-import { formatShortDate, formatTime, useNow } from "../time";
+import { useReminderNotice } from "./reminderNotice";
 
 const props = defineProps<{ open: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 const { t } = useI18n();
 const invoke = useInvoke();
-const settings = useSettings();
-const now = useNow();
+const { when, whom } = useReminderNotice();
 const active = useCoreState<ActiveNotification[]>("notifications.active", []);
 const history = useCoreState<NotificationHistory>("notifications.history", {
 	items: [],
@@ -60,20 +58,6 @@ function titleOf(n: Entry): string {
 	if (n.key === "core:lag" && n.source === "core:watchdog")
 		return t("notifications.coreSlow");
 	return n.title;
-}
-/** Today's as a time; earlier ones with their day. */
-function when(ms: number): string {
-	const instant = Temporal.Instant.fromEpochMilliseconds(ms);
-	const { locale, timeZone } = settings.value;
-	const time = formatTime(instant, locale, timeZone);
-	const day = (i: Temporal.Instant) =>
-		i.toZonedDateTimeISO(timeZone).toPlainDate();
-	return Temporal.PlainDate.compare(day(instant), day(now.value)) === 0
-		? time
-		: t("notifications.center.dayTime", {
-				day: formatShortDate(instant, locale, timeZone),
-				time,
-			});
 }
 function status(r: NotificationRecord): string {
 	if (r.unattended)
@@ -114,7 +98,8 @@ const archiveAll = () => invoke("notify.archive", {});
 					<div class="center__text">
 						<strong>{{ titleOf(n) }}</strong>
 						<span v-if="n.body">{{ n.body }}</span>
-						<time>{{ when(n.raisedAt) }}</time>
+						<span v-if="whom(n)">{{ whom(n) }}</span>
+						<time>{{ when(n) }}</time>
 					</div>
 					<SkyButton :label="t('notifications.dismiss')" @click="dismiss(n)" />
 				</li>
@@ -134,8 +119,9 @@ const archiveAll = () => invoke("notify.archive", {});
 					<div class="center__text">
 						<strong>{{ titleOf(r) }}</strong>
 						<span v-if="r.body">{{ r.body }}</span>
+						<span v-if="whom(r)">{{ whom(r) }}</span>
 						<span class="center__meta">
-							<time>{{ when(r.raisedAt) }}</time> · {{ status(r) }}
+							<time>{{ when(r) }}</time> · {{ status(r) }}
 						</span>
 					</div>
 					<SkyButton

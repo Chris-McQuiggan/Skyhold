@@ -17,6 +17,13 @@ const pausePaths = ["M7 4h3v16H7z", "M14 4h3v16h-3z"];
 export const ICONS = {
 	home: ["M3 11 12 4l9 7", "M5 10v10h5v-6h4v6h5V10"],
 	timer: ["M12 8v5l3 2", "M9 2h6", "M12 22a8 8 0 1 0 0-16 8 8 0 0 0 0 16z"],
+	/** An alarm clock: a face with two bells. */
+	alarm: [
+		"M12 9v4l2.5 1.5",
+		"M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16z",
+		"M5 3 2 6",
+		"M19 3l3 3",
+	],
 	clock: clockPaths,
 	idle: clockPaths,
 	history: ["M3 12a9 9 0 1 0 3-6.7", "M3 4v5h5", "M12 8v5l3 2"],

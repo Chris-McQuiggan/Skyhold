@@ -982,7 +982,9 @@ class Supervisor {
 				}
 				const refusedBefore =
 					this.host.capabilities.refusedCapabilities(id).length;
-				this.host.capabilities.update(id, capability, params.data);
+				if (params.data === null)
+					this.host.capabilities.withdraw(id, capability);
+				else this.host.capabilities.update(id, capability, params.data);
 				// Refused data shows the instance as degraded until it sends data that is accepted.
 				if (
 					this.host.capabilities.refusedCapabilities(id).length !==
