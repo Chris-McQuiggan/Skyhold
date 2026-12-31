@@ -230,7 +230,10 @@ test("edits the layout by dragging from the picker, and by tapping an element an
 			.evaluate((el) =>
 				el.closest("[data-band-id]")!.getAttribute("data-band-id"),
 			);
-	const chip = (await page.locator('[data-element="lights"]').boundingBox())!;
+	const lights = page.locator('[data-element="lights"]');
+	// The strip holds more elements than fit.
+	await lights.evaluate((el) => el.scrollIntoView({ inline: "center" }));
+	const chip = (await lights.boundingBox())!;
 	const row = (await page.locator('[data-band-id="agenda"]').boundingBox())!;
 	const x = chip.x + chip.width / 2;
 	await page.mouse.move(x, chip.y + chip.height / 2);

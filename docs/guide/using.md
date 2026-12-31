@@ -70,6 +70,24 @@ If the panel has a [voice assistant](#by-voice), timers that people set by voice
 that you start here. When one is done, the panel and the voice satellite both ring. Stopping one of them stops the
 other, where the satellite allows it. Timers set in another room are not shown.
 
+## Alarms and reminders
+
+If the panel has a [voice assistant](#by-voice) that keeps alarms and reminders, the **Reminders** app shows what is
+coming, by day. An alarm has a bell beside it, and what is for this room has a pin.
+
+- **To add one,** tap **Alarm** or **Reminder**. Type the time without a colon: 7, 3, 0 is 7:30. Choose a day, or **On
+  days of the week**, then the rooms, and for a reminder whom it is for.
+- **To change or remove one,** tap it. One that repeats asks whether you mean only the next time or every time.
+- **When a reminder is due,** the assistant says it, and it is on the screen with **Done** and **In 10 minutes**.
+  Closing it is the same as **Done**. If you answer the assistant instead, it goes by itself. If nobody answers, it is
+  in the notification centre.
+- **When an alarm rings,** **Stop** ends it, and **Snooze** has it ring again in ten minutes.
+
+The list is the same one that you hear when you ask for it, so it does not matter where you set or change something. If
+the assistant cannot be reached, the app says how old the list is, and nothing can be changed until it is back.
+
+You can also have the next ones on the home screen: add **Reminders** under **Settings › Display › Edit layout**.
+
 ## Cooking from a recipe
 
 Open **Recipes**, choose a recipe and tap **Start**. Each step shows the ingredients it
@@ -129,6 +147,7 @@ to the satellite in the room, and then for example:
 | Its volume                          | "Turn it up", "set the volume to 40 percent", "mute", "turn the sound back on"                                                    |
 | A timer or the doorbell that sounds | "Stop", "be quiet"                                                                                                                |
 | Timers                              | "Set a timer for ten minutes", "how long is left on the roast timer?", "add five minutes to the pasta timer", "cancel all timers" |
+| Alarms and reminders                | "Wake me at seven", "remind me to take the bins out at eight", "what reminders do I have?", "cancel my alarm"                     |
 | A recipe                            | "Open the lasagne", "what's for dinner?", "what can I make with leeks?"                                                           |
 | Cooking from it                     | "Start cooking", "next step", "go to step three", "how much butter do I need?", "start the timer"                                 |
 | Music and books                     | "Search the music for Abba", "find books by Jane Austen", "open the second one"                                                   |
@@ -183,7 +202,7 @@ The screen dims, then turns off, after a while without anyone touching it or, wi
 sensor, when nobody is in the room. A touch wakes it, and so do alarms, the doorbell and anything
 starting to play. The touch that wakes it presses nothing, and the screen ignores touches for a
 moment after it comes on, while the panel lights up. A video playing on screen keeps it on, and so
-does an alarm while it sounds. The administrator sets these times on the
+does an alarm while it sounds. A reminder wakes it too, except at a time when the assistant is to be quiet. The administrator sets these times on the
 admin remote.
 
 Next: [Panel settings](settings.md).

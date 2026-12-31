@@ -3,6 +3,7 @@ import type {
 	AssistantPresence,
 	PluginContext,
 	PluginDefinition,
+	RemindersState,
 	VoiceResult,
 	VoiceState,
 } from "@skyhold/sdk";
@@ -243,7 +244,7 @@ describe("what Seneschal is told", () => {
 				protocols: ["0.2"],
 				instance: "kitchen-hub-example",
 				namespace: "skyhold",
-				capabilities: ["display", "avatar", "media", "captions"],
+				capabilities: ["display", "avatar", "media", "reminders", "captions"],
 				software: `Skyhold, plugin ${VERSION}`,
 			},
 		]);
@@ -984,7 +985,9 @@ describe("who answers", () => {
 		);
 		const can = () => seneschal.hellos.at(-1)!.capabilities;
 		core.settings.update({ assistantWords: false });
-		await until(() => expect(can()).toEqual(["display", "avatar", "media"]));
+		await until(() =>
+			expect(can()).toEqual(["display", "avatar", "media", "reminders"]),
+		);
 		await connected(seneschal);
 		seneschal.tells("assistant.state", { state: "thinking" });
 		seneschal.tells("assistant.heard", { turn: 1, text: "A secret" });
@@ -1288,5 +1291,196 @@ describe("with a hub that the test plays", () => {
 			outcome: "skyhold.failed",
 		});
 		expect(JSON.stringify(failing.logged)).toContain("The hub is stopping");
+	});
+});
+
+describe("alarms and reminders (ADR-051)", () => {
+	const HOME = { id: "kitchen", name: "Kitchen", alarms: true };
+	const bins = {
+		id: "bins",
+		kind: "reminder",
+		text: "Take the bins out",
+		at: "2099-01-05T19:00:00+00:00",
+		person: "Private Sam",
+		rooms: [{ id: "loft", name: "Loft" }],
+		repeats: true,
+		days: ["monday"],
+	};
+	const wake = {
+		id: "wake",
+		kind: "alarm",
+		at: "2099-01-06T07:00:00+00:00",
+		rooms: [{ id: "kitchen", name: "Kitchen" }],
+	};
+	const cat = {
+		id: "cat",
+		text: "Private cat",
+		at: "2026-12-31T18:00:00+00:00",
+		aloud: true,
+	};
+	const COMING = {
+		state: "ok",
+		changeable: true,
+		zone: "Europe/London",
+		reminders: [bins, wake],
+		rooms: [HOME, { id: "hall", name: "Hall", alarms: false }],
+	};
+	const entry = (core: Core) =>
+		core.state.get("plugins.capabilities.reminders") as
+			{ data: RemindersState; stale: boolean } | undefined;
+	const notices = (core: Core) =>
+		core.state.get("notifications.presented").notices;
+
+	async function reminded() {
+		const seneschal = await seneschalHere();
+		seneschal.people = [{ id: "p1", name: "Private Sam" }];
+		const hub = await start(seneschal);
+		await connected(seneschal);
+		const says = (coming: object, due: object = {}) => {
+			seneschal.tells("reminders.coming", coming);
+			seneschal.tells("reminders.due", due);
+		};
+		return { seneschal, says, ...hub };
+	}
+
+	it("shows what is due and what is coming, with the rooms and people to choose from", async () => {
+		const { core, says, logged } = await reminded();
+		says(COMING, { reminders: [cat], answered: ["old"] });
+		await until(() => expect(entry(core)?.data.people).toHaveLength(1));
+		expect(entry(core)).toMatchObject({
+			stale: false,
+			data: {
+				changeable: true,
+				timeZone: "Europe/London",
+				due: [{ id: "seneschal/cat", text: "Private cat", aloud: true }],
+				answered: ["seneschal/old"],
+				coming: [
+					{
+						id: "seneschal/bins",
+						person: "Private Sam",
+						rooms: ["seneschal/loft"],
+						repeats: true,
+						days: ["monday"],
+					},
+					{ id: "seneschal/wake", kind: "alarm" },
+				],
+				people: ["Private Sam"],
+			},
+		});
+		expect(entry(core)!.data.rooms).toEqual([
+			{ id: "seneschal/kitchen", name: "Kitchen", alarms: true, here: true },
+			{ id: "seneschal/hall", name: "Hall" },
+			{ id: "seneschal/loft", name: "Loft" },
+		]);
+		expect(notices(core)[0]!.title).toBe("Private cat");
+		expect(JSON.stringify(logged)).not.toContain("Private");
+	});
+
+	it("asks Seneschal for what somebody does on the panel", async () => {
+		const { core, seneschal, says } = await reminded();
+		says(COMING, { reminders: [cat] });
+		await until(() => expect(notices(core)).toHaveLength(1));
+		const ask = (command: string, args: object) =>
+			core.invoke(`reminders.${command}`, args, ui);
+		const at = "2099-01-05T20:00";
+		const rooms = ["seneschal/hall"];
+		await ask("add", { kind: "reminder", text: "Call home", at, rooms });
+		await ask("change", {
+			reminder: "seneschal/bins",
+			every: true,
+			text: "Bins",
+			at,
+			days: ["monday", "friday"],
+			rooms: [],
+			person: "Private Sam",
+		});
+		await ask("cancel", { reminder: "seneschal/bins", every: false });
+		await ask("done", { reminder: "seneschal/cat" });
+		await ask("again", { reminder: "seneschal/cat" });
+		expect(seneschal.requested).toEqual([
+			[
+				"reminders.add",
+				{ kind: "reminder", text: "Call home", at, rooms: ["hall"] },
+			],
+			[
+				"reminders.change",
+				{
+					id: "bins",
+					every: true,
+					text: "Bins",
+					at,
+					days: ["monday", "friday"],
+					rooms: [],
+					person: "Private Sam",
+				},
+			],
+			["reminders.cancel", { id: "bins", every: false }],
+			["reminders.answer", { id: "cat" }],
+			["reminders.answer", { id: "cat", later: true, minutes: 10 }],
+		]);
+	});
+
+	it("says why Seneschal does not do it", async () => {
+		const { core, seneschal, says } = await reminded();
+		says(COMING);
+		await until(() => expect(entry(core)).toBeDefined());
+		const cancel = async () => {
+			const r = await core.invoke(
+				"reminders.cancel",
+				{ reminder: "seneschal/bins" },
+				ui,
+			);
+			return r.status === "failed" ? r.code : r.status;
+		};
+		seneschal.result = { done: false, reason: "gone" };
+		expect(await cancel()).toBe("gone");
+		seneschal.result = { done: false, reason: "no_room" };
+		expect(await cancel()).toBe("no-room");
+		seneschal.result = { done: false, reason: "away" };
+		expect(await cancel()).toBe("unavailable");
+		seneschal.refuseRequest = { code: -32004, message: "not allowed" };
+		expect(await cancel()).toBe("not-allowed");
+		seneschal.drop();
+		await until(() => expect(entry(core)!.stale).toBe(true));
+		expect(await cancel()).toBe("unavailable");
+	});
+
+	it("keeps the list as out of date while the calendar or Seneschal is away", async () => {
+		const { core, seneschal, says, health } = await reminded();
+		says(COMING);
+		await until(() => expect(entry(core)?.stale).toBe(false));
+		const before = entry(core)!.data.updatedAt;
+		seneschal.tells("reminders.coming", { state: "away" });
+		await until(() => expect(entry(core)?.stale).toBe(true));
+		expect(health()).toEqual(["degraded", own("remindersAway")]);
+		expect(entry(core)!.data).toMatchObject({ updatedAt: before });
+		expect(entry(core)!.data.coming).toHaveLength(2);
+		// The assistant itself is there.
+		expect(
+			core.state.get("plugins.capabilities.assistant.presence"),
+		).toMatchObject({ stale: false });
+		says(COMING);
+		await until(() => expect(entry(core)?.stale).toBe(false));
+		expect(health()).toEqual(["ok", undefined]);
+		seneschal.drop();
+		await until(() => expect(entry(core)?.stale).toBe(true));
+		await connected(seneschal);
+		expect(entry(core)!.data.coming).toHaveLength(2);
+	});
+
+	it("shows nothing of them where they are not set up or not allowed", async () => {
+		const { core, seneschal, says, health } = await reminded();
+		seneschal.tells("reminders.coming", { state: "not_set_up" });
+		await wait(30);
+		expect(entry(core)).toBeUndefined();
+		says(COMING, { reminders: [cat] });
+		await until(() => expect(notices(core)).toHaveLength(1));
+		const offered = () => Object.keys(listed(seneschal, "app"));
+		await until(() => expect(offered()).toContain("reminders"));
+		seneschal.tells("reminders.coming", { state: "not_allowed" });
+		await until(() => expect(entry(core)).toBeUndefined());
+		await until(() => expect(offered()).not.toContain("reminders"));
+		expect(notices(core)).toEqual([]);
+		expect(health()).toEqual(["ok", undefined]);
 	});
 });

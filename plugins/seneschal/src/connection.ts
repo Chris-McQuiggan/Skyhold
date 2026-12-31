@@ -122,6 +122,8 @@ export interface ConnectionOptions {
 	) => Promise<Answer>;
 	/** Carry out what was offered. */
 	accept: (offer: string) => Promise<Answer>;
+	/** It is connected: say how it is. */
+	well: () => void;
 	/** Seneschal says something that needs no answer. */
 	notice: (method: string, params: Record<string, unknown>) => void;
 	/** The connection is gone, and with it whatever was going on. */
@@ -186,7 +188,7 @@ export class Connection {
 			seq: 0,
 			told: new Map(),
 		};
-		ctx.health("ok");
+		this.o.well();
 		ctx.log("info", "Connected to Seneschal", {
 			version: String(surface.welcome.core).slice(0, 40),
 		});
@@ -204,6 +206,12 @@ export class Connection {
 		}
 		this.changed = true;
 		if (!this.telling) void this.tellAll();
+	}
+
+	/** Ask Seneschal for something, as somebody at the panel wants it. */
+	async request(method: string, params: object): Promise<unknown> {
+		if (!this.session) throw new Error("Seneschal is not connected");
+		return this.session.surface.request(method, params);
 	}
 
 	stop(): void {

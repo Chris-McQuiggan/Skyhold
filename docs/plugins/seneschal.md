@@ -17,10 +17,10 @@ rules. Each works without the other.
 
 ## Status
 
-Approved. Four of its [phases](#phases) are built: pairing; by voice, apps, what plays on the hub, its volume,
+Approved. Five of its [phases](#phases) are built: pairing; by voice, apps, what plays on the hub, its volume,
 "stop" for whatever sounds, recipes, lists, the timers that the panel offers, searching in Music, Listen and
 YouTube, playing a video, and the app of whoever asked; and on the panel, who is answering, what was heard and
-what is said. Voice and the avatar may ship in any release and do not hold up v1 (design 12). The decisions are
+what is said, and the alarms and reminders that Seneschal keeps. Voice and the avatar may ship in any release and do not hold up v1 (design 12). The decisions are
 in:
 
 - [ADR-047](../adr/ADR-047-voice-through-a-plugin.md): how voice reaches the core;
@@ -31,22 +31,23 @@ in:
 - [ADR-051](../adr/ADR-051-alarms-and-reminders-from-the-assistant.md): where alarms and
   reminders come from.
 
-Seneschal has no release yet. The plugin was tried on 29 and 30 December 2026 with Seneschal's `dev` branch
+Seneschal has no release yet. The plugin was tried on 29 to 31 December 2026 with Seneschal's `dev` branch
 and a real Home Assistant, on a development machine, with typed requests and with a stand-in satellite that is
 told what it heard. Recipes, lists, timers, searching and who asked were tried with typed requests and a real
 Mealie, Music Assistant, Audiobookshelf and YouTube (signed out). Real speech, a real satellite, knowing people by their
-voices and the hub's hardware are [still to be checked](../qualification/voice.md).
+voices, alarms and reminders on the panel, and the hub's hardware are [still to be checked](../qualification/voice.md).
 
 ## Manifest summary
 
-| Field             | Value                                                                                                                                                                                                                                           |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Kinds             | `voice` ([ADR-047](../adr/ADR-047-voice-through-a-plugin.md))                                                                                                                                                                                   |
-| Provides          | `assistant.presence`: who answers, and whether they listen, think or speak ([On the panel](#on-the-panel)), and which satellite is the panel's own. Their pictures come through the media path ([ADR-019](../adr/ADR-019-plugin-media-path.md)) |
-| Consumes          | None                                                                                                                                                                                                                                            |
-| Command requests  | The [voice commands](#what-voice-can-do) that are built, each needing the instance's grant                                                                                                                                                      |
-| Network           | The host of the `url` setting, which the pairing code fills in                                                                                                                                                                                  |
-| Runtime libraries | None: the SDK's `connectSecure`, on Node's own `https`, makes the connection (see [Connecting](#connecting))                                                                                                                                    |
+| Field             | Value                                                                                                                                                                                                                                                                                                                 |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kinds             | `voice` ([ADR-047](../adr/ADR-047-voice-through-a-plugin.md))                                                                                                                                                                                                                                                         |
+| Provides          | `assistant.presence`: who answers, and whether they listen, think or speak ([On the panel](#on-the-panel)), and which satellite is the panel's own. Their pictures come through the media path ([ADR-019](../adr/ADR-019-plugin-media-path.md)). `reminders`: [what is due and what is coming](#alarms-and-reminders) |
+| Consumes          | None                                                                                                                                                                                                                                                                                                                  |
+| Command requests  | The [voice commands](#what-voice-can-do) that are built, each needing the instance's grant                                                                                                                                                                                                                            |
+| Commands          | `reminders.add`, `reminders.change`, `reminders.cancel`, `reminders.done` and `reminders.again`, which the core routes to it                                                                                                                                                                                          |
+| Network           | The host of the `url` setting, which the pairing code fills in                                                                                                                                                                                                                                                        |
+| Runtime libraries | None: the SDK's `connectSecure`, on Node's own `https`, makes the connection (see [Connecting](#connecting))                                                                                                                                                                                                          |
 
 ## User experience
 
@@ -217,7 +218,7 @@ Neither copies the other: where Seneschal has a skill, Skyhold adds only the pan
 | Audiobookshelf       | A skill is planned: finding books, progress, carrying on. Until then, only books played through `core.skill.music_assistant`     | Opening the Listen app on a search, and later [playing on the hub what the skill found](#future-work) |
 | YouTube              | None                                                                                                                             | Opening YouTube on a search, and playing from it                                                      |
 | Timers               | Home Assistant and `core.skill.timers`: setting, stopping, other rooms                                                           | Showing and ringing them, and starting one the panel offers                                           |
-| Alarms and reminders | `core.skill.reminders` (not built): keeping, ringing and saying them                                                             | [Showing and changing them](#alarms-and-reminders)                                                    |
+| Alarms and reminders | `core.skill.reminders`: keeping, ringing and saying them                                                                         | [Showing and changing them](#alarms-and-reminders)                                                    |
 | Volume               | Home Assistant: speakers in the room                                                                                             | The hub's media, while the hub is what plays                                                          |
 
 `core.skill.mealie` says itself that opening a recipe belongs to the display, and reads and searches
@@ -270,9 +271,9 @@ speaking, by their voice or because they said so.
 
 ### Alarms and reminders
 
-Not built ([ADR-051](../adr/ADR-051-alarms-and-reminders-from-the-assistant.md)). Seneschal is to keep both in a
-Home Assistant calendar, ring the alarms and say the reminders
-([its document](https://github.com/Chris-McQuiggan/Seneschal/blob/dev/docs/modules/skill-reminders.md)).
+Seneschal keeps both in a Home Assistant calendar, rings the alarms and says the reminders
+([its document](https://github.com/Chris-McQuiggan/Seneschal/blob/dev/docs/modules/skill-reminders.md),
+[ADR-051](../adr/ADR-051-alarms-and-reminders-from-the-assistant.md)).
 The plugin passes on what each side has to tell:
 
 | Seneschal says that                            | The panel                                                                                           |
@@ -288,11 +289,13 @@ The plugin passes on what each side has to tell:
 | **In 10 minutes**    | Says it again then                                             |
 | Something in the app | Adds, changes or cancels it as by voice, or says why it cannot |
 
-An alarm rings as a timer on the satellite's list, so the panel rings and stops it with nothing from here. The plugin
-says which timer is an alarm, so that the panel offers to snooze it.
+An alarm rings as a timer on the satellite's list, so the panel rings and stops it with nothing from here. The core
+knows it for an alarm by its name and time, and offers to snooze it.
 
 Seneschal's administrator can keep them off the panel, or let it only show them. The app then says that they are changed
-by voice or on a phone.
+by voice or on a phone. While Seneschal has no calendar for them, or keeps them off, the panel has no Reminders app and
+nothing is reported as wrong. When only Seneschal's calendar cannot be reached, the plugin's health says so and what is
+known stays, marked as out of date; the rest of voice works on.
 
 ## Configuration
 
@@ -463,12 +466,11 @@ person by name.
 ## What it needs of Seneschal
 
 Its `dev` branch has all that the phases below need, from the words for what any display may do to who asked,
-what was heard and said, and listening for more after a reply. Two things are missing:
+what was heard and said, listening for more after a reply, and alarms and reminders. A Seneschal from before those
+refuses the panel's connection, so Seneschal is updated first.
 
-- **Alarms and reminders,** and the messages about them for displays, as decided in
-  [its ADR-034](https://github.com/Chris-McQuiggan/Seneschal/blob/dev/docs/adr/ADR-034-alarms-and-reminders-in-a-calendar.md).
-- **Words for a display's own timers,** with a length: "set a timer for ten minutes". Until it has them, timers
-  set by voice are Home Assistant's.
+One thing is missing: **words for a display's own timers,** with a length: "set a timer for ten minutes". Until it has
+them, timers set by voice are Home Assistant's.
 
 An LLM that words replies later cannot change a quantity or a time: Seneschal proposes to use its reply
 only if every fact is in it as given ([#81](https://github.com/Chris-McQuiggan/Seneschal/pull/81)).
@@ -515,8 +517,7 @@ has its own state in the admin remote, which never affects the connection's.
 6. **The avatar:** a moving character in the same element. Seneschal has it as unscheduled work, so
    it waits for that, and for a test of how smoothly a Pi 5 can draw it.
 
-7. **Alarms and reminders:** [the reminder that is due, and what is coming](#alarms-and-reminders). It needs
-   Seneschal's part first.
+7. **Alarms and reminders** (built): [the reminder that is due, and what is coming](#alarms-and-reminders).
 
 Each ends with qualification checks on the hub. None holds up v1.
 
@@ -594,11 +595,11 @@ The fifth phase:
 
 The seventh phase:
 
-- [ ] A reminder that is due shows once, chimes only where nothing says it, and goes when it is answered anywhere, with
+- [x] A reminder that is due shows once, chimes only where nothing says it, and goes when it is answered anywhere, with
       tests
-- [ ] One that nobody answered is in the notification center and counted, with a test
-- [ ] What is coming is the same after a change on the panel, by voice and on a phone, with tests
-- [ ] With Seneschal away, the list stays and is marked out of date, and nothing can be changed, with a test
+- [x] One that nobody answered is in the notification center and counted, with a test
+- [x] What is coming is the same after a change on the panel, by voice and in the calendar, tried with a real Seneschal
+- [x] With Seneschal away, the list stays and is marked out of date, and nothing can be changed, with a test
 - [ ] Checked on the hub: a reminder is seen from across the room, and set for tomorrow with a few touches
 
 The later ones:

@@ -2,7 +2,8 @@
  * The sound of an interrupt, such as the doorbell (design 4.4): a chime as it is raised. When the
  * display was off, it chimes once more as the display's own sound comes back, because a panel's
  * only speaker may be its display (ADR-044). An interrupt updated in place, such as the same ring
- * by a second route, does not chime again, and one that has ended goes quiet at once.
+ * by a second route, does not chime again, and one that has ended goes quiet at once. A reminder that
+ * nothing says aloud chimes the same (`ring`, ADR-051).
  *
  * State: `notifications.chime`, set while it sounds, else null. The renderer plays it at the
  * Notifications volume (ADR-036), again each time `seq` changes.
@@ -31,15 +32,13 @@ export class InterruptChime {
 		private readonly clock: Clock,
 		events: EventBus,
 		/** The display is off, or has only just come on. */
-		displaySoundGone: () => boolean,
+		private readonly displaySoundGone: () => boolean,
 	) {
 		this.state.set("notifications.chime", null);
 		this.unsubscribe = [
 			events.on("notification.raised", (e) => {
 				const { id, urgency } = e.data as { id: string; urgency: string };
-				if (urgency !== "interrupt") return;
-				if (displaySoundGone()) this.unheard = id;
-				this.sound(id);
+				if (urgency === "interrupt") this.ring(id);
 			}),
 			events.on("notification.ended", (e) =>
 				this.end((e.data as { id: string }).id),
@@ -48,6 +47,12 @@ export class InterruptChime {
 				this.end((e.data as { id: string }).id),
 			),
 		];
+	}
+
+	/** Chime for a notification that shows, once. */
+	ring(id: string): void {
+		if (this.displaySoundGone()) this.unheard = id;
+		this.sound(id);
 	}
 
 	/** It chimes now. */

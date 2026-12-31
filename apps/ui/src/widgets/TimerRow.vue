@@ -79,6 +79,14 @@ function ago(endsAt: number | undefined): string {
 					@click.stop="actions.stop(timer)"
 				/>
 				<SkyButton
+					v-if="actions.snoozes(timer)"
+					class="action action--plus"
+					:label="t('timers.snooze')"
+					data-timer-snooze
+					@click.stop="actions.snooze(timer)"
+				/>
+				<SkyButton
+					v-else
 					class="action action--plus"
 					:label="t('timers.plusOne')"
 					@click.stop="actions.plusOne(timer)"

@@ -23,6 +23,8 @@ export const REFUSED = {
 	version: -32001,
 	/** The pairing, or this hub's name, is connected already. */
 	connected: -32002,
+	/** Its administrator has not let this display do that. */
+	notAllowed: -32004,
 } as const;
 
 /** How long Seneschal may take to answer. */

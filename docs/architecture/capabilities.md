@@ -72,7 +72,7 @@ The widget does not know or care which provider supplies the data.
 | `transit.departures` | Live departures by board                                      | UK Transit                               | Commute element                           |
 | `lists`              | Shopping and to-do lists and their items                      | Mealie, Home Assistant                   | Lists widget, ambient view                |
 | `timers`             | Timer lists, such as those of voice satellites                | Home Assistant                           | Core timers                               |
-| `reminders`          | Alarms and reminders: what is due and what is coming          | Seneschal (not built)                    | Notices, Reminders widget                 |
+| `reminders`          | Alarms and reminders: what is due and what is coming          | Seneschal                                | Notices, Reminders widget                 |
 | `display.control`    | Monitor power, brightness and volume state                    | Dell C5522QT (vx)                        | Core display power                        |
 | `assistant.presence` | Who answers by voice, and whether they listen, think or speak | Seneschal                                | Assistant element, how loud the hub plays |
 
@@ -161,9 +161,11 @@ The widget does not know or care which provider supplies the data.
   [`packages/sdk/src/timers.ts`](../../packages/sdk/src/timers.ts). Only the core reads it: it keeps the hub's
   timers on one of the lists, or on none ([ADR-049](../adr/ADR-049-one-timer-source.md)), and changes that one
   through the `timers.*` provider commands. Widgets show the core's timers.
-- **`reminders`** (not built): the reminders that are due here, and the alarms and reminders that are coming, each with
-  what it says, its time and days, its room and whom it is for. Changes are the `reminders.*` commands, routed to the
-  provider ([ADR-051](../adr/ADR-051-alarms-and-reminders-from-the-assistant.md)).
+- **`reminders`:** the reminders that are due here, those that somebody answered, and the alarms and reminders that are
+  coming, each with what it says, its time and days, its rooms and whom it is for; the rooms and people to choose
+  from; and whether they may be changed here. Defined in
+  [`packages/sdk/src/reminders.ts`](../../packages/sdk/src/reminders.ts). A provider that keeps none for this hub
+  withdraws the capability. Changes are the `reminders.*` commands, routed to the provider ([ADR-051](../adr/ADR-051-alarms-and-reminders-from-the-assistant.md)).
 - **`display.control`:** reports what the attached monitor supports and its current state. The
   core routes the `display.*` commands to the selected provider, falling back to the platform
   adapter and then software dimming ([design section 4.7](../skyhold.md#47-presence-and-display-power)).

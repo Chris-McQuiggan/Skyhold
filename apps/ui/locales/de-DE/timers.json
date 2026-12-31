@@ -11,6 +11,7 @@
 	"done": "Fertig",
 	"stop": "Stopp",
 	"plusOne": "+1 Min.",
+	"snooze": "Schlummern",
 	"finishedAgo": "Fertig {ago}",
 	"finishedNow": "Gerade fertig",
 	"none": "Keine Timer aktiv",

@@ -1,4 +1,5 @@
 import { LISTS_STATE_SPEC, type ListsState } from "./lists";
+import { REMINDERS_STATE_SPEC, type RemindersState } from "./reminders";
 import { PHOTOS_STATE_SPEC, type PhotosState } from "./photos";
 import { RECIPES_STATE_SPEC, type RecipesState } from "./recipes";
 import {
@@ -269,6 +270,7 @@ export interface CapabilityDataMap {
 	photos: PhotosState;
 	lists: ListsState;
 	timers: TimersState;
+	reminders: RemindersState;
 	recipes: RecipesState;
 	"media.library": MediaLibraryState;
 	"media.players": MediaPlayersState;
@@ -403,6 +405,7 @@ export const CAPABILITY_SPECS: {
 	"camera.stream": CAMERA_STATE_SPEC,
 	entities: ENTITIES_STATE_SPEC,
 	timers: TIMERS_STATE_SPEC,
+	reminders: REMINDERS_STATE_SPEC,
 	"assistant.presence": ASSISTANT_PRESENCE_SPEC,
 };
 

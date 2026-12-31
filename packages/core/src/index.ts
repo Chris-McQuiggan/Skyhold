@@ -44,6 +44,7 @@ export * from "./plugins/queries";
 export * from "./plugins/in-process";
 export * from "./plugins/declarative";
 export * from "./services/lists";
+export { AGAIN_MINUTES } from "./services/reminders";
 export * from "./services/timer-suggestions";
 export * from "./services/recipes";
 export * from "./services/open-recipe";

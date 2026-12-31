@@ -134,6 +134,14 @@ async function stop(timer: Timer) {
 						"
 					/>
 					<SkyButton
+						v-if="actions.snoozes(managed)"
+						size="large"
+						:label="t('timers.snooze')"
+						data-timer-snooze
+						@click="actions.snooze(managed)"
+					/>
+					<SkyButton
+						v-else
 						size="large"
 						:label="t('timers.plusMinute')"
 						@click="actions.plusOne(managed)"

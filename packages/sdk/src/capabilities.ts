@@ -22,6 +22,7 @@ export const CAPABILITY_IDS = [
 	"transit.departures",
 	"lists",
 	"timers",
+	"reminders",
 	"assistant.presence",
 	"display.control",
 ] as const;

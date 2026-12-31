@@ -6,7 +6,8 @@
 		"alreadyConnected": "Seneschal has another connection with this pairing code, or from a hub of the same name. Trying again",
 		"updateSkyhold": "Seneschal needs version {theirs} of the connection between them, and this panel has {ours}: update Skyhold",
 		"updateSeneschal": "This panel needs version {ours} of the connection between them, and Seneschal has {theirs}: update Seneschal",
-		"unexpected": "Seneschal answered something unexpected: {detail}"
+		"unexpected": "Seneschal answered something unexpected: {detail}",
+		"remindersAway": "Alarms and reminders are out of date: Seneschal cannot read them in Home Assistant just now"
 	},
 	"replies": {
 		"failed": "Something went wrong on the panel.",

@@ -96,9 +96,7 @@ export async function lookup(params: LookupParams): Promise<LookupResult> {
 					: `No choices of kind ${params.kind}`,
 		};
 	try {
-		const people = peopleIn(
-			await fetchFrom(pairing.settings, pairing.token, PEOPLE_PATH),
-		);
+		const people = await peopleOf(pairing.settings, pairing.token);
 		return {
 			ok: true,
 			items: people.map(({ id, name }) => ({ id, name })),
@@ -110,6 +108,10 @@ export async function lookup(params: LookupParams): Promise<LookupResult> {
 			: failure(error);
 	}
 }
+
+/** The people Seneschal knows. It refuses with status 403 where this panel is not told. */
+export const peopleOf = async (settings: Settings, token: string) =>
+	peopleIn(await fetchFrom(settings, token, PEOPLE_PATH));
 
 function peopleIn(body: Buffer): Named[] {
 	try {

@@ -172,6 +172,14 @@ export class CapabilityStore {
 		return true;
 	}
 
+	/** The provider has nothing of a capability any more: forget what it had. */
+	withdraw(instanceId: string, capability: string): void {
+		this.refused.get(instanceId)?.delete(capability);
+		if (!this.entries.get(capability)?.delete(instanceId)) return;
+		this.state.set(`plugins.byInstance.${instanceId}.${capability}`, undefined);
+		this.publish(capability);
+	}
+
 	/** The capabilities whose latest data from an instance was refused, sorted. */
 	refusedCapabilities(instanceId: string): string[] {
 		return [...(this.refused.get(instanceId) ?? [])].sort();

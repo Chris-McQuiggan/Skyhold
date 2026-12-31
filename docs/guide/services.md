@@ -168,6 +168,10 @@ to run a development version.
   This needs the [Home Assistant](#home-assistant) plugin on the hub, and the panel's satellite chosen in Seneschal
   under **Display clients**, not only its room. The admin remote's **Panel** page says where timers are kept and
   why, and can keep the panel's own apart instead.
+- **Alarms and reminders:** Seneschal keeps them in a Home Assistant calendar that you choose there. The panel then
+  has a **Reminders** app, and shows each reminder when it is due. What they say can be read by everyone who passes the
+  panel. Under **Display clients**, Seneschal can keep them off this panel, or let it only show them. Do
+  not choose that calendar in the Home Assistant plugin too, or the panel's Calendar shows them all again.
 - **What Seneschal is told:** the names of the panel's apps and lists, the recipes, songs, books or videos you are
   choosing from, the timers that a recipe offers, and whether something plays, is paused or rings. It gets a step
   or the ingredients only when someone asks for them. It is not told what plays, or what is on a list.

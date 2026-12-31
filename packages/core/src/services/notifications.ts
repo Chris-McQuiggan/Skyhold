@@ -56,6 +56,15 @@ export interface NotificationInput {
 		resumeOnDismiss: boolean;
 		downgradeAfterMs?: number;
 	};
+	/** It is a reminder (ADR-051). Only the hub's own reminders say this; no command takes it. */
+	reminder?: NoticedReminder;
+}
+
+export interface NoticedReminder {
+	/** When it was for (epoch ms). */
+	at: number;
+	/** Whom it is for. */
+	person?: string;
 }
 
 export interface ActiveNotification extends NotificationInput {
@@ -91,6 +100,7 @@ export interface NotificationRecord {
 	ended: EndReason;
 	/** When an unanswered interrupt became a notice. */
 	downgradedAt?: number;
+	reminder?: NoticedReminder;
 	/** Nobody dismissed or acted on it: it counts toward the badge until the center is opened. */
 	unattended: boolean;
 	/** The center has been opened since it ended. */
@@ -408,6 +418,33 @@ export class NotificationService {
 		return true;
 	}
 
+	/** The one that shows under a key, if any. */
+	activeWith(key: string): ActiveNotification | undefined {
+		return [...this.active.values()].find((n) => n.key === key);
+	}
+
+	/**
+	 * Somebody saw to what is under a key, elsewhere: it goes, and one in the center that nobody had
+	 * answered no longer counts as that.
+	 */
+	attend(key: string): void {
+		const showing = this.activeWith(key);
+		if (showing) this.end(showing.id, "acted");
+		if (!this.history.some((r) => r.key === key && r.unattended)) return;
+		this.history = this.history.map((r) =>
+			r.key === key && r.unattended
+				? { ...r, ended: "acted", unattended: false, seen: true }
+				: r,
+		);
+		this.changedHistory();
+	}
+
+	/** Nobody can answer what is under a key any more: it ends as if its time were up. */
+	lapse(key: string): void {
+		const showing = this.activeWith(key);
+		if (showing) this.end(showing.id, "expired");
+	}
+
 	private held = false;
 
 	/**
@@ -610,6 +647,7 @@ export class NotificationService {
 		if (n.key !== undefined) entry.key = n.key;
 		if (n.body !== undefined) entry.body = n.body;
 		if (n.downgradedAt !== undefined) entry.downgradedAt = n.downgradedAt;
+		if (n.reminder) entry.reminder = n.reminder;
 		this.history = [entry, ...this.history];
 		this.changedHistory();
 	}
