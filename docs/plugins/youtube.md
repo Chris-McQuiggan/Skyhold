@@ -284,7 +284,8 @@ development machine says so below.
 
 Not built yet:
 
-- **Ad and tracker blocking (D7):** v2, as for every web widget
+- **Ad and tracker blocking (D7):** v2 ([draft design](../architecture/ad-blocking.md), which can
+  also remove in-video ads), as for every web widget
   ([ADR-010](../adr/ADR-010-web-widget-content-policy.md)).
 - **Now playing** shows the page's Media Session title and artist (the channel), with the app's
   icon. Artwork is not shown: it is a remote image the renderer does not load.
