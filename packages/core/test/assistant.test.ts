@@ -279,6 +279,37 @@ describe("making way for the assistant (ADR-048)", () => {
 		core.stop();
 	});
 
+	it("has media go silent when the administrator wants that, and brings it back the same way", async () => {
+		const { core, loud, does } = await setup();
+		core.settings.update({ assistantMedia: "muted" });
+		await does("listening");
+		expect(loud()).toEqual({
+			...FULL,
+			media: 0,
+			alarms: 0.25,
+			notifications: 0.25,
+		});
+		await does("speaking");
+		expect(loud()?.media).toBe(0);
+		await does("idle");
+		await settle(900);
+		expect(loud()?.media).toBeGreaterThan(0.1);
+		expect(loud()?.media).toBeLessThan(1);
+		await seconds(3);
+		expect(loud()).toEqual(FULL);
+		core.stop();
+	});
+
+	it("has only the admin remote set what media does, and keeps to what it knows", async () => {
+		const { core } = await setup();
+		expect(
+			await core.invoke("settings.update", { assistantMedia: "muted" }, ui),
+		).toMatchObject({ status: "rejected" });
+		core.settings.restore({ assistantMedia: "loud" } as never);
+		expect(core.settings.get().assistantMedia).toBe("lowered");
+		core.stop();
+	});
+
 	it("stays low when it listens again for an answer", async () => {
 		const { core, loud, does } = await setup();
 		await does("speaking");

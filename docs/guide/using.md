@@ -178,6 +178,7 @@ once that you were heard, and whether you were heard right. The words go a few s
 never kept.
 
 Whatever plays on the hub gets quieter while someone is heard or answered, and so does a timer that rings.
+When the assistant asks you something, it stays quiet while you answer.
 
 If the hub is [the satellite itself](services.md#the-hub-as-a-voice-satellite):
 

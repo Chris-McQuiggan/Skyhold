@@ -2,7 +2,8 @@
  * How loud the hub's sound plays now, for whatever plays it: each category's volume as a gain
  * (ADR-036), and less of it while a voice assistant listens or speaks (ADR-048). It is lowered at
  * once, so that people are heard, and comes back gently a moment after the assistant is done, so
- * that a question and its answer do not make it come and go.
+ * that a question and its answer do not make it come and go. The administrator may have media go
+ * silent meanwhile instead (`settings.core.assistantMedia`).
  *
  * State: `settings.loudness`, 0 to 1 for each category. The volumes that people set stay as they
  * are (`settings.audio`), and one that changes meanwhile takes effect at once.
@@ -30,6 +31,8 @@ const AUDIBLE = 0.02;
 
 /** The assistant may listen again at once: wait this long before it gets louder. */
 const RAISE_AFTER_MS = 700;
+/** From silence it begins here. */
+const FROM = 0.1;
 /** It gets louder in steps of 2.5 dB. */
 const STEP_MS = 100;
 const STEP = 10 ** (2.5 / 20);
@@ -63,7 +66,9 @@ export class LoudnessService {
 		)
 			return;
 		this.lowered = categories;
-		for (const c of categories) this.left[c] = LOWERED[c];
+		const silent = this.state.get("settings.core")?.assistantMedia === "muted";
+		for (const c of categories)
+			this.left[c] = c === "media" && silent ? 0 : LOWERED[c];
 		this.publish();
 		this.schedule(RAISE_AFTER_MS);
 	}
@@ -86,7 +91,7 @@ export class LoudnessService {
 		this.timer = rising.length
 			? this.clock.setTimeout(() => {
 					for (const c of rising)
-						this.left[c] = Math.min(1, this.left[c] * STEP);
+						this.left[c] = Math.min(1, Math.max(this.left[c], FROM) * STEP);
 					this.publish();
 					this.schedule(STEP_MS);
 				}, ms)

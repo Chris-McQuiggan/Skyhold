@@ -49,7 +49,8 @@ year around an occasion such as Christmas or Easter.
 Turning Alarms or Notifications to 0 silences them, but they still show on screen.
 
 While a [voice assistant](services.md#voice-with-seneschal) listens or speaks, everything plays more quietly, so that
-you are heard. These volumes stay as they are.
+you are heard. These volumes stay as they are. In the admin remote, under **Configuration**, you can have music and video
+muted meanwhile instead.
 
 If the hub is [a voice satellite itself](services.md#the-hub-as-a-voice-satellite), **Voice assistant** and a switch for
 its microphone are here too.

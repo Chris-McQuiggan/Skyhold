@@ -509,7 +509,8 @@ own speakers by default.
 the answer is too ([ADR-048](adr/ADR-048-voice-satellite-on-the-hub.md)). Media
 drops to a tenth of its level, and alarms and notifications to a quarter: an alarm is never lowered
 to silence, and is back at its own volume after half a minute at most, whatever the assistant does.
-Sound drops at once and comes back gently. The volumes people set stay as they are.
+Sound drops at once and comes back gently. The volumes people set stay as they are. The administrator can have
+media go silent instead of quieter; it plays on either way.
 
 Remote speakers are v2: alarm and notification sounds may also play on a room speaker that a
 provider already lists in `media.players` (for example as a Music Assistant announcement), falling
@@ -633,7 +634,7 @@ nothing of the hub's but one speaker and one microphone, which the hub makes for
   its place: the hub never listens to its own speaker instead.
 - **Going on after an answer** without the wake word: the hub ends that wait when nobody has begun to speak within
   5 seconds, or as long as the assistant says, and at once while it plays something. After a question it waits up to 10
-  seconds. It never cuts off someone who is speaking.
+  seconds, also while something plays, which stays turned down for the answer. It never cuts off someone who is speaking.
 - **Timers** that both have ring from the hub only, and end in both places together.
 - **When it fails,** the element says that it cannot be reached and health says so after a minute. The panel and its
   other sound go on.

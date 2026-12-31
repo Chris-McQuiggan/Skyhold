@@ -10,9 +10,10 @@
  *   and over a restart: the hub itself stops passing on what it hears.
  * - A touch starts a request, or ends the one going on.
  * - After a reply the satellite may listen again, so that people can go on. The hub ends that when
- *   nobody begins to speak, and at once while it plays something itself. An assistant's plugin may
- *   say how long to wait, which it does not for a question: that gets longer. The hub never cuts off
- *   someone who is speaking, or ends it when it cannot tell.
+ *   nobody begins to speak, and at once while it plays something itself, unless a question was asked:
+ *   what plays stays low for the answer. An assistant's plugin may say how long to wait, which it does
+ *   not for a question: that gets longer. The hub never cuts off someone who is speaking, or ends it
+ *   when it cannot tell.
  * - The satellite rings its own timers. Where the hub shows the same ones, only the hub is heard, and
  *   "stop" said to the satellite, or a touch on the panel, ends both.
  *
@@ -278,10 +279,10 @@ export class SatelliteService {
 		const asked =
 			this.told === undefined &&
 			/[?？]["”»')\]]*\s*$/u.test(before?.said ?? now.said ?? "");
-		const ms = this.s.playing()
-			? 0
-			: asked
-				? ANSWER_MS
+		const ms = asked
+			? ANSWER_MS
+			: this.s.playing()
+				? 0
 				: (this.told ?? GO_ON_MS);
 		this.wait = this.s.clock.setTimeout(() => this.link?.stop(), ms);
 	}

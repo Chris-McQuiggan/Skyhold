@@ -49,6 +49,7 @@ const DISPLAY_FIELDS = [
 	"noticeTopPct",
 	"mqttNowPlayingTitles",
 	"assistantWords",
+	"assistantMedia",
 ] as const;
 /** The panel's display settings this page edits, as saved. */
 type Display = Partial<Pick<Settings, (typeof DISPLAY_FIELDS)[number]>>;
@@ -1003,6 +1004,20 @@ function addAllow() {
 						{{ t("config.assistantWords.title") }}</label
 					>
 					<p class="muted">{{ t("config.assistantWords.hint") }}</p>
+				</template>
+				<template v-if="display.data.value.assistantMedia !== undefined">
+					<label data-assistant-media
+						>{{ t("config.assistantMedia.title") }}
+						<select v-model="display.data.value.assistantMedia">
+							<option value="lowered">
+								{{ t("config.assistantMedia.lowered") }}
+							</option>
+							<option value="muted">
+								{{ t("config.assistantMedia.muted") }}
+							</option>
+						</select></label
+					>
+					<p class="muted">{{ t("config.assistantMedia.hint") }}</p>
 				</template>
 				<p class="muted">{{ t("config.displaySeparate") }}</p>
 				<p v-if="displayAction.error.value" class="error">
