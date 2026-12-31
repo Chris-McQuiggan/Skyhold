@@ -267,7 +267,7 @@ describe("going on after a reply", () => {
 		core.stop();
 	});
 
-	it("ends at once while the hub plays", async () => {
+	it("ends at once while the hub plays, but not after a question", async () => {
 		const { core, does, asked } = setup();
 		vi.spyOn(core.hubPlayer, "playing").mockReturnValue(true);
 		const goesOn = async (said: string) => {
@@ -279,7 +279,12 @@ describe("going on after a reply", () => {
 			return at;
 		};
 		expect(await goesOn("The light is on.")).toEqual(["stop"]);
-		expect(await goesOn("For how long?")).toEqual(["stop"]);
+		does({ state: "speaking", said: "For how long?" });
+		does({ ...waits, said: "For how long?" });
+		await seconds(9.9);
+		expect(asked()).toEqual([]);
+		await seconds(0.2);
+		expect(asked()).toEqual(["stop"]);
 		core.stop();
 	});
 

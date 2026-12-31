@@ -40,6 +40,10 @@ import {
 
 export type Theme = "light" | "dark" | "auto";
 
+/** Media is turned down while a voice assistant listens or speaks, or not heard at all. */
+export const ASSISTANT_MEDIA = ["lowered", "muted"] as const;
+export type AssistantMedia = (typeof ASSISTANT_MEDIA)[number];
+
 export interface Settings {
 	/** BCP 47 locale for UI strings, dates and the keyboard layout. */
 	locale: string;
@@ -133,6 +137,11 @@ export interface Settings {
 	 * does not, assistants are told not to send it. Only the admin remote changes it.
 	 */
 	assistantWords: boolean;
+	/**
+	 * What media does while a voice assistant listens or speaks (ADR-048). Only the admin remote
+	 * changes it.
+	 */
+	assistantMedia: AssistantMedia;
 }
 
 /**
@@ -213,6 +222,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	noticeTopPct: null,
 	mqttNowPlayingTitles: true,
 	assistantWords: true,
+	assistantMedia: "lowered",
 };
 
 export { MAX_PINNED_APPS, SKIP_LENGTHS } from "./settings-limits";
@@ -274,6 +284,7 @@ const PATCH_PROPERTIES: Record<string, JsonSchema> = {
 	logLevel: { type: "string", enum: [...LOG_LEVELS] },
 	mqttNowPlayingTitles: { type: "boolean" },
 	assistantWords: { type: "boolean" },
+	assistantMedia: { type: "string", enum: [...ASSISTANT_MEDIA] },
 	noticeTopPct: {
 		oneOf: [{ type: "null" }, { type: "integer", minimum: 0, maximum: 100 }],
 	},
@@ -341,6 +352,7 @@ const ADMIN_ONLY_SETTINGS: ReadonlySet<string> = new Set([
 	"logLevel",
 	"mqttNowPlayingTitles",
 	"assistantWords",
+	"assistantMedia",
 	"timerSource",
 ]);
 
@@ -406,6 +418,7 @@ export class SettingsService {
 					: DEFAULT_SETTINGS.remoteResumeMin,
 			mqttNowPlayingTitles: next.mqttNowPlayingTitles !== false,
 			assistantWords: next.assistantWords !== false,
+			assistantMedia: next.assistantMedia === "muted" ? "muted" : "lowered",
 			timerSource:
 				timerSourceOf(next.timerSource) ?? DEFAULT_SETTINGS.timerSource,
 			specialTheme: specialThemeOf(next.specialTheme),

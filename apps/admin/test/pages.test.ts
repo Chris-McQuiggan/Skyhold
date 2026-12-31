@@ -1409,6 +1409,22 @@ describe("unsaved changes on the Configuration page", () => {
 		await flushPromises();
 		expect(sent("settings.update")).toMatchObject({ assistantWords: false });
 	});
+	it("has music muted for the voice assistant", async () => {
+		results["settings.read"] = {
+			...(results["settings.read"] as object),
+			assistantMedia: "lowered",
+		};
+		const w = mount(ConfigPage, { global: { plugins: [i18n] } });
+		await flushPromises();
+		await w.get("[data-assistant-media] select").setValue("muted");
+		await w
+			.get("[data-save-bar]")
+			.findAll("button")
+			.find((b) => b.text() === "Save changes")!
+			.trigger("click");
+		await flushPromises();
+		expect(sent("settings.update")).toMatchObject({ assistantMedia: "muted" });
+	});
 	it("schedules a special theme, and turns it off", async () => {
 		results["settings.read"] = {
 			...(results["settings.read"] as object),

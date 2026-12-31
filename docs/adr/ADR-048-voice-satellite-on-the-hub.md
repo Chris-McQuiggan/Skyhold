@@ -72,6 +72,7 @@ start and end listening, and switch the microphone off. It has no sign-in.
   own beside Media, Alarms and Notifications (ADR-036), which the panel and the administrator can set.
 - **The hub lowers everything else** while the assistant listens or speaks, and brings it back after. The
   satellite says when, from the wake word on. For another satellite in the room, a voice plugin does.
+  _Amended 2026-12-31:_ the administrator can have media go silent instead. It plays on either way.
 - **An alarm is lowered too, and never silenced,** so that "stop" is heard over it. It stays audible, and
   comes back to its level when the assistant is done, or after a short limit if the assistant hangs. An
   alarm that starts while the assistant is speaking starts lowered.
@@ -94,7 +95,8 @@ start and end listening, and switch the microphone off. It has no sign-in.
   reply, so that people can go on without the wake word. Home Assistant alone would wait up to 15 seconds
   for them to begin, with everything turned down. The hub ends that after a few seconds in which nobody
   has begun to speak, and at once while it plays something itself. It never cuts off someone who is
-  speaking.
+  speaking. _Amended 2026-12-31:_ after a question it waits for the answer also while something plays, which
+  stays turned down meanwhile. A reply without a question still ends at once then.
 
 ### Safety
 

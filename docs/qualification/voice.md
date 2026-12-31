@@ -194,6 +194,9 @@ it cancels echo itself.
 - [ ] **V10.12** Remove it. The panel is as before, and `id skyhold-satellite` finds nobody.
 - [ ] **V10.13** With Seneschal and this satellite chosen for the panel, go on after an answer without the wake word. Say
       nothing: it stops listening after a few seconds, and at once while a video plays. When you speak slowly, it lets you finish.
+- [ ] **V10.14** While music plays on the hub, ask for a timer without saying how long. The music stays low while it waits for
+      your answer, and it understands the answer. Repeat with music muted for the assistant (admin remote, Configuration).
+      Say nothing the next time: the music comes back after about ten seconds.
 
 ## 11. A day of use
 
