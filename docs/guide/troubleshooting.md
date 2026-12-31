@@ -29,6 +29,20 @@ page.
 - **Is it the right room?** A request is for the panel in the room where it was made. **Test connection** says in
   which room Seneschal has this panel. Seneschal's **Display clients** page changes it.
 
+## The hub's own voice satellite does not hear or answer
+
+The admin remote's **Voice satellite** page says how it is:
+
+- **It is not running, or Home Assistant is not connected:** look at the **Logs** page, and see in Home Assistant under
+  **Settings › Devices & services** that the satellite was added.
+- **The microphone is switched off:** tap the small red microphone beside the assistant on the panel. A
+  switch in Home Assistant, on the satellite's own page, turns it off too.
+- **The hub finds no microphone,** or the one chosen is not there: plug it in again. It is used within a few seconds.
+- **It answers itself, or hears badly while music plays:** turn on **Take what the hub plays out of what it hears**, or
+  turn it off if the microphone does that by itself.
+- **The first words of an answer are missing:** a screen that plays the sound takes a moment to wake. Another sound
+  output avoids that.
+
 ## A timer set by voice is not on the panel
 
 On the admin remote's **Panel** page, **Where timers are kept** says where they are now, and why:

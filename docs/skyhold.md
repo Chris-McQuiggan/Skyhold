@@ -487,14 +487,15 @@ until it is there. The panel has every level that affects a sound in one list, S
 › Sound output, which also says which output is playing
 ([ADR-036](adr/ADR-036-sound-categories.md)):
 
-| Volume            | What it covers                                                                       | Changed by                             |
-| ----------------- | ------------------------------------------------------------------------------------ | -------------------------------------- |
-| **Master**        | Everything the hub plays: the platform output                                        | The panel only; needs the settings PIN |
-| **Media**         | Casts, the hub player, the Music, Watch and Photos players, every web widget's sound | The panel, cast senders, MQTT, voice   |
-| **Alarms**        | Timers                                                                               | The panel only; needs the settings PIN |
-| **Notifications** | The doorbell and other alarm notifications                                           | The panel only; needs the settings PIN |
+| Volume              | What it covers                                                                       | Changed by                                                          |
+| ------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| **Master**          | Everything the hub plays: the platform output                                        | The panel only; needs the settings PIN                              |
+| **Media**           | Casts, the hub player, the Music, Watch and Photos players, every web widget's sound | The panel, cast senders, MQTT, voice                                |
+| **Alarms**          | Timers                                                                               | The panel only; needs the settings PIN                              |
+| **Notifications**   | The doorbell and other alarm notifications                                           | The panel only; needs the settings PIN                              |
+| **Voice assistant** | What the hub's own voice satellite says and rings, where there is one (section 4.8)  | The panel and the admin remote; on the panel needs the settings PIN |
 
-Each is 0 to 100, always present; what plays is Master times its category. Every slider uses
+Each is 0 to 100, and all but the voice assistant's are always present; what plays is Master times its category. Every slider uses
 the cubic volume curve the master volume has (gain = position³), so 50 is about −18 dB. Any category can be
 0: a silenced timer or doorbell still shows on screen, and dismissing never needs the PIN. All
 are set with `audio.volume { level, category }`, whose category is required, so nothing sets
@@ -616,6 +617,26 @@ Display power and brightness use the first available of:
 
 The `display.wake`, `display.sleep` and `display.brightness` commands route through this chain.
 Monitor-specific control is only offered when a provider reports the monitor supports it.
+
+### 4.8 The hub as a voice satellite
+
+The hub may be the microphone and the voice in its room, for any assistant in Home Assistant and without a
+plugin ([ADR-048](adr/ADR-048-voice-satellite-on-the-hub.md)). It is off until the administrator installs it on the
+admin remote. The program is Linux Voice Assistant, fetched from its makers and run by a user of its own that reaches
+nothing of the hub's but one speaker and one microphone, which the hub makes for it.
+
+- **Talking to it:** the wake word, or a touch on the Assistant element. A touch while it listens or speaks ends
+  that. What it does, what it heard and what it says are shown as for any assistant (section 8.1).
+- **Switching it off:** a button on the element, and a switch beside the volumes. The hub then passes on no sound
+  at all, whatever Home Assistant says, until someone switches it on again. The button needs no settings PIN.
+- **The microphone** is the one that the administrator chooses, or the usual one. When it is unplugged, nothing takes
+  its place: the hub never listens to its own speaker instead.
+- **Going on after an answer** without the wake word: the hub ends that wait when nobody has begun to speak within
+  5 seconds, or as long as the assistant says, and at once while it plays something. After a question it waits up to 10
+  seconds. It never cuts off someone who is speaking.
+- **Timers** that both have ring from the hub only, and end in both places together.
+- **When it fails,** the element says that it cannot be reached and health says so after a minute. The panel and its
+  other sound go on.
 
 ## 5. Plugin system
 

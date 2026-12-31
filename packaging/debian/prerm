@@ -6,6 +6,10 @@ if [ "$1" = remove ]; then
 	STATE=/var/lib/skyhold-system/setup
 	systemctl disable --now skyhold-kiosk.service skyhold-system.socket skyhold-system.service \
 		skyhold-firewall.service skyhold-firewall.path >/dev/null 2>&1 || true
+	# The voice satellite stays installed, as the data does, and is off without the hub.
+	systemctl disable --now skyhold-satellite.service skyhold-satellite-sound.service \
+		skyhold-satellite-panel.socket skyhold-satellite-panel.service \
+		skyhold-satellite-firewall.service >/dev/null 2>&1 || true
 	if [ -f "$STATE/display-manager" ]; then
 		systemctl enable "$(cat "$STATE/display-manager")" >/dev/null 2>&1 || true
 		rm -f "$STATE/display-manager"

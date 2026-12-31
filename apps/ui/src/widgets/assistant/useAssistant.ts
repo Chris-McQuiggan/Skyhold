@@ -11,12 +11,13 @@ import type {
 	AssistantView,
 	ResolvedLayout,
 	ResolvedSlot,
+	SatelliteView,
 	WidgetInstance,
 	WidgetType,
 } from "@skyhold/core";
 import { computed, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { useCoreState } from "../../bridge/useCore";
+import { useCoreState, useInvoke } from "../../bridge/useCore";
 import { useSettings } from "../../settings";
 import { loadPicture } from "./pictures";
 
@@ -67,6 +68,32 @@ export function assistantPlace(
 
 export const useAssistantView = () =>
 	useCoreState<AssistantView | null>("presence.assistant", null);
+
+/**
+ * The hub's own voice satellite (ADR-048), null without one: a touch starts a request or ends the one
+ * going on, and its microphone can be switched off.
+ */
+export function useSatellite() {
+	const satellite = useCoreState<SatelliteView | null>(
+		"presence.satellite",
+		null,
+	);
+	const view = useAssistantView();
+	const invoke = useInvoke();
+	const busy = computed(() => !!view.value && view.value.state !== "idle");
+	return {
+		satellite,
+		busy,
+		/** There is something for a touch to do. */
+		touchable: computed(
+			() =>
+				satellite.value?.ready === true &&
+				(busy.value || satellite.value.microphone),
+		),
+		touch: () => invoke(busy.value ? "satellite.stop" : "satellite.listen", {}),
+		setMicrophone: (on: boolean) => invoke("satellite.microphone", { on }),
+	};
+}
 
 /** Their own colour, for decoration only: `--who`. */
 export const whoStyle = (view: AssistantView | null) => ({

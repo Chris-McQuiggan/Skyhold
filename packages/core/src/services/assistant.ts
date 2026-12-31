@@ -10,6 +10,10 @@
  * shown only while the administrator lets the panel show them. They are in this state and nowhere
  * else, until a few seconds after the exchange is over: in no event, log or saved document.
  *
+ * The hub's own voice satellite (`satellite.ts`, ADR-048) is a second source. It says at once what it
+ * does, so that is what counts while it does something, and a plugin's later word of the same is left
+ * out. The plugin still says who answers, and its words are shown before the satellite's.
+ *
  * Meanwhile the hub lowers its own sound (`loudness.ts`, ADR-048). An alarm is lowered too, so that
  * "stop" is heard over it, but is back at its own volume before long whatever the assistant does.
  */
@@ -23,7 +27,7 @@ import {
 } from "@skyhold/sdk";
 import type { Clock } from "../clock";
 import type { StateTree } from "../state";
-import { SOUND_CATEGORIES, type SoundCategory } from "./audio-output";
+import type { SoundCategory } from "./audio-output";
 
 export interface AssistantView {
 	state: AssistantState;
@@ -32,6 +36,15 @@ export interface AssistantView {
 	/** What was heard and what is said, for as long as it is shown. */
 	words?: VoiceWords;
 	/** It cannot be reached, so what is here is from before. */
+	lost?: true;
+}
+
+/** What the hub's own satellite does (ADR-048). */
+export interface OwnSatellite {
+	state: AssistantState;
+	heard?: string;
+	said?: string;
+	/** It cannot be used now. */
 	lost?: true;
 }
 
@@ -51,15 +64,41 @@ const readMs = (said: string) => Math.min(30_000, 3_000 + 60 * said.length);
 const UNANSWERED_MS = 10_000;
 /** The longest that an alarm is lowered. */
 const ALARM_LOWERED_MS = 30_000;
+/** A plugin may say this much later what the hub's own satellite did. */
+const ECHO_MS = 3_000;
+/** Everything that makes way for a voice. */
+const OTHERS: readonly SoundCategory[] = ["media", "alarms", "notifications"];
+
+/** A state, and since when. */
+class Told {
+	state: AssistantState = "idle";
+	at = 0;
+	tell(state: AssistantState, now: number): void {
+		if (state === this.state) return;
+		this.state = state;
+		this.at = now;
+	}
+}
+
+interface Words {
+	from: string;
+	shown: VoiceWords;
+	at: number;
+}
 
 export class AssistantService {
-	/** The state it was last told of, and since when. */
-	private told: AssistantState = "idle";
-	private toldAt = 0;
+	/** What a plugin says it does. */
+	private readonly theirs = new Told();
+	/** What the hub's own satellite says it does. */
+	private readonly own = new Told();
+	private satellite: OwnSatellite | null = null;
+	/** What the plugin says is about the satellite's own exchange, so it counts for nothing. */
+	private echo = false;
 	private current: AssistantState = "idle";
 	/** When an exchange last began or was over. */
 	private turnedAt = 0;
-	private words: { from: string; shown: VoiceWords; at: number } | null = null;
+	private words: Words | null = null;
+	private ownWords: Words | null = null;
 	private ringingSince: number | null = null;
 	private timer: unknown = undefined;
 	private readonly unsubscribe: Array<() => void>;
@@ -90,6 +129,28 @@ export class AssistantService {
 		this.update();
 	}
 
+	/** What the hub's own satellite does now, or null without one. */
+	follow(satellite: OwnSatellite | null): void {
+		const before = this.satellite;
+		this.satellite = satellite;
+		const { heard, said } = satellite ?? {};
+		if (heard !== before?.heard || said !== before?.said) {
+			const checked = project(VOICE_WORDS_SPEC, {
+				...(heard ? { heard } : {}),
+				...(said ? { said } : {}),
+			});
+			this.ownWords =
+				checked.ok && (heard || said)
+					? {
+							from: "",
+							shown: checked.value as VoiceWords,
+							at: this.clock.now(),
+						}
+					: null;
+		}
+		this.update();
+	}
+
 	/** An assistant's plugin was removed, or has started again. */
 	forget(instanceId: string): void {
 		if (this.words?.from !== instanceId) return;
@@ -117,31 +178,46 @@ export class AssistantService {
 			return true;
 		};
 
-		const told = lost || !presence ? "idle" : presence.state;
-		if (told !== this.told) {
-			this.told = told;
-			this.toldAt = now;
-		}
-		const current = until(this.toldAt + LASTS_MS[told]) ? told : "idle";
+		const lasting = ({ state, at }: Told) =>
+			until(at + LASTS_MS[state]) ? state : "idle";
+		const satellite = this.satellite?.lost ? null : this.satellite;
+		const wasIdle = this.own.state === "idle";
+		this.own.tell(satellite?.state ?? "idle", now);
+		const own = lasting(this.own);
+		// What was said before does not belong to what begins now.
+		if (wasIdle && own !== "idle") this.words = null;
+		const theirsWasIdle = this.theirs.state === "idle";
+		this.theirs.tell(lost || !presence ? "idle" : presence.state, now);
+		const theirs = lasting(this.theirs);
+		if (!satellite || this.theirs.state === "idle") this.echo = false;
+		else if (own !== "idle") this.echo = true;
+		else if (theirsWasIdle && this.own.at > 0)
+			this.echo = now - this.own.at < ECHO_MS;
+		const current = own !== "idle" ? own : this.echo ? "idle" : theirs;
 		const busy = current !== "idle";
 		if (busy !== (this.current !== "idle")) this.turnedAt = now;
 		this.current = current;
 
-		if (
-			this.words &&
-			((lost && entry.provider === this.words.from) ||
-				!this.state.get("settings.core").assistantWords ||
-				!(busy || until(this.wordsUntil(this.words))))
-		)
-			this.words = null;
-		const view: AssistantView | null = presence
-			? {
-					state: current,
-					...(presence.character ? { character: presence.character } : {}),
-					...(this.words ? { words: this.words.shown } : {}),
-					...(lost ? { lost } : {}),
-				}
-			: null;
+		const kept = (words: Words | null) =>
+			words &&
+			!(lost && entry.provider === words.from) &&
+			this.state.get("settings.core").assistantWords &&
+			(busy || until(this.wordsUntil(words)))
+				? words
+				: null;
+		this.words = kept(this.words);
+		this.ownWords = kept(this.ownWords);
+		const words = this.words ?? this.ownWords;
+		const away = !satellite && (lost || !presence);
+		const view: AssistantView | null =
+			presence || this.satellite
+				? {
+						state: current,
+						...(presence?.character ? { character: presence.character } : {}),
+						...(words ? { words: words.shown } : {}),
+						...(away ? { lost: true } : {}),
+					}
+				: null;
 		if (
 			JSON.stringify(view) !==
 			JSON.stringify(this.state.get("presence.assistant"))
@@ -154,7 +230,7 @@ export class AssistantService {
 			busy &&
 			(this.ringingSince === null ||
 				until(Math.max(this.turnedAt, this.ringingSince) + ALARM_LOWERED_MS));
-		this.lower(!busy ? [] : alarms ? SOUND_CATEGORIES : ["media"]);
+		this.lower(!busy ? [] : alarms ? OTHERS : ["media"]);
 
 		this.timer = waits.length
 			? this.clock.setTimeout(() => this.update(), Math.min(...waits))

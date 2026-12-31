@@ -38,17 +38,21 @@ year around an occasion such as Christmas or Easter.
 
 ## Volumes
 
-| Volume        | What it covers                          | Needs the PIN to change |
-| ------------- | --------------------------------------- | ----------------------- |
-| Master        | Everything the hub plays                | Yes, if a PIN is set    |
-| Media         | Music, books, video, casts and web apps | No                      |
-| Alarms        | Timers                                  | Yes, if a PIN is set    |
-| Notifications | The doorbell and other alerts           | Yes, if a PIN is set    |
+| Volume          | What it covers                          | Needs the PIN to change |
+| --------------- | --------------------------------------- | ----------------------- |
+| Master          | Everything the hub plays                | Yes, if a PIN is set    |
+| Media           | Music, books, video, casts and web apps | No                      |
+| Alarms          | Timers                                  | Yes, if a PIN is set    |
+| Notifications   | The doorbell and other alerts           | Yes, if a PIN is set    |
+| Voice assistant | What the hub's own voice satellite says | Yes, if a PIN is set    |
 
 Turning Alarms or Notifications to 0 silences them, but they still show on screen.
 
 While a [voice assistant](services.md#voice-with-seneschal) listens or speaks, everything plays more quietly, so that
 you are heard. These volumes stay as they are.
+
+If the hub is [a voice satellite itself](services.md#the-hub-as-a-voice-satellite), **Voice assistant** and a switch for
+its microphone are here too.
 
 ## The dock
 

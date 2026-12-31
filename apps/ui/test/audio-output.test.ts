@@ -41,6 +41,24 @@ describe("sound output settings", () => {
 		core.stop();
 	});
 
+	it("has the assistant's voice and microphone where the hub is a satellite (ADR-048)", async () => {
+		const { wrapper, core } = await mountApp();
+		const settings = await openSettings(wrapper, "General");
+		expect(settings.find('[data-volume="assistant"]').exists()).toBe(false);
+		core.satellite.attach({
+			listen() {},
+			stop() {},
+			hush() {},
+			mute() {},
+			apply() {},
+		});
+		await settle();
+		expect(settings.find('[data-volume="assistant"]').exists()).toBe(true);
+		await settings.get("[data-satellite-microphone] button").trigger("click");
+		await settle();
+		expect(core.satellite.getSettings().muted).toBe(true);
+	});
+
 	it("lists Master, Media, Alarms and Notifications together, each set on its own (ADR-036)", async () => {
 		const { wrapper, core } = await mountApp();
 		const settings = await openSettings(wrapper, "General");
@@ -57,6 +75,7 @@ describe("sound output settings", () => {
 			media: 100,
 			alarms: 40,
 			notifications: 0,
+			assistant: 100,
 		});
 		core.stop();
 	}, 10_000);

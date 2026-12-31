@@ -5,6 +5,8 @@
 		"media": "Media",
 		"alarms": "Alarms",
 		"notifications": "Notifications",
+		"assistant": "Voice assistant",
+		"microphone": "Microphone for the voice assistant",
 		"categoriesHint": "Master is applied to everything. Media is music, videos, casts and web apps; Alarms is timers; Notifications is the doorbell. A silenced timer or doorbell still shows on screen.",
 		"percent": "{value}%",
 		"current": "Playing on {name}",

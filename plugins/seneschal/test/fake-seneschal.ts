@@ -54,6 +54,7 @@ const TOLD: Record<string, [schema: string, ...to: string[]]> = {
 	"assistant.state": ["AssistantState", "avatar", "captions", "media"],
 	"assistant.heard": ["AssistantHeard", "captions"],
 	"assistant.reply": ["AssistantReply", "captions"],
+	"assistant.wait": ["AssistantWait", "ends_listening"],
 	"display.place": ["Place", "display"],
 	"reminders.coming": ["RemindersComing", "reminders"],
 	"reminders.due": ["RemindersDue", "reminders"],

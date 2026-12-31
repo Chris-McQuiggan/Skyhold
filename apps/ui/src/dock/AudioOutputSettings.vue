@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /**
  * Settings › General › Sound output (design 7.2, ADR-036): every level that affects a sound in
- * one list, Master first, then Media, Alarms and Notifications, and which output is playing.
- * Master, Alarms and Notifications need the settings PIN when one is set; Media does not. A
+ * one list, Master first, then Media, Alarms and Notifications, and which output is playing. Where the
+ * hub is a voice satellite (ADR-048), its voice and its microphone are here too. Every volume but
+ * Media needs the settings PIN when one is set; the microphone does not. A
  * level asked for stays shown while its change waits, for example for the PIN, and goes back only
  * if the change is refused. The admin remote chooses the output and tunes the media sound
  * (design 4.5).
@@ -13,16 +14,22 @@ import {
 	type AudioOutputState,
 	type SoundCategory,
 } from "@skyhold/core";
-import { SkySlider } from "@skyhold/ui-kit";
+import { SkySlider, SkyToggle } from "@skyhold/ui-kit";
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useCoreState, useInvoke } from "../bridge/useCore";
+import { useSatellite } from "../widgets/assistant/useAssistant";
 
 /** The volumes to show; the setup wizard asks for Master and Alarms only (ADR-036). */
 const props = defineProps<{ only?: Array<"master" | SoundCategory> }>();
 const shows = (v: "master" | SoundCategory) =>
 	!props.only || props.only.includes(v);
-const categories = computed(() => SOUND_CATEGORIES.filter(shows));
+const { satellite, setMicrophone } = useSatellite();
+const categories = computed(() =>
+	SOUND_CATEGORIES.filter(shows).filter(
+		(c) => c !== "assistant" || satellite.value,
+	),
+);
 const { t } = useI18n();
 const invoke = useInvoke();
 const audio = useCoreState<AudioOutputState>("settings.audio", {
@@ -81,6 +88,13 @@ async function setVolume(category: "master" | SoundCategory, level: number) {
 		<small v-if="!only" class="output__note">{{
 			t("settings.audioOutput.categoriesHint")
 		}}</small>
+		<SkyToggle
+			v-if="satellite && !only"
+			:model-value="satellite.microphone"
+			:label="t('settings.audioOutput.microphone')"
+			data-satellite-microphone
+			@update:model-value="setMicrophone"
+		/>
 		<small v-if="volumeRefused" class="output__note" role="alert">{{
 			t("settings.audioOutput.volumeRefused")
 		}}</small>

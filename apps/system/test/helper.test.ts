@@ -98,6 +98,8 @@ const helper = () =>
 			publicKey: join(root, "key.pub"),
 			kioskEnv: join(root, "kiosk.env"),
 			drm: join(root, "drm"),
+			satelliteHome: join(root, "satellite"),
+			satelliteEnv: join(root, "satellite.env"),
 		},
 		now: () => 42,
 	});

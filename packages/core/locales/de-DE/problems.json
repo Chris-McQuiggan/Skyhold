@@ -148,5 +148,9 @@
 	"web": {
 		"crashed": "{name} funktioniert nicht mehr",
 		"failed": "{name} konnte nicht geladen werden"
+	},
+	"satellite": {
+		"away": "Der Sprachsatellit des Hubs antwortet nicht",
+		"installFailed": "Der Sprachsatellit konnte nicht installiert werden. Den Grund nennt das Protokoll"
 	}
 }

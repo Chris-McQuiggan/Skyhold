@@ -1,0 +1,15 @@
+# The satellite's firewall table (ADR-048), there for as long as the satellite runs. A restart or
+# reload of nftables.service can flush every rule on the machine, so this follows it.
+[Unit]
+Description=Skyhold voice satellite's firewall rules
+After=nftables.service
+PartOf=nftables.service
+ReloadPropagatedFrom=nftables.service
+StopWhenUnneeded=yes
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /usr/share/skyhold/satellite/firewall.nft
+ExecReload=/usr/sbin/nft -f /usr/share/skyhold/satellite/firewall.nft
+ExecStop=-/usr/sbin/nft delete table inet skyhold_satellite

@@ -1,0 +1,21 @@
+#!/usr/sbin/nft -f
+# The satellite's ports (ADR-048), in a table of its own, loaded and removed by
+# skyhold-satellite-firewall.service.
+#
+# - Its interface for lights and buttons has no sign-in, so nobody else on this machine reaches it:
+#   not a web app, a plugin or another program. The hub has a socket of its own for it.
+# - Home Assistant's connection to it is from the home network only.
+table inet skyhold_satellite
+delete table inet skyhold_satellite
+table inet skyhold_satellite {
+	chain output {
+		type filter hook output priority filter; policy accept;
+		tcp dport 6055 fib daddr type local meta skuid != "skyhold-satellite" counter reject with tcp reset
+	}
+	chain input {
+		type filter hook input priority filter - 5; policy accept;
+		iifname != "lo" tcp dport 6055 counter drop
+		tcp dport 6053 ip saddr != { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8 } counter drop
+		tcp dport 6053 ip6 saddr != { fd00::/8, fe80::/10, ::1/128 } counter drop
+	}
+}

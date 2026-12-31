@@ -45,6 +45,7 @@ If the Overview page then recommends removing the first password from the hub, d
 | Panel           | Mounting height, reach zones, dock and timers, as on the panel, and where timers are kept     |
 | Wi-Fi           | The guest Wi-Fi network the panel shows as a QR code                                          |
 | Kiosk           | Screen output, rotation, resolution, scale and touch offset                                   |
+| Voice satellite | Make the hub a microphone and a voice in the room for Home Assistant                          |
 | Updates         | Install Skyhold updates or roll one back, and see the operating system's update state         |
 | Security        | Your account, signed-in sessions, allowed networks, the settings PIN and the audit log        |
 | System          | Restart Skyhold, reboot, download or restore a backup, download diagnostics, tidy storage     |

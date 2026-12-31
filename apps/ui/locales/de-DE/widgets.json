@@ -32,7 +32,11 @@
 		"thinking": "Denkt nach …",
 		"speaking": "Spricht …",
 		"lost": "Gerade nicht erreichbar",
-		"heard": "„{words}“"
+		"heard": "„{words}“",
+		"talk": "Mit dem Assistenten sprechen",
+		"stop": "Stopp",
+		"microphone": "Mikrofon",
+		"microphoneOff": "Mikrofon aus"
 	},
 	"searchView": {
 		"search": "Suchen",

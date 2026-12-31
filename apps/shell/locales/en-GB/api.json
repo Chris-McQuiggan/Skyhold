@@ -10,7 +10,8 @@
 		"osUpdates": "Operating system updates",
 		"reboot": "Rebooting the host",
 		"journal": "The system journal",
-		"downloads": "Update downloads"
+		"downloads": "Update downloads",
+		"satellite": "A voice satellite"
 	},
 	"unknownRequest": "Unknown request",
 	"enterPasswords": "Enter the current and new password",
@@ -103,7 +104,14 @@
 		"no-previous": "There is no earlier version to go back to",
 		"too-large": "The request is too large",
 		"install-failed": "Installing failed: {detail}",
-		"not-newer": "Version {version} is not newer than {current}"
+		"not-newer": "Version {version} is not newer than {current}",
+		"packages-failed": "Debian's packages for it could not be installed",
+		"user-failed": "Its user could not be set up",
+		"fetch-failed": "The release could not be fetched and set up. The hub needs the internet for this",
+		"start-failed": "The release did not start, so nothing was changed",
+		"no-satellite-key": "It has no key so far. Try again once it has started",
+		"not-installed": "No voice satellite is installed",
+		"busy": "It is being changed at the moment"
 	},
 	"code": {
 		"internal": "Something went wrong; see the log",
@@ -123,5 +131,12 @@
 		"unknown-operation": "No such operation",
 		"bad-request": "The request is not valid"
 	},
-	"updateNotOffered": "That version is no longer on offer; check for updates again"
+	"updateNotOffered": "That version is no longer on offer; check for updates again",
+	"satellite": {
+		"busy": "It is being changed at the moment",
+		"alarm-ringing": "An alarm is ringing. Try again once it is over",
+		"unknown-microphone": "There is no such microphone",
+		"invalid-name": "A name has letters, digits, spaces, dots, hyphens and underscores, and begins and ends with a letter or digit",
+		"check-failed": "GitHub could not be asked for the newest release"
+	}
 }

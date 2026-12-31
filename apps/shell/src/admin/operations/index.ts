@@ -13,6 +13,7 @@ import type { Internals, Operation, OperationTable } from "./common";
 import { configOperations } from "./config";
 import { credentialOperations } from "./credentials";
 import { panelOperations } from "./panel";
+import { satelliteOperations } from "./satellite";
 import { signInOperations } from "./sign-in";
 import { systemOperations } from "./system";
 
@@ -31,6 +32,7 @@ export function createOperations(
 		...credentialOperations(deps),
 		...panelOperations(deps),
 		...systemOperations(deps),
+		...satelliteOperations(deps),
 	};
 	// Each entry is checked against the contract (contract.ts); the host runs them by name, with
 	// arguments validated against each one's schema.

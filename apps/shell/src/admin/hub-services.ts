@@ -28,6 +28,7 @@ import {
 } from "@skyhold/core";
 import { backupService } from "./backup-service";
 import type { HelperClient } from "../system/helper-client";
+import type { HubSatellite } from "../satellite";
 import type { KioskSettings } from "../system/kiosk-settings";
 import { osUpdates } from "../system/os-updates";
 import type { Updater } from "../system/updater";
@@ -70,6 +71,8 @@ export interface HubDeps {
 	helper?: HelperClient | null;
 	/** Kiosk settings, in the kiosk with the helper installed. */
 	kiosk?: KioskSettings | null;
+	/** The hub's own voice satellite (ADR-048), where the package can have one. */
+	satellite?: HubSatellite | null;
 	documents: DocumentStore;
 	/** A consistent copy of the database (SQLite's backup API). */
 	backupDb(path: string): Promise<void>;
@@ -375,6 +378,7 @@ export function hubServices(d: HubDeps): AdminServices {
 				: {}),
 		},
 		...(d.kiosk ? { kiosk: d.kiosk } : {}),
+		...(d.satellite ? { satellite: d.satellite } : {}),
 		hostStats,
 		remoteState: d.remoteState,
 		storage: {

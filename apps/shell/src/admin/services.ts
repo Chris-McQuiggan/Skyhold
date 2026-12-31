@@ -31,6 +31,7 @@ import type { ConfigFile } from "../config-file";
 import type { CredentialStore } from "../credentials/store";
 import type { ConfigChange } from "./config-change";
 import type { PluginManifest } from "../plugin-manifest";
+import type { HubSatellite } from "../satellite";
 import type { KioskSettings } from "../system/kiosk-settings";
 import type {
 	ApplyResult,
@@ -156,6 +157,8 @@ export interface AdminServices {
 	};
 	/** kiosk.env through the skyhold-system helper (ADR-032); kiosk only. */
 	kiosk?: Omit<KioskSettings, "reportStarted">;
+	/** The hub's own voice satellite (ADR-048); the packaged kiosk only. */
+	satellite?: Omit<HubSatellite, "start" | "stop">;
 	hostStats(): Promise<HostStats>;
 	remoteState(): AdminRemoteState;
 	storage: {

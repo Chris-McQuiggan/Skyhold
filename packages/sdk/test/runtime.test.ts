@@ -286,6 +286,11 @@ describe("plugin runtime", () => {
 		expect(
 			tr.sent.filter((s) => s.method === "voice.words").map((s) => s.params),
 		).toEqual([{ heard: "Good morning" }, {}]);
+		voice!.wait(5000);
+		expect(tr.sent.at(-1)).toMatchObject({
+			method: "voice.wait",
+			params: { ms: 5000 },
+		});
 	});
 
 	it("passes hub devices, progress and cast status to the plugin", async () => {

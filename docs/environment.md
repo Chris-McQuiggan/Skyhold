@@ -48,7 +48,7 @@ installs Electron's runtime libraries (with `sudo`), installs the pinned pnpm, r
    font package such as `fonts-dejavu-core` on minimal installs.
 6. Use the repository scripts: `pnpm dev` builds and starts the windowed shell, `pnpm dev:ui`
    runs the renderer in a browser against an in-page core (add `?assistant` to the address for a stand-in
-   voice assistant that keeps talking), and `pnpm lint`, `pnpm typecheck`,
+   voice assistant that keeps talking, or `?satellite` for one that the hub is the satellite of), and `pnpm lint`, `pnpm typecheck`,
    `pnpm test` and `pnpm test:e2e` run the checks (see `CLAUDE.md`).
 
 Host settings that are not edited on the display live in `config.jsonc` in the app data
@@ -385,6 +385,8 @@ The core must start and keep running without any of the following; each enables 
 - The Mealie, Music Assistant, Immich, Jellyfin (vx) and Audiobookshelf plugins each require their own
   service. Audiobookshelf must be 2.37.1 or later.
 - The Seneschal plugin (voice, in any release) requires a Seneschal server, which works beside Home Assistant.
+- The hub as a voice satellite needs a USB microphone, Home Assistant, and access to GitHub and the Python package index
+  while it installs. It installs a few packages of Debian too.
 
 ## Qualification and maintenance
 

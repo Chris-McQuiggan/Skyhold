@@ -99,6 +99,7 @@ export function assistant(kinds: PluginKind[] = ["voice"]) {
 			this.does("idle");
 		},
 		words: (words: VoiceWords | null) => ctx!.voice.words(words),
+		wait: (ms: number) => ctx!.voice.wait(ms),
 		/** Whether it reaches whatever it speaks for. */
 		reach: (ok: boolean) => ctx!.health(ok ? "ok" : "degraded"),
 		/** As a plugin's own request, not a person's. */

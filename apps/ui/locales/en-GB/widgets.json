@@ -32,7 +32,11 @@
 		"thinking": "Thinking…",
 		"speaking": "Speaking…",
 		"lost": "Not reachable right now",
-		"heard": "“{words}”"
+		"heard": "“{words}”",
+		"talk": "Talk to the assistant",
+		"stop": "Stop",
+		"microphone": "Microphone",
+		"microphoneOff": "Microphone off"
 	},
 	"searchView": {
 		"search": "Search",

@@ -61,6 +61,9 @@ Each is optional, and the panel hides apps for services that are not set up. See
 - **A presence sensor**, such as a motion sensor in Home Assistant. With one, the screen stays on
   while someone is in the room and turns off when they leave; without one, it turns off after a
   while without being touched.
+- **A USB microphone**, so that the hub can be
+  [the voice satellite in its room](services.md#the-hub-as-a-voice-satellite). A conference speakerphone hears best from
+  across a kitchen.
 - **A keyboard**, kept away from the screen, for maintenance. The household never needs one.
 
 Next: [Installing Skyhold](install.md).

@@ -245,7 +245,7 @@ describe("what was heard and said (ADR-047)", () => {
 });
 
 describe("making way for the assistant (ADR-048)", () => {
-	const FULL = { media: 1, alarms: 1, notifications: 1 };
+	const FULL = { media: 1, alarms: 1, notifications: 1, assistant: 1 };
 	const finishTimer = async (
 		core: Awaited<ReturnType<typeof setup>>["core"],
 	) => {
@@ -258,7 +258,7 @@ describe("making way for the assistant (ADR-048)", () => {
 		const { core, loud, does } = await setup();
 		expect(loud()).toEqual(FULL);
 		await does("listening");
-		const lowered = { media: 0.1, alarms: 0.25, notifications: 0.25 };
+		const lowered = { ...FULL, media: 0.1, alarms: 0.25, notifications: 0.25 };
 		expect(loud()).toEqual(lowered);
 		await does("thinking");
 		await seconds(5);
@@ -336,7 +336,7 @@ describe("making way for the assistant (ADR-048)", () => {
 		await seconds(29);
 		expect(loud()?.alarms).toBe(0.25);
 		await seconds(3);
-		expect(loud()).toEqual({ media: 0.1, alarms: 1, notifications: 1 });
+		expect(loud()).toEqual({ ...FULL, media: 0.1 });
 		await does("idle");
 		await seconds(3);
 		const [timer] = Object.keys(core.state.get("timers.items"));

@@ -1,0 +1,12 @@
+# The hub's own way to the satellite's interface (ADR-048), which has no sign-in: the port is closed
+# to everyone else (firewall.nft), and this socket opens to the hub's user.
+[Unit]
+Description=Skyhold voice satellite: the panel's connection
+PartOf=skyhold-satellite.service
+
+[Socket]
+ListenStream=/run/skyhold-satellite-panel.sock
+SocketUser=root
+SocketGroup=skyhold
+SocketMode=0660
+RemoveOnStop=yes

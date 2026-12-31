@@ -21,7 +21,12 @@ export type HelperOp =
 	| "kiosk.try"
 	| "kiosk.report"
 	| "kiosk.confirm"
-	| "kiosk.revert";
+	| "kiosk.revert"
+	| "satellite.status"
+	| "satellite.install"
+	| "satellite.rename"
+	| "satellite.key"
+	| "satellite.remove";
 
 export interface HelperRequest {
 	op: HelperOp;
@@ -47,6 +52,33 @@ export interface UpdateState {
 		message?: string;
 		at: number;
 	} | null;
+}
+
+/** A release of the voice satellite, as its makers number them (ADR-048). */
+export const SATELLITE_RELEASE = /^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/;
+/** What Home Assistant shows it as: nothing that means something in systemd's files. */
+export const SATELLITE_NAME =
+	/^[\p{L}\p{N}](?:[\p{L}\p{N} ._-]{0,38}[\p{L}\p{N}])?$/u;
+
+/** How the last change of the satellite went. */
+export interface SatelliteOutcome {
+	op: "install";
+	release: string;
+	ok: boolean;
+	message?: string;
+	at: number;
+}
+
+/** The hub's own voice satellite (ADR-048). Without a release there is none. */
+export interface SatelliteStatus {
+	release: string | null;
+	/** The release before, kept in case this one does not start. */
+	previous: string | null;
+	name: string | null;
+	running: boolean;
+	/** It is being installed, changed or removed. */
+	busy: boolean;
+	last: SatelliteOutcome | null;
 }
 
 export const KIOSK_EDITABLE = [

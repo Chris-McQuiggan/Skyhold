@@ -1,7 +1,7 @@
 #!/bin/bash
 # Installs a built package on a booted Debian 13 with real systemd (ADR-026): a fresh
-# install, the firewall, an upgrade from inside the helper's sandbox, a source install taken over,
-# and removal. Needs root, mmdebstrap, systemd-container and network access.
+# install, the firewall, the voice satellite's setup with a stand-in for its program, an upgrade from
+# inside the helper's sandbox, a source install taken over, and removal. Needs root, mmdebstrap, systemd-container and network access.
 #
 #   sudo scripts/test-package.sh dist-deb/skyhold_<version>_<arch>.deb
 set -euo pipefail
@@ -20,10 +20,62 @@ cleanup() {
 trap cleanup EXIT
 
 deps="$(dpkg-deb -f "$DEB" Depends | tr -d '\n ')"
+# What the helper installs for the satellite (ADR-048): the machine has no network to fetch it.
+satellite=python3,python3-venv,libmpv2,curl,ca-certificates,pulseaudio-utils
 mmdebstrap --variant=minbase \
-	--include="systemd-sysv,dbus,passwd,apt,openssh-server,procps,$deps" \
+	--include="systemd-sysv,dbus,passwd,apt,openssh-server,procps,$satellite,$deps" \
 	--aptopt='APT::Install-Recommends "false"' trixie "$WORK/root" http://deb.debian.org/debian
 cp "$DEB" "$WORK/root/root/skyhold.deb"
+# A release of the satellite's program that needs nothing and says what it can reach.
+fake="$WORK/linux-voice-assistant-9.9.9"
+install -d "$fake/linux_voice_assistant" "$fake/wakewords"
+printf '[project]\nname = "fake"\nversion = "9.9.9"\ndependencies = []\n' >"$fake/pyproject.toml"
+touch "$fake/linux_voice_assistant/__init__.py"
+cat >"$fake/linux_voice_assistant/__main__.py" <<'EOF'
+import json, os, socket, subprocess, sys
+if "--help" in sys.argv:
+    sys.exit(0)
+def readable(path):
+    try:
+        os.listdir(path) if os.path.isdir(path) else open(path).close()
+        return True
+    except OSError:
+        return False
+sound = subprocess.run(["pactl", "list", "short", "sinks"], capture_output=True, text=True).stdout
+report = {
+    "user": os.getuid(), "name": sys.argv[sys.argv.index("--name") + 1],
+    "sinks": sorted(line.split("\t")[1] for line in sound.splitlines()),
+    "reads": [p for p in ("/var/lib/skyhold/data", "/etc/skyhold/secrets.env", "/dev/snd", "/home/alex",
+                          "/var/lib/skyhold-system", "/run/skyhold-system/socket") if readable(p)],
+    "version": __import__("importlib.metadata").metadata.version("linux-voice-assistant"),
+}
+with open("/var/lib/skyhold-satellite/report.json", "w") as file:
+    json.dump(report, file)
+with open("/var/lib/skyhold-satellite/encryption.key", "w") as file:
+    file.write("A" * 43 + "=")
+server = socket.create_server(("127.0.0.1", 6055))
+while True:
+    client, _ = server.accept()
+    client.sendall(b"hello\n")
+    client.close()
+EOF
+install -d "$WORK/root/srv/satellite"
+tar -C "$WORK" -czf "$WORK/root/srv/satellite/v9.9.9.tar.gz" linux-voice-assistant-9.9.9
+install -d "$WORK/root/etc/systemd/system/skyhold-satellite-install@.service.d"
+printf '[Service]\nEnvironment=SKYHOLD_SATELLITE_SOURCE=file:///srv/satellite\n' \
+	>"$WORK/root/etc/systemd/system/skyhold-satellite-install@.service.d/test.conf"
+cat >"$WORK/root/root/ask" <<'EOF'
+#!/usr/bin/python3
+# ask <socket> [line]: what comes back, as the kiosk user.
+import socket, sys
+s = socket.socket(socket.AF_UNIX)
+s.settimeout(120)
+s.connect(sys.argv[1])
+if len(sys.argv) > 2:
+    s.sendall(sys.argv[2].encode() + b"\n")
+print(s.makefile().readline(), end="")
+EOF
+install -m 0755 "$WORK/root/root/ask" "$WORK/root/usr/local/bin/ask"
 chroot "$WORK/root" useradd --create-home --groups sudo alex
 install -d "$WORK/root/home/alex/.ssh"
 echo "ssh-ed25519 AAAA test" >"$WORK/root/home/alex/.ssh/authorized_keys"
@@ -58,6 +110,22 @@ ok "it follows the admin remote's port" "sed -i '0,/{/s//{ \"admin\": { \"port\"
 ok "SSH is limited to keys from the LAN" "sshd -T -C user=alex,host=x,addr=192.168.1.2 | grep -qx 'passwordauthentication no' && nft list table inet skyhold | grep -q 'dport 22'"
 ok "the lid and sleep do nothing" "systemd-analyze cat-config systemd/logind.conf | grep -q '^HandleLidSwitch=ignore' && systemd-analyze cat-config systemd/sleep.conf | grep -q '^AllowSuspend=no'"
 
+# The voice satellite (ADR-048), through the helper as the hub does it.
+helper() { echo "runuser -u skyhold -- ask /run/skyhold-system/socket '$1'"; }
+ok "a voice satellite is installed" "$(helper '{"op":"satellite.install","args":{"release":"9.9.9","name":"Kitchen hub"}}') | tee /dev/stderr | grep -q '\"ok\":true'"
+ok "it runs as its own user, sees one speaker and none of the hub's files" "cat /var/lib/skyhold-satellite/report.json; python3 -c '
+import json, pwd
+r = json.load(open(\"/var/lib/skyhold-satellite/report.json\"))
+assert r[\"user\"] == pwd.getpwnam(\"skyhold-satellite\").pw_uid
+assert r[\"name\"] == \"Kitchen hub\" and r[\"version\"] == \"9.9.9\"
+assert r[\"sinks\"] == [\"hub_hears\", \"hub_speaker\"] and r[\"reads\"] == []'"
+ok "the hub reaches its interface through its own socket" "runuser -u skyhold -- ask /run/skyhold-satellite-panel.sock | grep -qx hello"
+ok "and its sound" "runuser -u skyhold -- pactl --server unix:/run/skyhold-satellite/hub/sound list short sources | grep -q hub_microphone"
+ok "nobody else reaches either" "for who in skyhold alex; do ! runuser -u \$who -- timeout 5 bash -c 'exec 3<>/dev/tcp/127.0.0.1/6055 && head -n 1 <&3 | grep -q hello' || exit 1; done; ! runuser -u alex -- ask /run/skyhold-satellite-panel.sock && ! runuser -u alex -- pactl --server unix:/run/skyhold-satellite/hub/sound info"
+ok "also after nftables was restarted" "systemctl restart nftables; sleep 5; systemctl is-active skyhold-satellite && ! runuser -u skyhold -- timeout 5 bash -c 'exec 3<>/dev/tcp/127.0.0.1/6055 && head -n 1 <&3 | grep -q hello' && nft list table inet skyhold_satellite"
+ok "its key goes to the hub" "$(helper '{"op":"satellite.key"}') | grep -q 'AAAA='"
+ok "a release that is not there leaves the present one" "$(helper '{"op":"satellite.install","args":{"release":"9.9.10"}}') | grep -q fetch-failed; systemctl is-active skyhold-satellite && test \"\$(readlink /var/lib/skyhold-satellite/current)\" = versions/9.9.9"
+
 # As the hub's own Update button does it: the helper's sandbox hides /home and refuses netfilter.
 sh_ "cp -a /etc/ssh/sshd_config.d/10-skyhold.conf /root/ssh-before; nft delete table inet skyhold"
 sh_ "cp /root/skyhold.deb /var/tmp/skyhold.deb"
@@ -71,6 +139,9 @@ run -p NoNewPrivileges=yes -p ProtectHome=yes -p PrivateTmp=yes -p ProtectKernel
 }
 ok "its setup ran outside the sandbox" "nft list table inet skyhold | grep -q 'dport 9443' && cmp /etc/ssh/sshd_config.d/10-skyhold.conf /root/ssh-before"
 ok "it left readable modes despite the helper's umask" "test \"\$(stat -c %a /etc/skyhold/kiosk.env)\" = 644 && test \"\$(stat -c %a /etc/skyhold/secrets.env)\" = 600"
+
+ok "the satellite is running again" "systemctl is-active skyhold-satellite"
+ok "the satellite is removed whole" "$(helper '{"op":"satellite.remove"}') | grep -q '\"release\":null' && ! id skyhold-satellite && test ! -e /var/lib/skyhold-satellite && ! systemctl is-active skyhold-satellite skyhold-satellite-sound skyhold-satellite-panel.socket && ! nft list table inet skyhold_satellite"
 
 ok "removal gives back what it changed, and keeps the data" "apt-get remove -y skyhold && ! nft list table inet skyhold 2>/dev/null && test ! -e /etc/ssh/sshd_config.d/10-skyhold.conf && test -f /var/lib/skyhold/data/config.jsonc"
 

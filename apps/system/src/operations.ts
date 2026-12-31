@@ -28,6 +28,7 @@ import {
 import { packageName, verifyPackage, VerifyError } from "./verify";
 import { KioskInvalid } from "./kiosk";
 import { createKioskTrials, KioskError, type KioskPaths } from "./kiosk-trial";
+import { createSatellite, SatelliteError } from "./satellite";
 
 export interface RunResult {
 	code: number;
@@ -73,6 +74,9 @@ export interface HelperPaths {
 	/** kiosk.env and the DRM devices (ADR-032). */
 	kioskEnv: string;
 	drm: string;
+	/** The voice satellite's folder and its name (ADR-048). */
+	satelliteHome: string;
+	satelliteEnv: string;
 }
 
 export const DEFAULT_PATHS: HelperPaths = {
@@ -81,11 +85,15 @@ export const DEFAULT_PATHS: HelperPaths = {
 	publicKey: "/usr/share/skyhold/release-key.pub",
 	kioskEnv: "/etc/skyhold/kiosk.env",
 	drm: "/sys/class/drm",
+	satelliteHome: "/var/lib/skyhold-satellite",
+	satelliteEnv: "/etc/skyhold/satellite.env",
 };
 
 export const JOURNAL_UNITS = [
 	"skyhold-kiosk.service",
 	"skyhold-system.service",
+	"skyhold-satellite.service",
+	"skyhold-satellite-sound.service",
 ] as const;
 export const JOURNAL_MAX_LINES = 5000;
 const MAX_PACKAGE_BYTES = 1024 * 1024 * 1024;
@@ -109,11 +117,13 @@ export interface HelperDeps {
 	/** Timers for kiosk trials, replaceable in tests. */
 	setTimer?: (fn: () => void, ms: number) => unknown;
 	clearTimer?: (handle: unknown) => void;
+	/** Waiting to see that the satellite stays up, replaceable in tests. */
+	wait?: (ms: number) => Promise<void>;
 }
 
 export interface Helper {
 	(req: unknown): Promise<HelperReply>;
-	/** A kiosk trial is open, so the helper must keep running (its revert timer). */
+	/** A kiosk trial is open or the satellite is being changed, so the helper must keep running. */
 	busy(): boolean;
 	/** Pick up an open kiosk trial after the helper starts. */
 	resume(): Promise<void>;
@@ -134,6 +144,17 @@ export function createHelper(d: HelperDeps): Helper {
 		log,
 		...(d.setTimer ? { setTimer: d.setTimer } : {}),
 		...(d.clearTimer ? { clearTimer: d.clearTimer } : {}),
+	});
+	const satellite = createSatellite({
+		run: d.run,
+		paths: {
+			home: d.paths.satelliteHome,
+			env: d.paths.satelliteEnv,
+			store: d.paths.store,
+		},
+		now,
+		log,
+		...(d.wait ? { wait: d.wait } : {}),
 	});
 	const statePath = join(d.paths.store, "state.json");
 	const packagesDir = join(d.paths.store, "packages");
@@ -396,6 +417,13 @@ export function createHelper(d: HelperDeps): Helper {
 		"kiosk.report": (args) => kiosk.report(args),
 		"kiosk.confirm": () => kiosk.confirm(),
 		"kiosk.revert": () => kiosk.revert(),
+
+		// The hub's own voice satellite (ADR-048).
+		"satellite.status": () => satellite.status(),
+		"satellite.install": (args) => satellite.install(args),
+		"satellite.rename": (args) => satellite.rename(args),
+		"satellite.key": () => satellite.key(),
+		"satellite.remove": () => satellite.remove(),
 	};
 
 	const handle = async (raw: unknown): Promise<HelperReply> => {
@@ -425,7 +453,10 @@ export function createHelper(d: HelperDeps): Helper {
 			log(`${req.op}: ok`);
 			return { ok: true, result };
 		} catch (error) {
-			const known = error instanceof HelperError || error instanceof KioskError;
+			const known =
+				error instanceof HelperError ||
+				error instanceof KioskError ||
+				error instanceof SatelliteError;
 			const code =
 				error instanceof KioskInvalid
 					? "invalid-settings"
@@ -444,7 +475,7 @@ export function createHelper(d: HelperDeps): Helper {
 		}
 	};
 	return Object.assign(handle, {
-		busy: kiosk.pending,
+		busy: () => kiosk.pending() || satellite.changing(),
 		resume: kiosk.resume,
 	});
 }

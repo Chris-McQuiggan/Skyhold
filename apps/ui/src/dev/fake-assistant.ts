@@ -1,7 +1,9 @@
 /**
  * A fake voice assistant for the browser development harness: with `?assistant` in the address,
- * someone talks with it again and again, so that what the panel shows meanwhile can be worked on.
+ * someone talks with it again and again, so that what the panel shows meanwhile can be worked on. With
+ * `?satellite` the hub has a voice satellite of its own (ADR-048), which answers a touch.
  */
+import type { Core, SatelliteReport } from "@skyhold/core";
 import type { AssistantState, PluginDefinition } from "@skyhold/sdk";
 
 const ASSISTANT = { name: "Robin", colour: "#2f8f83" };
@@ -49,4 +51,44 @@ export function fakeAssistantPlugin(): PluginDefinition {
 			})();
 		},
 	};
+}
+
+export function fakeSatellite(core: Core): void {
+	if (!new URLSearchParams(location.search).has("satellite")) return;
+	const IDLE: SatelliteReport = {
+		ready: true,
+		muted: false,
+		state: "idle",
+		ringing: false,
+	};
+	let asked = 0;
+	const tell = (patch: Partial<SatelliteReport> = {}) =>
+		core.satellite.tell({ ...IDLE, ...patch });
+	core.satellite.attach({
+		listen: () => {
+			const mine = ++asked;
+			const { heard, said } = TALK[mine % TALK.length]!;
+			void (async () => {
+				const steps: Array<[Partial<SatelliteReport>, number]> = [
+					[{ state: "listening" }, 2_500],
+					[{ state: "thinking", heard }, 1_500],
+					[{ state: "speaking", heard, said }, 1_000 + 60 * said.length],
+					[{ heard, said }, 0],
+				];
+				for (const [step, ms] of steps) {
+					if (mine !== asked) return;
+					tell(step);
+					await wait(ms);
+				}
+			})();
+		},
+		stop: () => {
+			asked++;
+			tell();
+		},
+		hush: () => {},
+		mute: () => {},
+		apply: () => {},
+	});
+	tell();
 }

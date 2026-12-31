@@ -11,7 +11,7 @@ import {
 	createPortPair,
 	inProcessLauncher,
 } from "@skyhold/core";
-import { fakeAssistantPlugin } from "../dev/fake-assistant";
+import { fakeAssistantPlugin, fakeSatellite } from "../dev/fake-assistant";
 import { fakeLightsPlugin } from "../dev/fake-lights";
 import { fakeListsPlugin } from "../dev/fake-lists";
 import { fakeRecipesPlugin } from "../dev/fake-recipes";
@@ -49,6 +49,7 @@ export function createInPageCore(): BridgeClient {
 			grants: [],
 			dataDir: "",
 		});
+	fakeSatellite(core);
 	core.wifi.set(
 		{ ssid: "Example Guest", security: "wpa", hidden: false },
 		"not-a-real-password",

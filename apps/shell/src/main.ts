@@ -58,6 +58,7 @@ import type { CredentialStore } from "./credentials/store";
 import { STABLE_MS, StartupGuard } from "./startup-guard";
 import { createDevStub } from "./platform/dev-stub";
 import { createLinuxKiosk } from "./platform/linux-kiosk";
+import { canHaveSatellite, hubSatellite } from "./satellite";
 import { findHelper, type HelperClient } from "./system/helper-client";
 import { kioskSettings } from "./system/kiosk-settings";
 import { RELEASE_KEY_PATH, Updater } from "./system/updater";
@@ -467,6 +468,16 @@ async function main(): Promise<void> {
 	// kiosk.env from the admin remote, with the helper's automatic revert (ADR-032).
 	const kioskEnv =
 		kiosk && helper ? kioskSettings(helper, { env: process.env }) : null;
+	// The hub's own voice satellite (ADR-048), where one is installed or can be.
+	const satellite =
+		kiosk && helper && canHaveSatellite()
+			? hubSatellite({
+					core,
+					helper,
+					dir: join(app.getPath("userData"), "satellite"),
+				})
+			: null;
+	void satellite?.start();
 	// Read once: a changed manifest applies when the hub restarts (ADR-035).
 	const manifests = readManifests(PLUGIN_ENTRIES);
 	for (const [id, m] of Object.entries(manifests))
@@ -585,6 +596,7 @@ async function main(): Promise<void> {
 		updater,
 		helper,
 		kiosk: kioskEnv,
+		satellite,
 		backupDb: (path) => store.backupTo(path),
 		stopCore: () => {
 			void mqtt?.stop();

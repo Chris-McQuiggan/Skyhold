@@ -4,6 +4,7 @@ import {
 	type AssistantView,
 	type ResolvedBand,
 	type ResolvedSlot,
+	type SatelliteReport,
 } from "@skyhold/core";
 import type {
 	AssistantCharacter,
@@ -159,6 +160,83 @@ async function withAssistant() {
 		light: () => wrapper.find("[data-assistant-light]").exists(),
 	};
 }
+
+/** A panel whose hub is a voice satellite, with no voice plugin (ADR-048). */
+async function withSatellite() {
+	const { wrapper, core } = await mountApp();
+	const asked: string[] = [];
+	core.satellite.attach({
+		listen: () => asked.push("listen"),
+		stop: () => asked.push("stop"),
+		hush: () => {},
+		mute: (muted) => asked.push(muted ? "mute" : "unmute"),
+		apply: () => {},
+	});
+	const does = async (patch: Partial<SatelliteReport> = {}) => {
+		core.satellite.tell({
+			ready: true,
+			muted: false,
+			state: "idle",
+			ringing: false,
+			...patch,
+		});
+		await settle();
+	};
+	await does();
+	return {
+		wrapper,
+		does,
+		asked,
+		element: () => wrapper.get('[data-widget-type="assistant"]'),
+		press: async (selector: string) => {
+			await wrapper.get(selector).trigger("click");
+			await settle();
+		},
+	};
+}
+
+describe("the hub's own voice satellite on the panel", () => {
+	it("starts a request with a touch, and ends one", async () => {
+		const s = await withSatellite();
+		expect(s.element().get("button").attributes("aria-label")).toBe(
+			"Talk to the assistant",
+		);
+		await s.press("[data-assistant-touch]");
+		await s.does({ state: "speaking", said: "It is a long story." });
+		expect(s.wrapper.get("[data-assistant-card]").text()).toContain(
+			"It is a long story.",
+		);
+		await s.press("[data-assistant-card]");
+		await s.press("[data-assistant-touch]");
+		expect(s.asked).toEqual(["listen", "stop", "stop"]);
+	});
+
+	it("switches the microphone off and on, and says that it is off", async () => {
+		const s = await withSatellite();
+		await s.press("[data-assistant-microphone]");
+		expect(s.element().text()).toContain("Microphone off");
+		expect(s.element().find("button[data-assistant-touch]").exists()).toBe(
+			false,
+		);
+		await s.press("[data-assistant-microphone]");
+		expect(s.element().text()).not.toContain("Microphone off");
+		expect(s.asked).toEqual(["mute", "unmute"]);
+	});
+
+	it("offers no touch while it cannot be used, or without one", async () => {
+		const s = await withSatellite();
+		await s.does({ ready: false });
+		expect(s.element().text()).toContain("Not reachable right now");
+		expect(s.element().find("button[data-assistant-touch]").exists()).toBe(
+			false,
+		);
+		const other = await withAssistant();
+		await other.does("idle");
+		expect(
+			other.wrapper.find('[data-widget-type="assistant"] button').exists(),
+		).toBe(false);
+	});
+});
 
 describe("the assistant on the panel", () => {
 	it("shows who answers, and nothing else while nobody asks", async () => {

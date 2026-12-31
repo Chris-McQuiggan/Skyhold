@@ -53,7 +53,8 @@
 		"updates": "Updates",
 		"security": "Security",
 		"system": "System",
-		"wifi": "Wi-Fi"
+		"wifi": "Wi-Fi",
+		"satellite": "Voice satellite"
 	},
 	"reauth": {
 		"title": "Confirm it is you",
@@ -1231,5 +1232,48 @@
 	},
 	"errors": {
 		"withProblems": "{message}: {problems}"
+	},
+	"satellite": {
+		"intro": "The hub can be a voice satellite: a microphone and a voice in the room for Home Assistant and the assistant it uses.",
+		"installTitle": "Set up a voice satellite",
+		"about": "This installs Linux Voice Assistant, from the makers of Home Assistant, straight from its project. It runs as a user of its own, which can reach neither the hub's files nor its keys. It takes a few minutes.",
+		"listens": "The microphone then listens for the wake word all the time. Sound goes to Home Assistant only after the wake word or a touch on the panel, and for a few seconds after a reply that people can go on from. It can be switched off on the panel.",
+		"name": "Name in Home Assistant",
+		"nameHint": "Letters, digits, spaces, dots, hyphens and underscores.",
+		"defaultName": "Skyhold",
+		"install": "Install {release}",
+		"working": {
+			"installing": "Installing. This takes a few minutes; you can leave this page.",
+			"removing": "Removing…",
+			"changing": "It is being changed…"
+		},
+		"notRunning": "It is not running. The logs say why.",
+		"connect": "It is ready for Home Assistant, which finds it by itself: open Settings › Devices & services there, add it, and give it the key below when asked.",
+		"connected": "Home Assistant is connected.",
+		"microphoneOff": "The microphone is switched off.",
+		"showKey": "Show the key for Home Assistant",
+		"key": "Key:",
+		"hideKey": "Hide the key",
+		"settings": "Settings",
+		"microphone": "Microphone",
+		"usualMicrophone": "The usual one",
+		"missingMicrophone": "{name} (not there now)",
+		"noMicrophone": "The hub finds no microphone. Plug one in; it is then used within a few seconds.",
+		"echoCancel": "Take what the hub plays out of what it hears",
+		"echoHint": "Turn this off for a microphone that does it by itself, such as a speakerphone.",
+		"volume": "Assistant volume",
+		"percent": "{value}%",
+		"rename": "Save the name",
+		"saved": "Saved",
+		"updates": "Updates",
+		"installed": "Installed: Linux Voice Assistant {release}",
+		"newer": "{release} is available.",
+		"untested": "This version of Skyhold was tested with {release}, not with that one. If it does not start, the present one comes back.",
+		"upToDate": "There is no newer release.",
+		"removeTitle": "Remove it",
+		"removeHint": "Home Assistant keeps the device until it is deleted there.",
+		"remove": "Remove the voice satellite",
+		"removeConfirm": "Yes, remove it",
+		"removed": "The voice satellite was removed"
 	}
 }

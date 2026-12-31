@@ -22,6 +22,8 @@ const LOWERED: Readonly<Loudness> = {
 	media: 0.1,
 	alarms: 0.25,
 	notifications: 0.25,
+	// What it is lowered for.
+	assistant: 1,
 };
 /** Lowering an alarm stops here, however low its own volume is: it is never lowered to silence. */
 const AUDIBLE = 0.02;
@@ -35,7 +37,14 @@ const STEP = 10 ** (2.5 / 20);
 export class LoudnessService {
 	private lowered: readonly SoundCategory[] = [];
 	/** What is left of each category just now. */
-	private readonly left: Loudness = { media: 1, alarms: 1, notifications: 1 };
+	private readonly left: Loudness = {
+		media: 1,
+		alarms: 1,
+		notifications: 1,
+		assistant: 1,
+	};
+	/** The satellite's own sound is not to be heard (`hush`). */
+	private hushed = false;
 	private timer: unknown = undefined;
 	private readonly unsubscribe: () => void;
 
@@ -57,6 +66,13 @@ export class LoudnessService {
 		for (const c of categories) this.left[c] = LOWERED[c];
 		this.publish();
 		this.schedule(RAISE_AFTER_MS);
+	}
+
+	/** Leave out the assistant's own sound, while what it rings for rings on the hub (ADR-048). */
+	hush(hushed: boolean): void {
+		if (hushed === this.hushed) return;
+		this.hushed = hushed;
+		this.publish();
 	}
 
 	dispose(): void {
@@ -88,12 +104,15 @@ export class LoudnessService {
 		const loud = (c: SoundCategory) => {
 			const full = volumeGain(volumes?.[c] ?? 100);
 			const gain = full * this.left[c];
-			return c === "media" ? gain : Math.max(gain, Math.min(full, AUDIBLE));
+			return c === "media" || c === "assistant"
+				? gain
+				: Math.max(gain, Math.min(full, AUDIBLE));
 		};
 		const next: Loudness = {
 			media: loud("media"),
 			alarms: loud("alarms"),
 			notifications: loud("notifications"),
+			assistant: this.hushed ? 0 : loud("assistant"),
 		};
 		const now = this.state.get("settings.loudness") as Loudness | undefined;
 		if (!now || SOUND_CATEGORIES.some((c) => now[c] !== next[c]))
