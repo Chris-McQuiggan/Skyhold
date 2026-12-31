@@ -29,7 +29,8 @@ in:
 - [ADR-049](../adr/ADR-049-one-timer-source.md): where timers live;
 - [ADR-050](../adr/ADR-050-reading-web-app-results.md): choosing from a web app's results;
 - [ADR-051](../adr/ADR-051-alarms-and-reminders-from-the-assistant.md): where alarms and
-  reminders come from.
+  reminders come from;
+- [ADR-052](../adr/ADR-052-calls-on-the-panel.md): calls on the panel.
 
 Seneschal has no release yet. The plugin was tried on 29 to 31 December 2026 with Seneschal's `dev` branch
 and a real Home Assistant, on a development machine, with typed requests and with a stand-in satellite that is
@@ -297,6 +298,34 @@ by voice or on a phone. While Seneschal has no calendar for them, or keeps them 
 nothing is reported as wrong. When only Seneschal's calendar cannot be reached, the plugin's health says so and what is
 known stays, marked as out of date; the rest of voice works on.
 
+### Calls
+
+Not built. The decision is in [ADR-052](../adr/ADR-052-calls-on-the-panel.md); calls themselves are Seneschal's
+([its document](https://github.com/Chris-McQuiggan/Seneschal/blob/dev/docs/modules/skill-calls.md), stage 2) and
+come first. The satellite in the room is the phone. The plugin passes on:
+
+| Seneschal says that                      | The panel                                                                                   |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------- |
+| These can be called from here            | Shows them in the **Phone** app: rooms first, then people, by name                          |
+| Someone calls the satellite in this room | Shows who, over whatever is open, with **Answer** and **Decline**, and turns the display on |
+| A call from here rings or connects       | Shows the bar: with whom, and since when                                                    |
+| A microphone or speaker is muted         | Shows that on the bar, whoever did it                                                       |
+| The call ended                           | Takes the bar away, and says why if it did not come about: busy, no answer, declined        |
+| Nobody answered a call to this room      | Puts it in the notification center, with **Call back** where they can be called             |
+
+| Somebody touches                    | Command                         | Seneschal                                             |
+| ----------------------------------- | ------------------------------- | ----------------------------------------------------- |
+| A name in the app, or **Call back** | `calls.start`                   | Calls them from the satellite in this room            |
+| **Answer**, **Decline**             | `calls.answer`, `calls.decline` | Does so at that satellite                             |
+| **Hang up**                         | `calls.end`                     | Ends the call for both sides                          |
+| **Mute microphone** or **speaker**  | `calls.mute`                    | Mutes the satellite, or offers no button if it cannot |
+
+- With several satellites in the room, the panel's own is the phone, or the one that rings.
+- The plugin gets names and whether each is a room or a person, never a number or address. A name is in no log.
+- What Seneschal does not let the panel have, or cannot do now, is not shown: no satellite that can call, no
+  exchange, or calls switched off for this panel. None of that is reported as wrong.
+- The hub's own microphone is not a phone, so a room with only that has no Phone app.
+
 ## Configuration
 
 One instance for each Seneschal server. Usually there is one.
@@ -518,6 +547,7 @@ has its own state in the admin remote, which never affects the connection's.
    it waits for that, and for a test of how smoothly a Pi 5 can draw it.
 
 7. **Alarms and reminders** (built): [the reminder that is due, and what is coming](#alarms-and-reminders).
+8. **Calls:** [who is calling, and the Phone app](#calls). It waits for Seneschal's own calls.
 
 Each ends with qualification checks on the hub. None holds up v1.
 
@@ -601,6 +631,19 @@ The seventh phase:
 - [x] What is coming is the same after a change on the panel, by voice and in the calendar, tried with a real Seneschal
 - [x] With Seneschal away, the list stays and is marked out of date, and nothing can be changed, with a test
 - [ ] Checked on the hub: a reminder is seen from across the room, and set for tomorrow with a few touches
+
+The eighth phase:
+
+- [ ] A call shows over whatever is open, and is answered, declined and ended by touch, with tests
+- [ ] A call that ended by voice, by the button or on the other side leaves the panel at once, with a test
+- [ ] What plays pauses for a call and goes on afterwards only if the call paused it, and an alarm still rings, with tests
+- [ ] A satellite that cannot be muted has no mute button, and one that cannot call has no Phone app, with tests
+- [ ] No name is in a log or in saved state other than the notification center's, and no number reaches the panel, with
+      tests
+- [ ] A missed call is in the notification center after a restart and after weeks away, and goes after the time that was
+      chosen, with tests
+- [ ] With Seneschal away during a call, the bar says how to end it, with a test
+- [ ] Checked on the hub: two rooms talk, and the media is quiet before the first word
 
 The later ones:
 
