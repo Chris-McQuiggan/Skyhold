@@ -1,6 +1,6 @@
 /**
- * `reminders` capability, schema version 1 (design 8.6, ADR-051): alarms and reminders that a provider
- * keeps, such as the voice assistant. It says which reminders are due where the hub is, and what is
+ * `reminders` capability, schema version 1 (design 8.6, ADR-051): alarms, reminders and requests for
+ * later that a provider keeps, such as the voice assistant. It says which reminders are due where the hub is, and what is
  * coming. Somebody's answers and changes arrive at the provider as the core commands `reminders.done`,
  * `reminders.again`, `reminders.add`, `reminders.change` and `reminders.cancel`, routed to it as
  * `command.invoke` with its own ids. An alarm that rings is a timer (ADR-049), and is not in here.
@@ -46,7 +46,12 @@ export const WEEKDAYS = [
 ] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
 
-export const REMINDER_KINDS = ["alarm", "reminder"] as const;
+/** Those that can be set from the hub. */
+export const NEW_REMINDER_KINDS = ["alarm", "reminder"] as const;
+export type NewReminderKind = (typeof NEW_REMINDER_KINDS)[number];
+
+/** A `request` is something that the provider is to do then, such as turning off the lights. */
+export const REMINDER_KINDS = [...NEW_REMINDER_KINDS, "request"] as const;
 export type ReminderKind = (typeof REMINDER_KINDS)[number];
 
 /** A room that something can be set for. */
@@ -76,15 +81,17 @@ export interface DueReminder {
 	missed?: boolean;
 }
 
-/** An alarm or a reminder that is set; of one that repeats, its next time. */
+/** What is set for later; of one that repeats, its next time. */
 export interface ComingReminder {
 	/** It may change with the time. */
 	id: string;
 	kind: ReminderKind;
-	/** What it says, or what the alarm is called. An alarm may have no name. */
+	/** What it says or asks for, or what the alarm is called. An alarm may have no name. */
 	text?: string;
 	at: string;
 	person?: string;
+	/** Who does what a request asks for, by name. */
+	character?: string;
 	/** The ids of the rooms it is for; none is the whole home. */
 	rooms: string[];
 	/** There are more after this one. */
@@ -124,7 +131,7 @@ export interface ReminderFields {
 
 /** The commands a provider receives, with its own ids. */
 export interface ReminderCommandArgs {
-	"reminders.add": ReminderFields & { kind: ReminderKind };
+	"reminders.add": ReminderFields & { kind: NewReminderKind };
 	/** `every`: of one that repeats, all from this one on, and not this one alone. */
 	"reminders.change": ReminderFields & { reminder: string; every?: boolean };
 	"reminders.cancel": { reminder: string; every?: boolean };
@@ -140,8 +147,10 @@ export const REMINDER_PROBLEMS = [
 	"gone",
 	/** That time is over. */
 	"past",
-	/** A reminder needs something to say. */
+	/** A reminder needs something to say, and a request something to do. */
 	"no-text",
+	/** Nothing would come of a request that says this. */
+	"not-understood",
 	/** Nothing there can ring, or say or show it. */
 	"no-room",
 	/** Nobody of that name is known. */
@@ -185,6 +194,7 @@ export const REMINDERS_STATE_SPEC: Spec<RemindersState> =
 					text: opt(text(REMINDERS_LIMITS.text)),
 					at: instant(),
 					person: opt(name),
+					character: opt(name),
 					rooms: list(id(ID_MAX), REMINDERS_LIMITS.rooms),
 					repeats: opt(bool),
 					days: opt(list(oneOf(WEEKDAYS), WEEKDAYS.length)),

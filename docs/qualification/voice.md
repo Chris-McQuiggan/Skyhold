@@ -165,7 +165,9 @@ Seneschal has a calendar for them, and its **Display clients** page lets the pan
 - [ ] **V9.6** Set an alarm for every weekday on the panel. Change only its next time, by voice. The panel shows both
       times right. Remove it on the phone, and it goes from the panel.
 - [ ] **V9.7** Let an alarm ring. Both the panel and the satellite do. **Snooze** makes both quiet, and both ring again after ten minutes. **Stop** ends it.
-- [ ] **V9.8** Turn Seneschal off. The app says how old its list is, and nothing can be changed. An alarm in its last
+- [ ] **V9.8** "Turn the kitchen lights off at ten in the evening." It is in the app with who will do it. Change its time
+      there to a few minutes from now, and it happens then. Ask again, remove it in the app, and nothing happens.
+- [ ] **V9.9** Turn Seneschal off. The app says how old its list is, and nothing can be changed. An alarm in its last
       minute rings all the same.
 
 ## 10. The hub's own microphone

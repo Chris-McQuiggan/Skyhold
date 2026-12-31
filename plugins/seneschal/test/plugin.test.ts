@@ -1397,6 +1397,42 @@ describe("alarms and reminders (ADR-051)", () => {
 		expect(JSON.stringify(logged)).not.toContain("Private");
 	});
 
+	it("shows a request for later with the character that will do it", async () => {
+		const { core, seneschal, says } = await reminded();
+		const lights = {
+			...wake,
+			id: "lights",
+			kind: "request",
+			text: "Turn off the lights",
+			character: "Peregrine",
+		};
+		says({ ...COMING, reminders: [lights] });
+		await until(() => expect(entry(core)).toBeDefined());
+		expect(entry(core)!.data.coming).toEqual([
+			{
+				id: "seneschal/lights",
+				kind: "request",
+				text: "Turn off the lights",
+				at: lights.at,
+				character: "Peregrine",
+				rooms: ["seneschal/kitchen"],
+			},
+		]);
+		seneschal.result = { done: false, reason: "not_understood" };
+		expect(
+			await core.invoke(
+				"reminders.change",
+				{
+					reminder: "seneschal/lights",
+					text: "Flibber the lights",
+					at: "2099-01-06T07:00",
+					rooms: [],
+				},
+				ui,
+			),
+		).toMatchObject({ status: "failed", code: "not-understood" });
+	});
+
 	it("leaves out what is of a kind it does not know", async () => {
 		const { core, seneschal, says } = await reminded();
 		const lights = { ...bins, id: "lights", kind: "future" };

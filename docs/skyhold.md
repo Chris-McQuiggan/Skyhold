@@ -918,7 +918,7 @@ Content, made of T1 widgets bound to capabilities:
 | Now playing | Artwork, title, position (drag to seek), previous, play/pause and next where the source accepts them, volume with a mute for the hub's own, for the media session, or for a speaker group or room player playing here (section 4.6)                                                                                                                    | Core media session, `media.players`                   |
 | Lights      | One switch per room, from the provider's room groups; opening a room shows its lights, with brightness, warmth and colour where they support it. Groups that span rooms are listed as multi-room, and open to their lights by room                                                                                                                     | `entities`                                            |
 | Lists       | The chosen shopping and to-do lists, one at a time (section 8.4)                                                                                                                                                                                                                                                                                       | `lists`                                               |
-| Reminders   | The next alarms and reminders (section 8.6)                                                                                                                                                                                                                                                                                                            | `reminders`                                           |
+| Reminders   | The next alarms, reminders and requests (section 8.6)                                                                                                                                                                                                                                                                                                  | `reminders`                                           |
 | Photos      | A slow slideshow of family photos                                                                                                                                                                                                                                                                                                                      | `photos`                                              |
 | Assistant   | Who answers by voice, with their picture, and whether they listen, think or speak; then what was heard and what is said ([ADR-047](adr/ADR-047-voice-through-a-plugin.md))                                                                                                                                                                             | `assistant.presence`                                  |
 
@@ -1139,7 +1139,7 @@ is vx.
 
 ### 8.6 Reminders
 
-Alarms and reminders, set by voice, on the panel or on a phone, in a place of their own beside the calendars
+Alarms and reminders, set by voice, on the panel or on a phone, and requests for later, set by voice, in a place of their own beside the calendars
 ([ADR-051](adr/ADR-051-alarms-and-reminders-from-the-assistant.md)). They bind to the provider-neutral
 `reminders` capability. The first provider is the voice assistant's plugin. The app and the element are offered
 only while the assistant keeps them for this hub.
@@ -1153,6 +1153,8 @@ only while the assistant keeps them for this hub.
 |          Every Monday · Whole home         |
 |   20:30  Feed the cat                      |
 |          For Sam · Whole home              |
+|   22:00  Turn off the lights               |
+|          By Peregrine · Kitchen            |
 |                                            |
 |  Tomorrow                                  |
 |   07:00  Alarm                             |
@@ -1162,8 +1164,10 @@ only while the assistant keeps them for this hub.
 +--------------------------------------------+
 ```
 
-- **What it shows:** every alarm and reminder once, at its next time, under today, tomorrow or its day. An alarm has a
+- **What it shows:** everything that is set once, at its next time, under today, tomorrow or its day. An alarm has a
   bell beside it. Those of this room are marked.
+- **Requests for later,** such as "Turn off the lights" at ten, have the assistant's mark and say who will do it. They
+  are only made by voice. The assistant refuses a change that it would not understand or may not do.
 - **Adding one:** what it is, the time, the day or the days of the week, the rooms, and for whom. It starts with this
   room, the next full hour, and nobody in particular. The time is typed without a colon, "730" for 7:30. An alarm can
   only be set for a room that has something to ring it.

@@ -323,6 +323,10 @@ describe("changing alarms and reminders (ADR-051)", () => {
 	it("says why it cannot be done", async () => {
 		const { core, kept, ask } = await hub();
 		const add = { kind: "alarm", at, rooms: [] };
+		// A request for later is only made by voice.
+		expect(await ask("add", { ...add, kind: "request" })).toMatchObject({
+			status: "rejected",
+		});
 		expect(await ask("add", add)).toMatchObject({ code: "unavailable" });
 		await kept.says({});
 		kept.problem = "past";

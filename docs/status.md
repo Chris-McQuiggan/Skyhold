@@ -55,7 +55,7 @@ Not covered by the checklist, and checked only with fakes or not at all:
   has been stopped from the panel, or the other way round. Section 8 of the voice checklist covers it.
 - **Alarms and reminders** ([ADR-051](adr/ADR-051-alarms-and-reminders-from-the-assistant.md)) were tried with the
   core and the plugin only, against a real Seneschal and Home Assistant: set, changed and answered on two panels, by
-  voice and in the calendar. The app and its notices were seen in a browser with a stand-in. A ringing alarm that is
+  voice and in the calendar. The app and its notices were seen in a browser with a stand-in. Requests for later were tried in the same two ways. A ringing alarm that is
   snoozed is tested with fakes only. Section 9 of the voice checklist covers them on the hub.
 - **The hub's own microphone** ([ADR-048](adr/ADR-048-voice-satellite-on-the-hub.md)) was tried on a development machine
   with the real satellite program and PipeWire, stand-in speakers and microphones, and noise in place of speech: its

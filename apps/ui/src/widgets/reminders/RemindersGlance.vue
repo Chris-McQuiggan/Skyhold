@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The Reminders element (design 8.6): the next alarms and reminders, as many as fit whole. A tap on it
+ * The Reminders element (design 8.6): the next of what is set, as many as fit whole. A tap on it
  * opens the app.
  */
 import type { RemindersState } from "@skyhold/sdk";
@@ -11,7 +11,7 @@ import { formatAge } from "../../capabilities";
 import { useSettings } from "../../settings";
 import { useNow } from "../../time";
 import type { ReminderDay } from "./model";
-import { useReminderWords } from "./useReminderWords";
+import { KIND_ICONS, useReminderWords } from "./useReminderWords";
 
 const props = defineProps<{
 	state: RemindersState;
@@ -59,12 +59,12 @@ const next = computed(() =>
 			>
 				<span class="glance__time">{{ words.time(item, state) }}</span>
 				<SkyIcon
-					v-if="item.kind === 'alarm'"
+					v-if="KIND_ICONS[item.kind]"
 					class="glance__icon"
-					name="bell"
+					:name="KIND_ICONS[item.kind]!"
 					:size="28"
 					role="img"
-					:aria-label="t('widgets.reminder.alarm')"
+					:aria-label="t(`widgets.reminder.${item.kind}`)"
 				/>
 				<span class="glance__text">{{ words.title(item) }}</span>
 				<span v-if="!date.equals(today)" class="glance__day">{{

@@ -169,7 +169,7 @@ to run a development version.
   under **Display clients**, not only its room. The admin remote's **Panel** page says where timers are kept and
   why, and can keep the panel's own apart instead.
 - **Alarms and reminders:** Seneschal keeps them in a Home Assistant calendar that you choose there. The panel then
-  has a **Reminders** app, and shows each reminder when it is due. What they say can be read by everyone who passes the
+  has a **Reminders** app, which also shows what Seneschal was asked to do later, and shows each reminder when it is due. What they say can be read by everyone who passes the
   panel. Under **Display clients**, Seneschal can keep them off this panel, or let it only show them. Do
   not choose that calendar in the Home Assistant plugin too, or the panel's Calendar shows them all again.
 - **What Seneschal is told:** the names of the panel's apps and lists, the recipes, songs, books or videos you are

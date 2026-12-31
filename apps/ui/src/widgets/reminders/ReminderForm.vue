@@ -1,14 +1,14 @@
 <script setup lang="ts">
 /**
  * Adding, changing or cancelling an alarm or a reminder (design 8.6): what it says, when, in which rooms
- * and for whom. The time is typed without a colon, "730" for 7:30. One that repeats asks whether only
+ * and for whom. A request for later is changed here too, and set by voice alone. The time is typed without a colon, "730" for 7:30. One that repeats asks whether only
  * the next time is meant, or every time, unless it is the days that change. It closes once the provider
  * has taken the change, and says why when it does not.
  */
 import {
 	REMINDERS_LIMITS,
 	type ComingReminder,
-	type ReminderKind,
+	type NewReminderKind,
 	type RemindersState,
 	type Weekday,
 } from "@skyhold/sdk";
@@ -44,7 +44,7 @@ import { useReminderWords } from "./useReminderWords";
 const props = defineProps<{
 	state: RemindersState;
 	/** The one to change, or the kind of a new one. */
-	of: ComingReminder | ReminderKind;
+	of: ComingReminder | NewReminderKind;
 	today: Temporal.PlainDate;
 }>();
 /** `saved` says which was changed; a new one has no id so far. */
@@ -62,6 +62,9 @@ const draft = ref<Draft>(
 		: draftOf(props.of, props.state),
 ) as { value: Draft };
 const alarm = computed(() => draft.value.kind === "alarm");
+/** What its words are for, by kind. */
+const WORDS = { alarm: "name", reminder: "what", request: "task" } as const;
+const label = computed(() => t(`widgets.reminder.${WORDS[draft.value.kind]}`));
 const title = computed(() =>
 	old
 		? words.title(old)
@@ -222,22 +225,12 @@ const answer = (every: boolean) =>
 			</div>
 			<div v-else class="form__fields">
 				<div class="form__field form__field--wide">
-					<h3>
-						{{ t(alarm ? "widgets.reminder.name" : "widgets.reminder.what") }}
-					</h3>
+					<h3>{{ label }}</h3>
 					<TextField
 						v-model="draft.text"
 						:maxlength="REMINDERS_LIMITS.text"
-						:label="
-							t(alarm ? 'widgets.reminder.name' : 'widgets.reminder.what')
-						"
-						:placeholder="
-							t(
-								alarm
-									? 'widgets.reminder.nameExample'
-									: 'widgets.reminder.whatExample',
-							)
-						"
+						:label="label"
+						:placeholder="t(`widgets.reminder.${WORDS[draft.kind]}Example`)"
 						:enter-label="t('common.done')"
 					/>
 				</div>
@@ -326,7 +319,7 @@ const answer = (every: boolean) =>
 					</SkyChips>
 				</div>
 				<div
-					v-if="!alarm && people.length"
+					v-if="draft.kind === 'reminder' && people.length"
 					class="form__field form__field--wide"
 				>
 					<h3>{{ t("widgets.reminder.whom") }}</h3>
