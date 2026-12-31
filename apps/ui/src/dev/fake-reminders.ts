@@ -74,10 +74,18 @@ export function fakeRemindersPlugin(
 		id = `r${nextId++}`,
 	) => {
 		const { at: time, days, ...rest } = args;
+		let next = Temporal.PlainDateTime.from(time).toZonedDateTime(ZONE);
+		// On days of the week, the first of those that is still to come.
+		if (days?.length)
+			while (
+				next.epochMilliseconds <= Temporal.Now.instant().epochMilliseconds ||
+				!days.includes(WEEKDAYS[next.dayOfWeek - 1]!)
+			)
+				next = next.add({ days: 1 });
 		coming.push({
 			...rest,
 			id,
-			at: at(Temporal.PlainDateTime.from(time).toZonedDateTime(ZONE)),
+			at: at(next),
 			...(days?.length ? { repeats: true, days } : {}),
 		});
 	};
