@@ -355,8 +355,8 @@ message against it.
 1. Connect to `/api/surface` over TLS, check that the certificate's fingerprint is the paired
    one, and only then send the token. A wrong certificate never sees it.
 2. Send `hello` with the API versions, the hub's instance id, the namespace `skyhold`, and what the hub can
-   do: `display`, `avatar` and `media`, and `captions` while the words may be shown. The hub's own satellite
-   will add `ends_listening`. When that changes, the plugin connects again. What people call the panel is not
+   do: `display`, `avatar` and `media`, `captions` while the words may be shown, and `ends_listening` while the
+   hub has a satellite of its own. When that changes, the plugin connects again. What people call the panel is not
    sent: the administrator says it in Seneschal when pairing.
 3. Declare the commands that are open to voice and granted, by Seneschal's names for them. Then send the
    lists, what is not available now, and any open timer offers.
@@ -507,7 +507,7 @@ has its own state in the admin remote, which never affects the connection's.
 2. **Who is answering** (built): the `assistant.presence` capability; a glance element with the character's
    portrait and state, what was heard and what is said; lowering the hub's media and alarms while a satellite
    listens or speaks.
-3. **The hub's own microphone:** [ADR-048](../adr/ADR-048-voice-satellite-on-the-hub.md), a change of its own
+3. **The hub's own microphone** (built): [ADR-048](../adr/ADR-048-voice-satellite-on-the-hub.md), a change of its own
    that needs no plugin and may come first. It uses the same element.
 4. **Recipes, lists and timers** (built): opening a recipe by name, searching for some and choosing
    from the list, cooking from the open one, the `list` argument, and accepting a timer. Timers set by voice are

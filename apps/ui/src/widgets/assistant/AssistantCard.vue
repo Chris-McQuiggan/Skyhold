@@ -8,10 +8,12 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useSettings } from "../../settings";
 import AssistantPicture from "./AssistantPicture.vue";
 import SpokenText from "./SpokenText.vue";
-import { useAssistantText, whoStyle } from "./useAssistant";
+import { useAssistantText, useSatellite, whoStyle } from "./useAssistant";
 
 const props = defineProps<{ view: AssistantView }>();
 const { name, aside, main, above } = useAssistantText(() => props.view);
+/** A touch ends what the hub's own satellite does (ADR-048), as on the element under this. */
+const { satellite, busy, touch } = useSatellite();
 
 /** The height below which this is a strip: the same as in the style. */
 const STRIP_PX = 200;
@@ -47,6 +49,7 @@ onBeforeUnmount(() => observer?.disconnect());
 		:style="whoStyle(view)"
 		:aria-label="name"
 		data-assistant-card
+		@click="satellite?.ready && busy && touch()"
 	>
 		<div class="card__inside">
 			<AssistantPicture class="card__picture" :view="view" />

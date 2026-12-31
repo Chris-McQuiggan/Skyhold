@@ -100,6 +100,11 @@ export interface VoiceState {
 	commands: string[];
 	/** The hub shows what was heard and what is said. While it does not, do not even ask for it. */
 	words: boolean;
+	/**
+	 * The hub has a voice satellite of its own (ADR-048). When that listens again after a reply, the hub
+	 * ends the wait if nobody begins to speak: see `ctx.voice.wait`.
+	 */
+	endsWait?: true;
 	/** With `widget.open`: the apps offered in Apps, in that order. */
 	apps?: VoiceApp[];
 	/** With `widget.open`: the lists that the first Lists app offered shows, for its `list`. */

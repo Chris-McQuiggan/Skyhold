@@ -238,6 +238,8 @@ describe("trying kiosk settings with an automatic revert", () => {
 				publicKey: join(root, "key.pub"),
 				kioskEnv: join(root, "kiosk.env"),
 				drm: sysfs(),
+				satelliteHome: join(root, "satellite"),
+				satelliteEnv: join(root, "satellite.env"),
 			},
 			now: () => clock,
 			setTimer: (fn, ms) => {

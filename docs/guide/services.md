@@ -182,7 +182,32 @@ to run a development version.
   before, add it yourself under **Settings › Display › Edit layout** on the panel. Without it, the dock shows who is
   answering.
 
+- **A satellite:** any that works with Home Assistant, or [the hub itself](#the-hub-as-a-voice-satellite).
+
 [Seneschal plugin details](https://github.com/Chris-McQuiggan/Skyhold/blob/master/docs/plugins/seneschal.md)
+
+### The hub as a voice satellite
+
+With a microphone, the hub can be the voice satellite in its room. It works with any assistant in Home
+Assistant, its own included, and needs no plugin.
+
+1. Plug a USB microphone into the hub. A conference speakerphone hears best from across a kitchen.
+2. On the admin remote's **Voice satellite** page, type a name for it, such as "Kitchen", and press
+   **Install**. That takes a few minutes. It fetches
+   [Linux Voice Assistant](https://github.com/OHF-Voice/linux-voice-assistant), by the makers of Home Assistant.
+3. In Home Assistant, open **Settings › Devices & services**. It has found the satellite: add it. When it asks for
+   a key, press **Show the key for Home Assistant** on the admin remote and copy it from there.
+4. Choose there which assistant and wake word it uses, and the room it is in.
+5. With Seneschal, choose this satellite for the panel under **Display clients**.
+
+- **What it hears:** it listens for its wake word all the time, on the hub itself. Sound goes to Home
+  Assistant only after the wake word or a touch, and for a few seconds after a reply that you can go on from.
+  Anyone can switch the microphone off on the panel, and it then stays off until someone switches it on.
+- **What it can reach:** it runs as a user of its own, and cannot read the hub's files or keys.
+- **Echo:** the hub takes what it plays out of what it hears. Turn that off for a microphone that does so
+  itself, as most speakerphones do.
+- **New releases:** the page has **Check now** and installs one when you ask. It says which release your version of
+  Skyhold was tested with. If a new one does not start, the one before comes back.
 
 ### Jellyfin (experimental)
 

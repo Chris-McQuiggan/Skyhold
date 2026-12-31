@@ -57,6 +57,7 @@ const WATCHED: StatePath[] = [
 	"media.cast",
 	"media.hubPlayer",
 	"media.cleared",
+	"presence.satellite",
 	"timers.items",
 	"timers.suggestions",
 	"notifications.active",
@@ -155,6 +156,7 @@ export class VoiceService {
 		const state: VoiceState = {
 			commands: allowed,
 			words: this.s.state.get("settings.core").assistantWords,
+			...(this.s.state.get("presence.satellite") ? { endsWait: true } : {}),
 		};
 		if (may("widget.open")) {
 			state.apps = this.apps();

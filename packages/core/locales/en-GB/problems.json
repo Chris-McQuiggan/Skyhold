@@ -148,5 +148,9 @@
 	"web": {
 		"crashed": "{name} stopped working",
 		"failed": "{name} could not be loaded"
+	},
+	"satellite": {
+		"away": "The hub's voice satellite is not answering",
+		"installFailed": "The voice satellite could not be installed. The logs say why"
 	}
 }

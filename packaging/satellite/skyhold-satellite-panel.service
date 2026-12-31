@@ -1,0 +1,28 @@
+[Unit]
+Description=Skyhold voice satellite: the panel's connection
+Requires=skyhold-satellite-panel.socket
+After=skyhold-satellite-panel.socket
+
+[Service]
+User=skyhold-satellite
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --connections-max=4 --exit-idle-time=60 127.0.0.1:6055
+RestrictAddressFamilies=AF_UNIX AF_INET
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=-/var/lib/skyhold -/var/lib/skyhold-system -/etc/skyhold -/etc/credstore.encrypted
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+UMask=0077

@@ -168,10 +168,37 @@ Seneschal has a calendar for them, and its **Display clients** page lets the pan
 - [ ] **V9.8** Turn Seneschal off. The app says how old its list is, and nothing can be changed. An alarm in its last
       minute rings all the same.
 
-## 10. A day of use
+## 10. The hub's own microphone
 
-- [ ] **V10.1** After a day, **Health** has been good throughout, and the log names nothing that anyone said.
-- [ ] **V10.2** Note what people said that was not understood, or that did something else.
+The hub has a USB microphone and is [a voice satellite itself](../guide/services.md#the-hub-as-a-voice-satellite). It
+needs no plugin: do V10.1 to V10.12 without Seneschal, with any assistant in Home Assistant. Note the microphone, and whether
+it cancels echo itself.
+
+- [ ] **V10.1** On the admin remote's **Voice satellite** page, install it. The panel works as usual meanwhile. Note how
+      long it took. Home Assistant finds it, takes the key and is connected.
+- [ ] **V10.2** Say the wake word from about 3 m, and ask something in the same breath. All of it is understood, and the answer
+      comes from the hub's chosen output.
+- [ ] **V10.3** Tap the assistant on the panel and ask without the wake word. Tap while it speaks: it stops at once.
+- [ ] **V10.4** Switch the microphone off on the panel. The wake word does nothing. Restart Skyhold: it is still off. Switch
+      it on again.
+- [ ] **V10.5** With music on the hub at 70, then with a video, say the wake word from 3 m, ten times each. Note how often it was
+      heard, with and without **Take what the hub plays out of what it hears**. It never wakes by its own voice.
+- [ ] **V10.6** Let a timer ring at full volume, and say "stop" after the wake word. It ends. Only one ringing is heard.
+- [ ] **V10.7** With the display off and its speakers as the output, ask something. The display wakes, and the answer is heard from
+      its first word. Note what is missing.
+- [ ] **V10.8** Change **Voice assistant** under **Settings › General › Sound output**. Only its voice gets louder or quieter.
+- [ ] **V10.9** Unplug the microphone, and plug it in again. The page says so, and it hears you again within half a minute.
+- [ ] **V10.10** Reboot the hub. The satellite is there again by itself, and Home Assistant is connected.
+- [ ] **V10.11** On the hub, `systemd-analyze security skyhold-satellite` and `top` while it listens: note both. As the kiosk's
+      user, `curl http://127.0.0.1:6055` is refused.
+- [ ] **V10.12** Remove it. The panel is as before, and `id skyhold-satellite` finds nobody.
+- [ ] **V10.13** With Seneschal and this satellite chosen for the panel, go on after an answer without the wake word. Say
+      nothing: it stops listening after a few seconds, and at once while a video plays. When you speak slowly, it lets you finish.
+
+## 11. A day of use
+
+- [ ] **V11.1** After a day, **Health** has been good throughout, and the log names nothing that anyone said.
+- [ ] **V11.2** Note what people said that was not understood, or that did something else.
 
 ## Problems found
 

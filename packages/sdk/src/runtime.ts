@@ -139,6 +139,11 @@ export interface PluginContext {
 		 * nothing of it is to be shown any longer. See `VoiceState.words`.
 		 */
 		words(words: VoiceWords | null): void;
+		/**
+		 * The hub's own satellite is about to listen again, in case there is more: how long to give
+		 * someone to begin to speak. Not for a question, which gets longer. See `VoiceState.endsWait`.
+		 */
+		wait(ms: number): void;
 	};
 }
 
@@ -345,6 +350,7 @@ export function runPlugin(
 								if (voiceState) listener(voiceState);
 							},
 							words: (words) => notify("voice.words", words ?? {}),
+							wait: (ms) => notify("voice.wait", { ms }),
 						},
 						invoke: (commandId, args) =>
 							ask("command.invoke", { commandId, args }),

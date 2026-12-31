@@ -12,6 +12,7 @@ export const useLoudness = () =>
 		media: 1,
 		alarms: 1,
 		notifications: 1,
+		assistant: 1,
 	});
 
 /** Smoothing for a changed level, so a change does not click. */

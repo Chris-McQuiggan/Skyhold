@@ -18,6 +18,7 @@ import type { Mounting } from "./layout/zones";
 import type { CapabilityEntry } from "./plugins/capability-store";
 import type { InstanceStatus } from "./plugins/host";
 import type { AssistantView } from "./services/assistant";
+import type { SatelliteView } from "./services/satellite";
 import type { AudioOutputState } from "./services/audio-output";
 import type { CastPrompt, CastSession } from "./services/cast";
 import type { DisplayState } from "./services/display";
@@ -112,6 +113,8 @@ export interface StatePaths {
 	"presence.occupied": boolean | undefined;
 	/** Null while no voice assistant is set up. */
 	"presence.assistant": AssistantView | null;
+	/** The hub's own voice satellite (ADR-048); null without one. */
+	"presence.satellite": SatelliteView | null;
 	"plugins.providers": Record<string, string[]>;
 	"plugins.instances": Record<string, InstanceStatus>;
 	/**

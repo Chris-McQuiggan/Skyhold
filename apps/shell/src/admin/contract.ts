@@ -249,6 +249,43 @@ export interface OsUpdatesStatus {
 	checkedAt: number;
 }
 
+/** The hub's own voice satellite (ADR-048). */
+export interface SatelliteInfo {
+	/** The release installed, or null without a satellite. */
+	release: string | null;
+	previous: string | null;
+	/** What Home Assistant shows it as. */
+	name: string | null;
+	running: boolean;
+	/** Home Assistant is connected to it. */
+	connected: boolean;
+	microphoneOn: boolean;
+	/** What is being done to it now. */
+	working: "installing" | "removing" | "changing" | null;
+	/** Why the last installation did not work. */
+	problem: HealthMessage | null;
+	/** The release this version of Skyhold was tested with. */
+	tested: string;
+	/** Its makers' newest release, once looked up. */
+	latest: string | null;
+	/** The newest one, where it is newer than the one installed. */
+	newer: string | null;
+	checkedAt: number | null;
+	/** The microphone chosen, or null for the usual one. */
+	microphone: string | null;
+	echoCancel: boolean;
+	/** How loud its voice is, 0 to 100. */
+	volume: number;
+	microphones: Array<{ id: string; name: string }>;
+}
+
+export interface SatelliteChange {
+	name?: string;
+	microphone?: string | null;
+	echoCancel?: boolean;
+	volume?: number;
+}
+
 /** Per instance, each key's new value, or null to clear it (`config.update`). */
 export type KeyChanges = Record<string, Record<string, string | null>>;
 
@@ -531,6 +568,12 @@ export interface AdminOperations {
 	"kiosk.apply": Op<{ set: Record<string, string | null> }, KioskTrial>;
 	"kiosk.confirm": Op<None, KioskOutcome>;
 	"kiosk.revert": Op<None, KioskOutcome>;
+	"satellite.read": Op<None, SatelliteInfo>;
+	"satellite.check": Op<None, SatelliteInfo>;
+	"satellite.install": Op<{ release: string; name?: string }, SatelliteInfo>;
+	"satellite.update": Op<SatelliteChange, SatelliteInfo>;
+	"satellite.key": Op<None, { key: string }>;
+	"satellite.remove": Op<None, SatelliteInfo>;
 	"health.read": Op<None, HealthView>;
 	"host.stats": Op<None, HostStats>;
 	"logs.read": Op<LogsFilter, LogEntry[]>;

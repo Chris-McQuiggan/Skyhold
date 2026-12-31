@@ -61,6 +61,12 @@ export * from "./services/host-status";
 export * from "./services/wifi";
 export * from "./services/system";
 export type { AssistantView } from "./services/assistant";
+export type {
+	SatelliteLink,
+	SatelliteReport,
+	SatelliteSettings,
+	SatelliteView,
+} from "./services/satellite";
 export * from "./services/audio-output";
 export * from "./services/audio-processing";
 export * from "./services/cast";

@@ -1003,6 +1003,26 @@ describe("who answers", () => {
 		await shows(core, { words: { heard: "Something" } });
 	});
 
+	it("has the hub's own satellite wait as long as Seneschal says", async () => {
+		const seneschal = await seneschalHere();
+		const { core } = await start(seneschal);
+		await connected(seneschal);
+		const can = () => seneschal.hellos.at(-1)!.capabilities;
+		expect(can()).not.toContain("ends_listening");
+		const waitFor = vi.spyOn(core.satellite, "waitFor");
+		core.satellite.attach({
+			listen() {},
+			stop() {},
+			hush() {},
+			mute() {},
+			apply() {},
+		});
+		await until(() => expect(can()).toContain("ends_listening"));
+		await connected(seneschal);
+		seneschal.tells("assistant.wait", { seconds: 4 });
+		await until(() => expect(waitFor).toHaveBeenCalledWith(4000));
+	});
+
 	it("makes the hub quieter while they listen, until they are done or gone", async () => {
 		const seneschal = await seneschalHere();
 		const { core } = await start(seneschal);
@@ -1222,6 +1242,7 @@ describe("with a hub that the test plays", () => {
 				invoke,
 				onState: (listener) => (hear = listener),
 				words: () => {},
+				wait: () => {},
 			},
 		} as Partial<PluginContext> as PluginContext);
 		cleanup.push(() => plugin.stop!());

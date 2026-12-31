@@ -65,7 +65,7 @@ export async function harness(
 		missing: false,
 		failed: false,
 		volumeFailed: false,
-		volumes: { media: 100, alarms: 100, notifications: 100 },
+		volumes: { media: 100, alarms: 100, notifications: 100, assistant: 100 },
 	};
 	const documents = new MemoryDocumentStore(now);
 	const logs = new LogBuffer(1000, now);

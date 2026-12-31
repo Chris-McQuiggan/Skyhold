@@ -18,9 +18,10 @@ export const SDK_API_VERSION = 1;
  * (ADR-050). Minor 8: voice assistants (ADR-047), with the kind `voice`, `voice.invoke`,
  * `voice.state` and `voice.words`; a manifest's `pairing`; and `hubId`, with `hello` and `probe`.
  * Minor 9: a web widget's `search` (ADR-050) and other `names`. Minor 10: `stale` in `health`.
- * Minor 11: no data in `state.update`, for a capability that it has nothing of any more.
+ * Minor 11: no data in `state.update`, for a capability that it has nothing of any more. Minor 12:
+ * `voice.wait`, and `endsWait` in `voice.state` (ADR-048).
  */
-export const SDK_API_MINOR = 11;
+export const SDK_API_MINOR = 12;
 
 export type JsonRpcId = string | number;
 

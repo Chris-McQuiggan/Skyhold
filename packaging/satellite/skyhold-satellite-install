@@ -1,0 +1,86 @@
+#!/bin/bash
+# Installs a release of Linux Voice Assistant for the hub's voice satellite (ADR-048), straight from
+# its makers, and makes it the one to run. Runs as the user skyhold-satellite, never as root: what is
+# fetched here can write to that user's folder only.
+#
+#   skyhold-satellite-install 2.2.1    install this release, or switch to it if it is here
+#   skyhold-satellite-install back    switch to the release before
+#
+# Every release is whole in versions/<release>: its source, and a Python environment with what it
+# depends on. "current" and "previous" are links, so a release that fails leaves the present one alone.
+set -euo pipefail
+HOME_DIR="${SKYHOLD_SATELLITE_HOME:-/var/lib/skyhold-satellite}"
+PYTHON="${SKYHOLD_SATELLITE_PYTHON:-/usr/bin/python3}"
+SOURCE="${SKYHOLD_SATELLITE_SOURCE:-https://github.com/OHF-Voice/linux-voice-assistant/archive/refs/tags}"
+MAX_SOURCE_BYTES=200000000
+
+[ "$(id -u)" != 0 ] || { echo "This must not run as root" >&2; exit 2; }
+umask 077
+cd "$HOME_DIR"
+mkdir -p versions wakewords/downloaded wakewords/custom
+
+# The release a link points to, or nothing.
+release_of() { [ -L "$1" ] && basename "$(readlink "$1")" || true; }
+point() { ln -sfn "versions/$2" "$1.new" && mv -Tf "$1.new" "$1"; }
+
+now="$(release_of current)"
+if [ "${1:-}" = back ]; then
+	before="$(release_of previous)"
+	[ -n "$before" ] && [ -d "versions/$before" ] || { echo "There is no release before" >&2; exit 3; }
+	point current "$before"
+	rm -f previous
+	echo "Switched back to $before"
+	exit 0
+fi
+
+want="${1:-}"
+[[ "$want" =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$ ]] || { echo "Not a release: $want" >&2; exit 2; }
+if [ ! -e "versions/$want/complete" ]; then
+	new="versions/.$want.new"
+	rm -rf "$new"
+	trap 'rm -rf "$HOME_DIR/$new"' EXIT
+	mkdir -p "$new/app"
+	echo "Fetching Linux Voice Assistant $want"
+	curl --fail --silent --show-error --location --proto '=https,file' --proto-redir '=https' \
+		--retry 3 --max-time 600 --max-filesize "$MAX_SOURCE_BYTES" \
+		--output "$new/source.tar.gz" "$SOURCE/v$want.tar.gz"
+	tar --extract --gzip --file "$new/source.tar.gz" --directory "$new/app" --strip-components 1 \
+		--no-same-owner --no-same-permissions
+	rm "$new/source.tar.gz"
+	[ -f "$new/app/linux_voice_assistant/__main__.py" ] || { echo "The release is not as expected" >&2; exit 4; }
+	echo "Fetching what it depends on"
+	"$PYTHON" -m venv "$new/venv"
+	# Ready-built packages only: building one would run its code here, and needs compilers.
+	"$PYTHON" - "$new/app/pyproject.toml" >"$new/needs.txt" <<'EOF'
+import sys, tomllib
+with open(sys.argv[1], "rb") as file:
+    print("\n".join(tomllib.load(file)["project"]["dependencies"]))
+EOF
+	"$new/venv/bin/python" -m pip install --quiet --disable-pip-version-check --no-input --no-cache-dir \
+		--only-binary :all: --requirement "$new/needs.txt"
+	# It runs from its source, and looks up its own release among the installed packages.
+	info="$("$HOME_DIR/$new/venv/bin/python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')/linux_voice_assistant-$want.dist-info"
+	mkdir "$info"
+	printf 'Metadata-Version: 2.1\nName: linux-voice-assistant\nVersion: %s\n' "$want" >"$info/METADATA"
+	# Wake words that Home Assistant offered, or that someone added, stay when the release changes.
+	for kept in downloaded custom; do
+		rm -rf "$new/app/wakewords/$kept"
+		ln -s "$HOME_DIR/wakewords/$kept" "$new/app/wakewords/$kept"
+	done
+	(cd "$new/app" && ../venv/bin/python -m linux_voice_assistant --help >/dev/null) ||
+		{ echo "The release does not start" >&2; exit 5; }
+	touch "$new/complete"
+	rm -rf "versions/$want"
+	mv -T "$new" "versions/$want"
+	trap - EXIT
+fi
+if [ "$now" != "$want" ]; then
+	[ -z "$now" ] || point previous "$now"
+	point current "$want"
+fi
+# Only these two are kept.
+for old in versions/* versions/.*.new; do
+	name="$(basename "$old")"
+	[ ! -e "$old" ] || [ "$name" = "$want" ] || [ "$name" = "$(release_of previous)" ] || rm -rf "$old"
+done
+echo "Linux Voice Assistant $want is installed"

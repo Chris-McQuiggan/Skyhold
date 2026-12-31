@@ -137,6 +137,7 @@ export class WidgetService {
 		this.current = this.instantiate(this.template(AMBIENT_TEMPLATE_ID));
 		for (const path of [
 			"plugins.providers",
+			"presence.satellite",
 			"plugins.instances",
 			"timers.items",
 			"media.session",
@@ -1916,6 +1917,9 @@ export class WidgetService {
 		if (!w.element || this.settings.showUnprovidedElements) return true;
 		const providers = this.state.get("plugins.providers") ?? {};
 		const provided = (cap: string) => (providers[cap]?.length ?? 0) > 0;
+		// The hub's own voice satellite needs no plugin (ADR-048).
+		if (w.type === "assistant" && this.state.get("presence.satellite"))
+			return true;
 		if (!type.requires.every(provided)) return false;
 		// Commute shows while a page it may show has something to show, or could have (ADR-034).
 		if (w.type === "commute") {

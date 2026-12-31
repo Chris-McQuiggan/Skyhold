@@ -1,0 +1,38 @@
+# Installs a release of the satellite (ADR-048) as its own user: skyhold-satellite-install@2.2.1.
+# "back" goes back to the release before. Started by the hub's helper only.
+[Unit]
+Description=Skyhold voice satellite: install %I
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=skyhold-satellite
+Environment=HOME=/var/lib/skyhold-satellite
+ExecStart=/usr/libexec/skyhold/skyhold-satellite-install %i
+TimeoutStartSec=15min
+Nice=10
+IOSchedulingClass=idle
+MemoryMax=1G
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+# What it runs came from the network: it can use its own files, the network and its own sound.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/var/lib/skyhold-satellite
+ProtectHome=yes
+InaccessiblePaths=-/var/lib/skyhold -/var/lib/skyhold-system -/etc/skyhold -/etc/credstore.encrypted
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+UMask=0077

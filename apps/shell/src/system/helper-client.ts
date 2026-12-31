@@ -44,6 +44,13 @@ function helperSays(code: string, english: string): HealthMessage | undefined {
 		"journal-failed",
 		"no-previous",
 		"too-large",
+		"packages-failed",
+		"user-failed",
+		"fetch-failed",
+		"start-failed",
+		"not-installed",
+		"no-satellite-key",
+		"busy",
 	]);
 	if (known.has(code)) return api(`helper.${code}`);
 	if (code === "install-failed")

@@ -16,6 +16,7 @@ import LayoutPage from "./pages/LayoutPage.vue";
 import LogsPage from "./pages/LogsPage.vue";
 import OverviewPage from "./pages/OverviewPage.vue";
 import PanelPage from "./pages/PanelPage.vue";
+import SatellitePage from "./pages/SatellitePage.vue";
 import SecurityPage from "./pages/SecurityPage.vue";
 import SystemPage from "./pages/SystemPage.vue";
 import UpdatesPage from "./pages/UpdatesPage.vue";
@@ -35,6 +36,7 @@ const PAGES = {
 	"/layout": LayoutPage,
 	"/panel": PanelPage,
 	"/wifi": WifiPage,
+	"/satellite": SatellitePage,
 	"/kiosk": KioskPage,
 	"/updates": UpdatesPage,
 	"/security": SecurityPage,
@@ -52,6 +54,7 @@ const NAV: Array<[PagePath, string]> = [
 	["/layout", "layout"],
 	["/panel", "panel"],
 	["/wifi", "wifi"],
+	["/satellite", "satellite"],
 	["/kiosk", "kiosk"],
 	["/updates", "updates"],
 	["/security", "security"],

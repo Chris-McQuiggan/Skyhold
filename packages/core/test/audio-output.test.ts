@@ -134,7 +134,7 @@ describe("audio output (design 7.2)", () => {
 		const core = makeCore({ platform: adapter });
 		await core.invoke("pin.set", { pin: "1234" }, ui);
 		await core.invoke("pin.lock", {}, ui);
-		for (const category of ["master", "alarms", "notifications"])
+		for (const category of ["master", "alarms", "notifications", "assistant"])
 			expect(
 				await core.invoke("audio.volume", { level: 90, category }, ui),
 			).toMatchObject({ status: "failed", code: "pin-required" });
@@ -143,6 +143,7 @@ describe("audio output (design 7.2)", () => {
 			media: 100,
 			alarms: 100,
 			notifications: 100,
+			assistant: 100,
 		});
 		expect(
 			(await core.invoke("audio.volume", { level: 40, category: "media" }, ui))
@@ -172,6 +173,7 @@ describe("sound categories (ADR-036)", () => {
 			media: 100,
 			alarms: 100,
 			notifications: 100,
+			assistant: 100,
 		});
 		await core.invoke(
 			"audio.volume",
@@ -184,6 +186,7 @@ describe("sound categories (ADR-036)", () => {
 			media: 60,
 			alarms: 35,
 			notifications: 0,
+			assistant: 100,
 		});
 		// The master volume is untouched by any category.
 		expect(world.volume).toBe(50);
@@ -195,6 +198,7 @@ describe("sound categories (ADR-036)", () => {
 			media: 60,
 			alarms: 35,
 			notifications: 0,
+			assistant: 100,
 		});
 		again.stop();
 	});
@@ -214,7 +218,7 @@ describe("sound categories (ADR-036)", () => {
 		const { world, adapter } = platform();
 		const core = makeCore({ platform: adapter });
 		await vi.advanceTimersByTimeAsync(20);
-		for (const category of ["master", "alarms", "notifications"])
+		for (const category of ["master", "alarms", "notifications", "assistant"])
 			expect(
 				await core.invoke("audio.volume", { level: 5, category }, mqtt),
 			).toMatchObject({ status: "failed", code: "not-allowed" });

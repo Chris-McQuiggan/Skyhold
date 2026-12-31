@@ -60,6 +60,8 @@ if [ -d /run/systemd/system ]; then
 	fi
 	if [ -n "$2" ]; then
 		systemctl try-restart skyhold-kiosk.service || true
+		# The voice satellite, where one is installed, with the setup this version has for it.
+		systemctl try-restart skyhold-satellite.service || true
 	fi
 	/usr/sbin/skyhold-setup --report 2>/dev/null || true
 else

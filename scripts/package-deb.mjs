@@ -191,6 +191,26 @@ for (const f of [
 for (const d of ["logind", "sleep", "journald"])
 	write(`usr/lib/systemd/${d}.conf.d/10-skyhold.conf`, host(`${d}.conf`));
 write("usr/share/skyhold/examples/setup.conf", host("setup.conf"));
+// The hub's voice satellite (ADR-048): its setup only. Nothing of it runs until an administrator
+// installs one, which the helper then fetches as a user of its own.
+const satellite = (f) =>
+	readFileSync(join(root, "packaging/satellite", f), "utf8");
+write(
+	"usr/libexec/skyhold/skyhold-satellite-install",
+	satellite("skyhold-satellite-install"),
+	0o755,
+);
+for (const f of ["sound.conf", "sound-door.conf", "firewall.nft"])
+	write(`usr/share/skyhold/satellite/${f}`, satellite(f));
+for (const f of [
+	"skyhold-satellite.service",
+	"skyhold-satellite-sound.service",
+	"skyhold-satellite-firewall.service",
+	"skyhold-satellite-install@.service",
+	"skyhold-satellite-panel.socket",
+	"skyhold-satellite-panel.service",
+])
+	write(`usr/lib/systemd/system/${f}`, satellite(f));
 write(
 	"usr/share/doc/skyhold/copyright",
 	readFileSync(join(root, "packaging/debian/copyright"), "utf8"),

@@ -72,6 +72,7 @@ import { busy } from "./services/busy";
 import { Watchdog } from "./services/watchdog";
 import { VoiceService } from "./services/voice";
 import { AssistantService } from "./services/assistant";
+import { SatelliteService, type SatelliteSettings } from "./services/satellite";
 import { LoudnessService } from "./services/loudness";
 import { WebWidgetService } from "./widgets/web";
 import {
@@ -270,6 +271,17 @@ const AUDIO_DOC: DocumentType<AudioOutputDocument> = {
 };
 
 /**
+ * How this hub's own voice satellite is set up (ADR-048). It is about the hardware here, so like
+ * `AUDIO_DOC` it is left out of `DOCUMENT_VERSIONS` and of backups.
+ */
+const SATELLITE_DOC: DocumentType<SatelliteSettings> = {
+	key: "satellite",
+	version: 1,
+	migrations: {},
+	isValid: (v): v is SatelliteSettings => !!v && typeof v === "object",
+};
+
+/**
  * What has been paused, and cleared from Now playing, and since when. It is about this moment, so
  * like `AUDIO_DOC` it is left out of `DOCUMENT_VERSIONS`.
  */
@@ -360,6 +372,8 @@ export class Core {
 	/** Requests made by voice, and what voice assistants are told (ADR-047). */
 	readonly voice: VoiceService;
 	private readonly assistant: AssistantService;
+	/** The hub's own voice satellite (ADR-048), which the shell connects. */
+	readonly satellite: SatelliteService;
 	private readonly loudness: LoudnessService;
 	private readonly watchdog: Watchdog;
 	private readonly offerSetup: boolean;
@@ -712,6 +726,21 @@ export class Core {
 			this.clock,
 			(categories) => this.loudness.lower(categories),
 		);
+		const ask = (commandId: string, args: object) =>
+			void this.commands.invoke(commandId, args, {
+				channel: "ui",
+				source: "core:satellite",
+			});
+		this.satellite = new SatelliteService({
+			state: this.state,
+			clock: this.clock,
+			follow: (satellite) => this.assistant.follow(satellite),
+			playing: media.playing,
+			hush: (hushed) => this.loudness.hush(hushed),
+			wake: () => ask("display.wake", {}),
+			dismiss: (timerId) => ask("timer.dismiss", { timerId }),
+		});
+		this.satellite.registerCommands(this.commands);
 		this.wireVoice();
 	}
 
@@ -745,6 +774,7 @@ export class Core {
 			(v) => "hash" in v && this.pin.restore(v as PinDocument),
 		);
 		this.load(AUDIO_DOC, (v) => this.audioOutput.restore(v));
+		this.load(SATELLITE_DOC, (v) => this.satellite.restore(v));
 		this.load(NOTIFICATIONS_DOC, (v) => this.notifications.restore(v));
 		this.load(REMINDERS_DOC, (v) => this.reminders.restore(v));
 		this.load(SKIPPED_UPDATE_DOC, (v) => this.system.restore(v));
@@ -765,6 +795,7 @@ export class Core {
 			this.persist(NOW_PLAYING_DOC, v),
 		);
 		this.audioOutput.setPersistence((v) => this.persist(AUDIO_DOC, v));
+		this.satellite.setPersistence((v) => this.persist(SATELLITE_DOC, v));
 		this.notifications.setPersistence((v) =>
 			this.persist(NOTIFICATIONS_DOC, v),
 		);
@@ -814,6 +845,7 @@ export class Core {
 		this.nowPlayingClear.dispose();
 		this.watchdog.stop();
 		this.voice.dispose();
+		this.satellite.dispose();
 		this.assistant.dispose();
 		this.loudness.dispose();
 		this.alarmRinger.dispose();
@@ -869,6 +901,7 @@ export class Core {
 		this.plugins.onVoice = (id, commandId, args) =>
 			this.voice.invoke(id, commandId, args);
 		this.plugins.onVoiceWords = (id, words) => this.assistant.hear(id, words);
+		this.plugins.onVoiceWait = (ms) => this.satellite.waitFor(ms);
 		this.plugins.onVoiceAssistant = (id) => {
 			this.assistant.forget(id);
 			this.voice.greet(id);

@@ -38,13 +38,15 @@ const PICTURE_MAX_AGE = 30 * 86_400;
 
 /**
  * It shows who answers, and alarms and reminders, and makes way for them with its sound. The words it asks for only while the hub
- * shows them: Seneschal sends none otherwise.
+ * shows them: Seneschal sends none otherwise. With a satellite of its own, the hub ends a wait that
+ * nobody uses, so Seneschal can have that listen for more.
  */
 const shownWith = (state: VoiceState) => [
 	"avatar",
 	"media",
 	"reminders",
 	...(state.words ? ["captions"] : []),
+	...(state.endsWait ? ["ends_listening"] : []),
 ];
 
 export function createSeneschalPlugin(
@@ -101,6 +103,8 @@ export function createSeneschalPlugin(
 				),
 				well: () => ctx.health("ok"),
 				notice: (method, params) => {
+					if (method === "assistant.wait")
+						return ctx.voice.wait(Number(params.seconds) * 1000);
 					presence.receive(method, params);
 					reminders.receive(method, params);
 				},

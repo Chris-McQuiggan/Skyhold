@@ -140,7 +140,7 @@ vi.mock("electron", () => ({
 
 const { startWebViews, clearSiteData } = await import("../src/web-views");
 
-const FULL = { media: 1, alarms: 1, notifications: 1 };
+const FULL = { media: 1, alarms: 1, notifications: 1, assistant: 1 };
 const frame = { x: 10.4, y: 20.6, width: 800, height: 600, zoom: 1 };
 const spec = (over: Partial<WebView> = {}): WebView => ({
 	widgetId: "w1",

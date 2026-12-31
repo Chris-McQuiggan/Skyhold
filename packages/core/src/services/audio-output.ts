@@ -4,8 +4,8 @@
  * volume are applied at start and again when outputs are listed. State is at `settings.audio`.
  * Only the admin remote chooses the output (`select`, no command).
  *
- * Volumes: the master volume is the platform output's; Media, Alarms and Notifications are the
- * hub's own, 0 to 100, always present, and multiply with it. `audio.volume { level, category }`
+ * Volumes: the master volume is the platform output's; Media, Alarms, Notifications and Assistant
+ * (the hub's own voice satellite, ADR-048) are the hub's own, 0 to 100, always present, and multiply with it. `audio.volume { level, category }`
  * sets each; `category` is required so nothing sets Master by leaving it out. MQTT and voice may set
  * Media only, and voice only while the hub plays: otherwise the volume meant is another speaker's
  * (ADR-047). `step` in place of `level` moves Media up or down from where it is; not over MQTT, where
@@ -21,18 +21,20 @@ import type { AudioSink, PlatformAdapter } from "../platform";
 import type { StateTree } from "../state";
 
 /** The hub's own volumes, beside the master volume (ADR-036). */
-export type SoundCategory = "media" | "alarms" | "notifications";
+export type SoundCategory = "media" | "alarms" | "notifications" | "assistant";
 export type CategoryVolumes = Record<SoundCategory, number>;
 export const SOUND_CATEGORIES: readonly SoundCategory[] = [
 	"media",
 	"alarms",
 	"notifications",
+	"assistant",
 ];
 /** Each category starts at full (ADR-036, Defaults). */
 export const DEFAULT_CATEGORY_VOLUMES: CategoryVolumes = {
 	media: 100,
 	alarms: 100,
 	notifications: 100,
+	assistant: 100,
 };
 
 export interface AudioOutputState {

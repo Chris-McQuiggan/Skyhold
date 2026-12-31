@@ -1101,6 +1101,10 @@ class Supervisor {
 					);
 				return;
 			}
+			case "voice.wait": {
+				if (this.is("voice")) this.host.onVoiceWait(params.ms);
+				return;
+			}
 			case "command.invoke": {
 				void this.host.commands
 					.invoke(String(params.commandId), params.args, {
@@ -1447,6 +1451,7 @@ export class PluginHost implements PluginGrants {
 	) => Promise<CommandResult> = () => Promise.resolve(NOT_VOICE);
 	/** What a voice assistant heard and says, which is never logged; set by the core. */
 	onVoiceWords: (instanceId: string, words: unknown) => void = () => {};
+	onVoiceWait: (ms: unknown) => void = () => {};
 
 	/** The instances of a kind that have started. */
 	ofKind(kind: PluginKind): string[] {

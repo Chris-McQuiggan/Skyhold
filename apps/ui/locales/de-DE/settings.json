@@ -5,6 +5,8 @@
 		"media": "Medien",
 		"alarms": "Alarme",
 		"notifications": "Benachrichtigungen",
+		"assistant": "Sprachassistent",
+		"microphone": "Mikrofon für den Sprachassistenten",
 		"categoriesHint": "Die Gesamtlautstärke gilt für alles. Medien sind Musik, Videos, Übertragungen und Web-Apps; Alarme sind Timer; Benachrichtigungen sind die Türklingel. Ein stummer Timer oder eine stumme Türklingel wird weiterhin angezeigt.",
 		"percent": "{value} %",
 		"current": "Wiedergabe über {name}",

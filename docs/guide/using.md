@@ -179,6 +179,12 @@ never kept.
 
 Whatever plays on the hub gets quieter while someone is heard or answered, and so does a timer that rings.
 
+If the hub is [the satellite itself](services.md#the-hub-as-a-voice-satellite):
+
+- **Tap the assistant** at the top of the screen to ask without the wake word. Tap it again, or the words, to stop.
+- **The small microphone** beside it switches the microphone off. It is red while nobody is heard. Tap it again to
+  switch it on.
+
 ## Drawing
 
 **Draw** is a whiteboard for a finger or a pen, and the pen's other end erases. Only one pen

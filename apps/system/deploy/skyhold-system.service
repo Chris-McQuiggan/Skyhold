@@ -2,8 +2,9 @@
 # when idle. It runs the packaged Electron as Node.js and answers a fixed list of operations:
 # system.reboot, logs.journal, update.status, update.install and update.rollback, and the kiosk
 # settings in /etc/skyhold/kiosk.env with an automatic revert (kiosk.read, kiosk.try,
-# kiosk.report, kiosk.confirm, kiosk.revert; ADR-032). It stays running while a
-# kiosk settings test is open, for its revert timer.
+# kiosk.report, kiosk.confirm, kiosk.revert; ADR-032), and the hub's voice satellite
+# (satellite.status, satellite.install, satellite.rename, satellite.key, satellite.remove; ADR-048).
+# It stays running while a kiosk settings test is open, for its revert timer.
 [Unit]
 Description=Skyhold system helper
 Requires=skyhold-system.socket
