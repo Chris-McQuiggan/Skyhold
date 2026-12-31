@@ -1,6 +1,6 @@
 /**
  * A fake `reminders` provider for the browser development harness and UI tests: a voice assistant's
- * alarms and reminders, in memory. It takes the `reminders.*` commands as the real one does.
+ * alarms, reminders and requests for later, in memory. It takes the `reminders.*` commands as the real one does.
  */
 import {
 	PluginError,
@@ -9,6 +9,7 @@ import {
 	type DueReminder,
 	type PluginDefinition,
 	type ReminderCommandArgs,
+	type ReminderFields,
 	type RemindersState,
 } from "@skyhold/sdk";
 
@@ -34,6 +35,14 @@ export function fakeRemindersPlugin(
 			rooms: [],
 			repeats: true,
 			days: [WEEKDAYS[today().dayOfWeek - 1]!],
+		},
+		{
+			id: "lights",
+			kind: "request",
+			text: "Turn off the lights",
+			at: at(today().add({ hours: 23, minutes: 45 })),
+			character: "Peregrine",
+			rooms: ["kitchen"],
 		},
 		{
 			id: "wake",
@@ -70,7 +79,7 @@ export function fakeRemindersPlugin(
 		});
 	};
 	const put = (
-		args: ReminderCommandArgs["reminders.add"],
+		args: ReminderFields & Pick<ComingReminder, "kind" | "character">,
 		id = `r${nextId++}`,
 	) => {
 		const { at: time, days, ...rest } = args;
@@ -98,9 +107,17 @@ export function fakeRemindersPlugin(
 	} = {
 		"reminders.add": (args) => put(args),
 		"reminders.change": ({ reminder, every, ...fields }) => {
-			const { kind, days } = find(reminder);
+			const { kind, days, character } = find(reminder);
 			drop(reminder, every);
-			put({ kind, ...(every && days ? { days } : {}), ...fields }, reminder);
+			put(
+				{
+					kind,
+					...(character ? { character } : {}),
+					...(every && days ? { days } : {}),
+					...fields,
+				},
+				reminder,
+			);
 		},
 		"reminders.cancel": ({ reminder, every }) => drop(reminder, every),
 		"reminders.done": ({ reminder }) => settle(reminder),

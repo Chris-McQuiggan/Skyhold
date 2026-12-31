@@ -1,13 +1,13 @@
 <script setup lang="ts">
 /**
- * Reminders (design 8.6, ADR-051): the alarms and reminders that the voice assistant keeps, the
+ * Reminders (design 8.6, ADR-051): what the voice assistant keeps for later, the
  * soonest first, by day. A tap opens one to change or cancel it, and two buttons add one. The provider
  * is right: a change shows as pending until its next update. While it is away, what is known stays,
  * with its age, and cannot be changed.
  *
  * As a layout element it is a glance (RemindersGlance).
  */
-import type { ComingReminder, ReminderKind } from "@skyhold/sdk";
+import type { ComingReminder, NewReminderKind } from "@skyhold/sdk";
 import { SkyButton, SkyIcon, SkyScrollArea } from "@skyhold/ui-kit";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -19,7 +19,7 @@ import ElementPlaceholder from "../ElementPlaceholder.vue";
 import { byDay, isHere, zoned } from "./model";
 import ReminderForm from "./ReminderForm.vue";
 import RemindersGlance from "./RemindersGlance.vue";
-import { useReminderWords } from "./useReminderWords";
+import { KIND_ICONS, useReminderWords } from "./useReminderWords";
 
 const { t } = useI18n();
 const settings = useSettings();
@@ -40,7 +40,7 @@ const today = computed(() =>
 const editable = computed(() => !!data.value?.changeable && !stale.value);
 
 /** What the form is on: one that is coming, or a new one. */
-const open = ref<ComingReminder | ReminderKind | null>(null);
+const open = ref<ComingReminder | NewReminderKind | null>(null);
 /** The one that was changed, until the provider says what came of it. */
 const pending = ref<string | null>(null);
 watch(data, () => (pending.value = null));
@@ -128,11 +128,11 @@ function saved(id: string | undefined) {
 							<span class="reminders__time">{{ words.time(item, data) }}</span>
 							<span class="reminders__icon"
 								><SkyIcon
-									v-if="item.kind === 'alarm'"
-									name="bell"
+									v-if="KIND_ICONS[item.kind]"
+									:name="KIND_ICONS[item.kind]!"
 									:size="32"
 									role="img"
-									:aria-label="t('widgets.reminder.alarm')"
+									:aria-label="t(`widgets.reminder.${item.kind}`)"
 							/></span>
 							<span class="reminders__text">
 								<span>{{ words.title(item) }}</span>

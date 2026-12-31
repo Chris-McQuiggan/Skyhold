@@ -290,6 +290,10 @@ The plugin passes on what each side has to tell:
 | **In 10 minutes**    | Says it again then                                             |
 | Something in the app | Adds, changes or cancels it as by voice, or says why it cannot |
 
+What is coming includes the requests for later, such as "turn the lights off at ten", with the character that will do
+them. They can be changed and cancelled in the app, and only made by voice. Something of a kind that the plugin does not
+know, from a newer Seneschal, is left out.
+
 An alarm rings as a timer on the satellite's list, so the panel rings and stops it with nothing from here. The core
 knows it for an alarm by its name and time, and offers to snooze it.
 
@@ -629,6 +633,7 @@ The seventh phase:
       tests
 - [x] One that nobody answered is in the notification center and counted, with a test
 - [x] What is coming is the same after a change on the panel, by voice and in the calendar, tried with a real Seneschal
+- [x] A request for later shows with who will do it, and can be changed and cancelled, with tests
 - [x] With Seneschal away, the list stays and is marked out of date, and nothing can be changed, with a test
 - [ ] Checked on the hub: a reminder is seen from across the room, and set for tomorrow with a few touches
 

@@ -161,8 +161,8 @@ The widget does not know or care which provider supplies the data.
   [`packages/sdk/src/timers.ts`](../../packages/sdk/src/timers.ts). Only the core reads it: it keeps the hub's
   timers on one of the lists, or on none ([ADR-049](../adr/ADR-049-one-timer-source.md)), and changes that one
   through the `timers.*` provider commands. Widgets show the core's timers.
-- **`reminders`:** the reminders that are due here, those that somebody answered, and the alarms and reminders that are
-  coming, each with what it says, its time and days, its rooms and whom it is for; the rooms and people to choose
+- **`reminders`:** the reminders that are due here, those that somebody answered, and the alarms, reminders and requests
+  for later that are coming, each with what it says, its time and days, its rooms and whom it is for or who does it; the rooms and people to choose
   from; and whether they may be changed here. Defined in
   [`packages/sdk/src/reminders.ts`](../../packages/sdk/src/reminders.ts). A provider that keeps none for this hub
   withdraws the capability. Changes are the `reminders.*` commands, routed to the provider ([ADR-051](../adr/ADR-051-alarms-and-reminders-from-the-assistant.md)).

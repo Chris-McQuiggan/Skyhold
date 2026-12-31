@@ -13,14 +13,14 @@
  */
 import {
 	LOCAL_TIME,
-	REMINDER_KINDS,
+	NEW_REMINDER_KINDS,
 	REMINDER_PROBLEMS,
 	REMINDERS_LIMITS,
 	WEEKDAYS,
 	type ComingReminder,
 	type DueReminder,
+	type NewReminderKind,
 	type ReminderCommandId,
-	type ReminderKind,
 	type RemindersState,
 	type Weekday,
 } from "@skyhold/sdk";
@@ -67,7 +67,7 @@ export interface RemindersOptions {
 
 interface ChangeArgs {
 	reminder?: string;
-	kind?: ReminderKind;
+	kind?: NewReminderKind;
 	every?: boolean;
 	text?: string;
 	at?: string;
@@ -97,7 +97,7 @@ const ARGS: Record<
 	"reminders.add": {
 		required: ["kind", "at", "rooms"],
 		properties: {
-			kind: { type: "string", enum: [...REMINDER_KINDS] },
+			kind: { type: "string", enum: [...NEW_REMINDER_KINDS] },
 			...FIELDS,
 		},
 	},

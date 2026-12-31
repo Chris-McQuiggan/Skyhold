@@ -96,6 +96,34 @@ describe("the Reminders app", () => {
 		expect(frame().text()).toContain("Call the plumber");
 	});
 
+	it("shows who will do a request for later, and changes what it asks for", async () => {
+		const { asked, frame, tap } = await hub();
+		const request = frame().get('[data-reminder="dev/lights"]');
+		expect(request.text()).toContain("Turn off the lights");
+		expect(request.text()).toContain("By Peregrine · Kitchen");
+		expect(request.find('[aria-label="Request"]').exists()).toBe(true);
+		await tap('[data-reminder="dev/lights"]');
+		expect(frame().text()).toContain("What to do");
+		expect(frame().text()).not.toContain("Nobody in particular");
+		const save = () => frame().get("[data-reminder-save]");
+		await frame().get("input").setValue(" ");
+		expect(save().attributes("disabled")).toBeDefined();
+		await frame().get("input").setValue("Turn off the heating");
+		await tap("[data-reminder-save]");
+		expect(asked).toEqual([
+			[
+				"reminders.change",
+				{
+					reminder: "lights",
+					text: "Turn off the heating",
+					at: `${today().toString()}T23:45`,
+					rooms: ["kitchen"],
+				},
+			],
+		]);
+		expect(frame().text()).toContain("By Peregrine");
+	});
+
 	it("sets an alarm for some days, only where one can ring", async () => {
 		const { asked, frame, tap, press } = await hub();
 		await tap('[data-reminders-add="alarm"]');
@@ -194,11 +222,12 @@ describe("the Reminders element", () => {
 			wrapper.findAll("[data-glance-reminder]").map((line) => line.text());
 		expect(lines()[0]).toContain("Take the bins out");
 		expect(lines()[0]).not.toContain("Today");
-		expect(lines()[1]).toMatch(/07:00.*Alarm.*Tomorrow/s);
+		expect(lines()[1]).toContain("Turn off the lights");
+		expect(lines()[2]).toMatch(/07:00.*Alarm.*Tomorrow/s);
 		core.capabilities.setStale("dev", true);
 		await settle();
 		expect(wrapper.find(".glance__stale").exists()).toBe(true);
-		expect(lines()).toHaveLength(3);
+		expect(lines()).toHaveLength(4);
 	});
 });
 

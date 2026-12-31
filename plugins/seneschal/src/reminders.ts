@@ -45,6 +45,7 @@ interface Coming {
 		text?: string;
 		at: string;
 		person?: string | null;
+		character?: string | null;
 		rooms?: Named[];
 		repeats?: boolean;
 		days?: Weekday[];
@@ -176,6 +177,7 @@ export class Reminders {
 				...(one.text ? { text: one.text } : {}),
 				at: one.at,
 				...(one.person ? { person: one.person } : {}),
+				...(one.character ? { character: one.character } : {}),
 				rooms: (one.rooms ?? []).map(({ id }) => id),
 				...(one.repeats ? { repeats: true } : {}),
 				...(one.days?.length ? { days: one.days } : {}),

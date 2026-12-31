@@ -1,4 +1,4 @@
-/** How the Reminders app and element word an alarm or a reminder (design 8.6). */
+/** How the Reminders app and element word what is set, and mark its kind (design 8.6). */
 import type { ComingReminder, RemindersState } from "@skyhold/sdk";
 import { useI18n } from "vue-i18n";
 import { useSettings } from "../../settings";
@@ -12,6 +12,13 @@ import {
 	weekdays,
 	zoned,
 } from "./model";
+
+/** What stands beside those that do more than say something. */
+export const KIND_ICONS = {
+	alarm: "bell",
+	reminder: null,
+	request: "robot",
+} as const;
 
 export function useReminderWords() {
 	const { t } = useI18n();
@@ -58,13 +65,16 @@ export function useReminderWords() {
 		});
 	}
 
-	/** Whom it is for, its days and its rooms, each on its own. */
+	/** Whom it is for or who does it, its days and its rooms, each on its own. */
 	function details(one: ComingReminder, state: RemindersState): string[] {
 		const rooms = roomNames(state, one);
 		const days = repeats(one);
 		return [
 			...(one.person
 				? [t("widgets.reminder.forPerson", { person: one.person })]
+				: []),
+			...(one.character
+				? [t("widgets.reminder.byCharacter", { character: one.character })]
 				: []),
 			...(days ? [days] : []),
 			rooms.length ? all(rooms) : t("widgets.reminder.wholeHome"),

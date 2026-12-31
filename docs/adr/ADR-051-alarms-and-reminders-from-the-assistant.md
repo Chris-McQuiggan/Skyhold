@@ -42,6 +42,18 @@ nobody was in the room, and what is set for tomorrow.
   provider confirms it. While the provider is away, what is coming stays on the panel, marked as out of date, and
   cannot be changed.
 
+### Amendment, 2026-12-31: requests for later
+
+The assistant also keeps what it is to do at a time, such as "turn the lights off at ten". People look for those in
+the same place, and want to stop one that they no longer want.
+
+- **The app and the element show them too,** each with who will do it, among the alarms and reminders.
+- **The app changes and cancels them.** The assistant tries what a changed one asks for before it takes it, as it does
+  by voice. In this way touch reaches whatever the assistant may do, but only by changing a request that exists.
+- **They are only made by voice.** The panel has buttons of its own for most of what can be asked for, and typing a
+  request is slower than saying it.
+- **Nothing shows when one is done.** The assistant says an answer or a failure in the room.
+
 ## Consequences
 
 ### Benefits

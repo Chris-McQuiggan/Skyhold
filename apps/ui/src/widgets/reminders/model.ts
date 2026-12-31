@@ -5,6 +5,7 @@
 import {
 	WEEKDAYS,
 	type ComingReminder,
+	type NewReminderKind,
 	type ReminderFields,
 	type ReminderKind,
 	type RemindersState,
@@ -104,7 +105,7 @@ const typed = (time: Temporal.PlainTime) =>
 
 /** A new one: in this room, at the next full hour, for nobody in particular. */
 export function newDraft(
-	kind: ReminderKind,
+	kind: NewReminderKind,
 	state: RemindersState,
 	nowMs: number,
 ): Draft {
@@ -146,7 +147,7 @@ export function problemOf(
 	timeZone: string,
 	nowMs: number,
 ): DraftProblem | null {
-	if (draft.kind === "reminder" && !draft.text.trim()) return "text";
+	if (draft.kind !== "alarm" && !draft.text.trim()) return "text";
 	const time = parseTime(draft.time);
 	if (!time) return "time";
 	if (draft.repeat === "weekly") return draft.days.length ? null : "days";

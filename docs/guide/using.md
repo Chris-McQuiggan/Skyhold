@@ -75,6 +75,9 @@ other, where the satellite allows it. Timers set in another room are not shown.
 If the panel has a [voice assistant](#by-voice) that keeps alarms and reminders, the **Reminders** app shows what is
 coming, by day. An alarm has a bell beside it, and what is for this room has a pin.
 
+What you asked the assistant to do later, such as "turn the lights off at ten", is there too, with who will do it. You
+can change or remove it like the others, but you can only ask for it by voice. What you ask for "in ten minutes", without a time, is not in the list.
+
 - **To add one,** tap **Alarm** or **Reminder**. Type the time without a colon: 7, 3, 0 is 7:30. Choose a day, or **On
   days of the week**, then the rooms, and for a reminder whom it is for.
 - **To change or remove one,** tap it. One that repeats asks whether you mean only the next time or every time.
@@ -147,7 +150,7 @@ to the satellite in the room, and then for example:
 | Its volume                          | "Turn it up", "set the volume to 40 percent", "mute", "turn the sound back on"                                                    |
 | A timer or the doorbell that sounds | "Stop", "be quiet"                                                                                                                |
 | Timers                              | "Set a timer for ten minutes", "how long is left on the roast timer?", "add five minutes to the pasta timer", "cancel all timers" |
-| Alarms and reminders                | "Wake me at seven", "remind me to take the bins out at eight", "what reminders do I have?", "cancel my alarm"                     |
+| Alarms and reminders                | "Wake me at seven", "remind me to take the bins out at eight", "cancel my alarm", "turn the lights off at ten"                    |
 | A recipe                            | "Open the lasagne", "what's for dinner?", "what can I make with leeks?"                                                           |
 | Cooking from it                     | "Start cooking", "next step", "go to step three", "how much butter do I need?", "start the timer"                                 |
 | Music and books                     | "Search the music for Abba", "find books by Jane Austen", "open the second one"                                                   |
